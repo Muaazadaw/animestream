@@ -37,6 +37,8 @@ function episodeCount(anime: AnimeRef): number {
 export const aniflowProvider: SourceProvider = {
   id: "aniflow",
   name: "AniFlow",
+  // Separate subtitle tracks (several languages).
+  tags: ["s-sub"],
 
   isEnabled() {
     return Boolean(BASE_URL);

@@ -1,6 +1,6 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { aniflowProvider } from "./aniflow";
-import { animotvslashProvider } from "./animotvslash";
+import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
 import { anivexaHardSubProvider, anivexaProvider } from "./anivexa";
 import { demoProvider } from "./demo";
@@ -9,14 +9,19 @@ import { selfHostedProvider } from "./self-hosted";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
 // Register providers here. Order = order on the server picker; the first one
-// with episodes is selected by default.
+// with episodes is selected by default. Hard-sub (h-sub) providers come first, then the
+// soft-sub (s-sub) ones, then the rest.
 const PROVIDERS: SourceProvider[] = [
+  // h-sub
+  anivexaHardSubProvider,
+  animotvslashHardSubProvider,
+  // s-sub
   aniflowProvider,
   anivexaProvider,
-  anivexaHardSubProvider,
   kickassanimeProvider,
   animotvslashProvider,
   anipmProvider,
+  // other
   selfHostedProvider,
   demoProvider,
 ];

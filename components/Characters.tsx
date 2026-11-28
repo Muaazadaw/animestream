@@ -1,10 +1,62 @@
 "use client";
 
-import { useState } from "react";
-import { prettyEnum } from "@/lib/anilist";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { formatLabel, mediaHref, prettyEnum, type CharacterAppearance } from "@/lib/anilist";
 import type { Character } from "@/lib/extras";
 
 const FIRST = 6;
+
+// Appearances by character id, so reopening a character doesn't ask again.
+const appearancesCache = new Map<number, Promise<CharacterAppearance[]>>();
+
+function loadAppearances(id: number): Promise<CharacterAppearance[]> {
+  let p = appearancesCache.get(id);
+  if (!p) {
+    p = fetch(`/api/character?id=${id}`)
+      .then((r) => (r.ok ? r.json() : Promise.reject()))
+      .then((d: { appearances?: CharacterAppearance[] }) => d.appearances ?? []);
+    p.catch(() => appearancesCache.delete(id));
+    appearancesCache.set(id, p);
+  }
+  return p;
+}
+
+/** Every anime and manga the character is in, as small covers linking to their pages. */
+function Appearances({ id }: { id: number }) {
+  const [list, setList] = useState<CharacterAppearance[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => {
+    let live = true;
+    setList(null);
+    setFailed(false);
+    loadAppearances(id)
+      .then((l) => live && setList(l))
+      .catch(() => live && setFailed(true));
+    return () => {
+      live = false;
+    };
+  }, [id]);
+
+  if (failed) return <p className="muted cast__apps-note">Couldn&apos;t load where they appear.</p>;
+  return (
+    <div className="cast__apps">
+      <h4>Appears in {list ? <span className="muted">{list.length}</span> : null}</h4>
+      <div className="cast__apps-row">
+        {list === null
+          ? Array.from({ length: 4 }, (_, i) => <span key={i} className="cast__app cast__app--skeleton" />)
+          : list.map((m) => (
+              <Link key={m.id} href={mediaHref(m)} className="cast__app" title={m.title}>
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={m.cover ?? undefined} alt="" loading="lazy" />
+                <strong>{m.title}</strong>
+                <span>{[formatLabel(m), m.year, m.role === "MAIN" ? "Main" : null].filter(Boolean).join(" · ")}</span>
+              </Link>
+            ))}
+      </div>
+    </div>
+  );
+}
 
 export default function Characters({ characters }: { characters: Character[] }) {
   const [lang, setLang] = useState<"japanese" | "english">("japanese");
@@ -64,10 +116,12 @@ export default function Characters({ characters }: { characters: Character[] }) 
               {selected.name}
               {selected.native ? <span className="muted"> · {selected.native}</span> : null}
             </h3>
-            <p>{selected.description || "No description on AniList yet."}</p>
+            {/* AniList writes links as markdown, "[Name](url)": show just the name. */}
+            <p>{selected.description?.replace(/\[([^\]]+)\]\((?:https?:)?\/\/[^)]+\)/g, "$1") || "No description on AniList yet."}</p>
             <a className="muted" href={`https://anilist.co/character/${selected.id}`} target="_blank" rel="noreferrer">
               View on AniList ↗
             </a>
+            <Appearances id={selected.id} />
           </div>
           <button className="icon-btn icon-btn--ghost" onClick={() => setOpen(null)} aria-label="Close">
             ✕
