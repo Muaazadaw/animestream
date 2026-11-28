@@ -82,7 +82,8 @@ export default function ArtPlayerView({
       return;
     }
     const subs = stream.subtitles ?? [];
-    const firstSub = subs.find((s) => s.default) ?? subs[0];
+    // Dubs start with subtitles off (still in the Subtitle menu).
+    const firstSub = stream.captionsOff ? undefined : (subs.find((s) => s.default) ?? subs[0]);
 
     void (async () => {
       const { default: Art } = await import("artplayer");
@@ -163,7 +164,8 @@ export default function ArtPlayerView({
               return;
             }
             hls?.destroy();
-            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, ...hlsBuffers() });
+            // Subtitles come from the provider; ignore any the stream lists itself.
+            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, ...hlsBuffers(), enableWebVTT: false });
             keepAudioLanguage(hls, cb.current.stream.audioLang);
             let retries = 0;
             let recoveries = 0;

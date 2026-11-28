@@ -184,6 +184,10 @@ export default function Header() {
           <button type="submit" aria-label="Search">
             <Icon name="search" size={17} />
           </button>
+          {/* Phones: close the full-width search. */}
+          <button type="button" className="search__close" aria-label="Close search" onClick={() => (setQ(""), setSearchOpen(false))}>
+            <Icon name="close" size={17} />
+          </button>
           <SearchSuggestions q={q} manga={manga} onPick={() => (setQ(""), setSearchOpen(false), searchRef.current?.blur())} />
         </form>
         <AccountMenu />

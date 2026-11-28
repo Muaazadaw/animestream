@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { getManga } from "@/lib/anilist";
 import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "@/lib/manga/mangadex";
 import { getChapters as getAsuraChapters } from "@/lib/manga/asura";
+import { getChapters as getAtsumaruChapters } from "@/lib/manga/atsumaru";
+import { getChapters as getMangaBallChapters } from "@/lib/manga/mangaball";
+import { getChapters as getMangaFireChapters } from "@/lib/manga/mangafire";
 import { getChapters as getMangaKatanaChapters } from "@/lib/manga/mangakatana";
 import { getChapters as getMangaPillChapters } from "@/lib/manga/mangapill";
 import type { SourceChapters } from "@/lib/manga/sources";
@@ -29,15 +32,18 @@ export async function GET(req: Request) {
 
   try {
     const mdId = await findMangaDexId(m.id, m.title);
-    const [mangadex, asura, mangakatana, mangapill, titles] = await Promise.all([
+    const [mangadex, asura, mangakatana, mangapill, mangafire, mangaball, atsumaru, titles] = await Promise.all([
       mdId ? getChapters(mdId) : [],
       scraped("asura", getAsuraChapters(m.title)),
       scraped("mangakatana", getMangaKatanaChapters(m.title)),
       scraped("mangapill", getMangaPillChapters(m.title)),
+      scraped("mangafire", getMangaFireChapters(m.id, m.title)),
+      scraped("mangaball", getMangaBallChapters(m.title)),
+      scraped("atsumaru", getAtsumaruChapters(m.title, m.startDate?.year ?? null)),
       mdId ? getChapterTitles(mdId).catch(() => new Map<string, string>()) : new Map<string, string>(),
     ]);
     const sources: SourceChapters = {};
-    for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill }) as [keyof SourceChapters, Chapter[]][]) {
+    for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangafire, mangaball, atsumaru }) as [keyof SourceChapters, Chapter[]][]) {
       if (list.length) sources[key] = list.map((c) => (c.title ? c : { ...c, title: titles.get(String(parseFloat(c.number))) ?? null }));
     }
     return NextResponse.json(

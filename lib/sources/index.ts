@@ -1,5 +1,7 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { aniflowProvider } from "./aniflow";
+import { animotvslashProvider } from "./animotvslash";
+import { anipmProvider } from "./anipm";
 import { anivexaHardSubProvider, anivexaProvider } from "./anivexa";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
@@ -13,6 +15,8 @@ const PROVIDERS: SourceProvider[] = [
   anivexaProvider,
   anivexaHardSubProvider,
   kickassanimeProvider,
+  animotvslashProvider,
+  anipmProvider,
   selfHostedProvider,
   demoProvider,
 ];
@@ -55,7 +59,10 @@ export async function episodesFor(anime: AnimeRef): Promise<ProviderEpisodes[]> 
     enabledProviders().map(async (p) => {
       const base = { id: p.id, name: p.name, audio: p.audio ?? (["sub"] as Audio[]), tags: p.tags ?? [] };
       try {
-        return { ...base, episodes: await withTimeout(p.getEpisodes(anime), EPISODES_TIMEOUT_MS, p.id) };
+        const episodes = await withTimeout(p.getEpisodes(anime), EPISODES_TIMEOUT_MS, p.id);
+        // A provider that can dub but marks every episode of this show undubbed has no dub for it.
+        const noDub = base.audio.includes("dub") && episodes.length > 0 && episodes.every((e) => e.dub === false);
+        return { ...base, audio: noDub ? base.audio.filter((a) => a !== "dub") : base.audio, episodes };
       } catch (e) {
         console.error(`[sources] ${p.id} getEpisodes failed`, e);
         return { ...base, episodes: [] };

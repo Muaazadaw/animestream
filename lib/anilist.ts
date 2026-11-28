@@ -235,12 +235,12 @@ export async function getRecommendations(ids: number[]): Promise<RecommendedFrom
   return data.Page.media;
 }
 
-/** Well-liked titles to fall back on when there's nothing to go on yet. */
-export async function getPopularPicks(type: MediaType): Promise<QuickHit[]> {
+/** Well-liked titles to fall back on when there's nothing to go on yet (page 2, 3… go further down). */
+export async function getPopularPicks(type: MediaType, page = 1): Promise<QuickHit[]> {
   const data = await query<{ Page: { media: QuickHitRaw[] } }>(
-    `query ($type: MediaType) { Page(perPage: 40) { media(type: $type, isAdult: false, sort: TRENDING_DESC, averageScore_greater: 75) {
+    `query ($type: MediaType, $page: Int) { Page(page: $page, perPage: 50) { media(type: $type, isAdult: false, sort: POPULARITY_DESC, averageScore_greater: 72) {
       id type format countryOfOrigin title { romaji english native userPreferred } startDate { year } coverImage { medium } } } }`,
-    { type },
+    { type, page },
     3600,
   );
   return data.Page.media.map(toQuickHit);

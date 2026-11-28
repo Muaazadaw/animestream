@@ -35,7 +35,7 @@ function loadPages(chapterId: string): Promise<Pages> {
   return data;
 }
 
-// MangaKatana and MangaPill pages come through our image proxy. If it fails, try the image directly.
+// Pages from most scraped sources come through our image proxy. If it fails, try the image directly.
 const PROXY = "/api/manga/image?u=";
 function fallBackToDirect(img: HTMLImageElement, src: string): boolean {
   if (!src.startsWith(PROXY) || img.dataset.direct) return false;

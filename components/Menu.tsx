@@ -151,6 +151,8 @@ const PATHS: Record<string, React.ReactNode> = {
     </>
   ),
   power: <path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0" />,
+  command: <path d="M9 6a3 3 0 1 0-3 3h12a3 3 0 1 0-3-3v12a3 3 0 1 0 3-3H6a3 3 0 1 0 3 3z" />,
+  bulb: <path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z" />,
   heart: <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />,
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   play: <path d="M7 4v16l13-8z" />,

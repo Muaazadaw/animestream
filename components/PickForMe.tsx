@@ -1,23 +1,26 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { QuickHit } from "@/lib/anilist";
 import { isManga } from "@/lib/state";
 import { getFavorites, getLists, type SavedAnime } from "@/lib/storage";
 import { Icon } from "./Menu";
 
+const href = (p: QuickHit) => (p.type === "MANGA" ? `/manga/${p.id}` : `/anime/${p.id}`);
+
 /**
  * Opens something new to watch (or read, in manga mode), recommended from the titles you liked:
- * favourites count most, then high scores, then what you finished or are on now.
+ * favourites count most, then high scores, then what you finished or are on now. A pick is
+ * fetched (and its page prefetched) as the pointer reaches the button, so the click opens it
+ * straight away; the next one is readied after each click.
  */
 export default function PickForMe({ manga }: { manga: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
+  const ready = useRef<Promise<QuickHit | null> | null>(null);
 
-  async function pick() {
-    if (busy) return;
-    setBusy(true);
+  function fetchPick(): Promise<QuickHit | null> {
     const lists = Object.values(getLists());
     const favs = Object.values(getFavorites()).filter((f) => f.on);
     const ofType = (a: SavedAnime) => isManga(a) === manga;
@@ -30,21 +33,38 @@ export default function PickForMe({ manga }: { manga: boolean }) {
       if (w > 0) weight.set(e.id, Math.max(weight.get(e.id) ?? 0, w));
     }
     const seeds = [...weight].map(([id, w]) => ({ id, weight: w })).sort((a, b) => b.weight - a.weight).slice(0, 25);
-    const exclude = lists.map((e) => e.id);
+    // Titles you've started, finished or dropped are skipped; ones you only plan to see are fair picks.
+    const exclude = lists.filter((e) => e.status !== "PLANNING").map((e) => e.id);
 
-    try {
-      const res = await fetch("/api/recommend", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: manga ? "MANGA" : "ANIME", seeds, exclude }),
-      });
-      const d = (await res.json()) as { pick?: QuickHit | null };
-      if (d.pick) router.push(d.pick.type === "MANGA" ? `/manga/${d.pick.id}` : `/anime/${d.pick.id}`);
-    } catch {
-      /* try again later */
-    } finally {
-      setBusy(false);
-    }
+    return fetch("/api/recommend", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ type: manga ? "MANGA" : "ANIME", seeds, exclude }),
+    })
+      .then((res) => res.json() as Promise<{ pick?: QuickHit | null }>)
+      .then((d) => {
+        if (d.pick) router.prefetch(href(d.pick));
+        return d.pick ?? null;
+      })
+      .catch(() => null);
+  }
+
+  // A pick is got ready once the pointer reaches the button (AniList limits how often the site
+  // may ask, so not on every page load), and thrown away when the mode changes.
+  useEffect(() => {
+    ready.current = null;
+  }, [manga]);
+  const prepare = () => {
+    if (!ready.current) ready.current = fetchPick();
+  };
+
+  async function pick() {
+    if (busy) return;
+    setBusy(true);
+    const p = (await (ready.current ?? fetchPick())) ?? (await fetchPick());
+    ready.current = fetchPick(); // the next one
+    setBusy(false);
+    if (p) router.push(href(p));
   }
 
   const what = manga ? "a manga" : "an anime";
@@ -53,6 +73,9 @@ export default function PickForMe({ manga }: { manga: boolean }) {
       type="button"
       className={`search__pick ${busy ? "is-busy" : ""}`}
       onClick={pick}
+      onPointerEnter={prepare}
+      onTouchStart={prepare}
+      onFocus={prepare}
       aria-label={`Pick ${what} for me`}
       title={`Pick ${what} for me, based on what you liked`}
     >

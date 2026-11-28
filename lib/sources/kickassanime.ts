@@ -79,6 +79,17 @@ function episodePage(slug: string, ep: number, lang: string) {
   );
 }
 
+/** An episode's HLS servers in one language (not DASH), VidStreaming first. Empty when it has none. */
+async function episodeServers(slug: string, ep: number, lang: string): Promise<{ name?: string; src?: string }[]> {
+  const page = await episodePage(slug, ep, lang);
+  const id = page?.result?.find((e) => epNumber(e.episode_number) === ep)?.slug;
+  if (!id || !/^[\w-]{1,64}$/.test(id)) return [];
+  const detail = await api<{ servers?: { name?: string; src?: string }[] }>(`/api/show/${slug}/episode/ep-${ep}-${id}`);
+  return (detail?.servers ?? [])
+    .filter((s) => typeof s.src === "string" && /^https:\/\//.test(s.src) && !/[?&]type=dash\b/.test(s.src))
+    .sort((a, b) => Number(/vidstream/i.test(b.name ?? "")) - Number(/vidstream/i.test(a.name ?? "")));
+}
+
 /** The `astro-island` props on KickAssAnime's player page: the HLS manifest and subtitle files. */
 function parsePlayer(html: string): { manifest: string; subtitles: { src: string; name: string; language: string }[] } | null {
   const raw = html.match(/<astro-island[^>]*\sprops="([^"]*)"/)?.[1];
@@ -133,7 +144,9 @@ export const kickassanimeProvider: SourceProvider = {
     const titles = new Map((page.result ?? []).map((e) => [epNumber(e.episode_number), e.title ?? ""]));
     const nums = new Set<number>();
     for (const p of page.pages ?? []) for (const v of p.eps ?? []) if (epNumber(v)) nums.add(epNumber(v));
-    const dub = show.locales.includes(LOCALE.dub);
+    // Some shows list an English version whose episodes have no servers: only count dub when its first one has one.
+    const first = nums.size ? Math.min(...nums) : 1;
+    const dub = show.locales.includes(LOCALE.dub) && (await episodeServers(show.slug, first, LOCALE.dub)).length > 0;
     return [...nums]
       .sort((a, b) => a - b)
       .map((number) => ({ number, title: titles.get(number) || undefined, dub }));
@@ -144,15 +157,7 @@ export const kickassanimeProvider: SourceProvider = {
     const lang = LOCALE[audio];
     if (!show || !show.locales.includes(lang)) return null;
 
-    const page = await episodePage(show.slug, episode, lang);
-    const slug = page?.result?.find((e) => epNumber(e.episode_number) === episode)?.slug;
-    if (!slug || !/^[\w-]{1,64}$/.test(slug)) return null;
-
-    const detail = await api<{ servers?: { name?: string; src?: string }[] }>(`/api/show/${show.slug}/episode/ep-${episode}-${slug}`);
-    // HLS servers only (not DASH), VidStreaming first.
-    const servers = (detail?.servers ?? [])
-      .filter((s) => typeof s.src === "string" && /^https:\/\//.test(s.src) && !/[?&]type=dash\b/.test(s.src))
-      .sort((a, b) => Number(/vidstream/i.test(b.name ?? "")) - Number(/vidstream/i.test(a.name ?? "")));
+    const servers = await episodeServers(show.slug, episode, lang);
 
     for (const server of servers.slice(0, 2)) {
       const res = await fetch(server.src!.replace("/cat-player/vast?", "/cat-player/player?"), {

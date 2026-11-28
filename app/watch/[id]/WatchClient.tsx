@@ -25,11 +25,18 @@ import {
   type Audio,
   type SavedAnime,
 } from "@/lib/storage";
+import { openSettings } from "@/lib/settings-modal";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
 
 type Props = {
-  anime: SavedAnime & { banner: string | null; season: string | null; seasonYear: number | null };
+  anime: SavedAnime & {
+    banner: string | null;
+    season: string | null;
+    seasonYear: number | null;
+    /** The next episode to air, if the show is airing. */
+    nextAiring?: { episode: number; airingAt: number } | null;
+  };
   related: SideMedia[];
   recommendations: SideMedia[];
   providers: ProviderEpisodes[];
@@ -73,6 +80,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   const [audio, setAudio] = useState<Audio>(initialAudio ?? "sub");
   const [ep, setEp] = useState<number>(initialEp ?? providers[0].episodes[0].number);
   const [stream, setStream] = useState<Stream | null>(null);
+  // Server picked within a provider that offers several (e.g. HD-1 / H-SUB), by label;
+  // kept across episodes and used whenever the new episode has a server of that name.
+  const [server, setServer] = useState<string | null>(null);
   const [startAt, setStartAt] = useState<number | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -137,6 +147,54 @@ export default function WatchClient({ anime, related, recommendations, providers
   useEffect(() => {
     activeRef.current?.scrollIntoView({ block: "nearest" });
   }, [ep, mounted, view]);
+
+  // The sidebar's episode list is as tall as the player (--player-h on the page).
+  useEffect(() => {
+    const el = document.querySelector<HTMLElement>(".watch__main .player");
+    const layout = el?.closest<HTMLElement>(".watch__layout");
+    if (!el || !layout) return;
+    const ro = new ResizeObserver(() => layout.style.setProperty("--player-h", `${el.offsetHeight}px`));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [stream, playerKind, loading]);
+
+  // Lights off: everything but the player dims (tap the dark area or Esc to bring it back).
+  const [lightsOff, setLightsOff] = useState(false);
+  useEffect(() => {
+    if (!lightsOff) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setLightsOff(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [lightsOff]);
+
+  // Phones: the episode list opens as a sheet from the bottom (the Episodes button), and
+  // closes on picking an episode, tapping outside, Esc or swiping the handle down.
+  const [sheet, setSheet] = useState(false);
+  const sheetTouch = useRef(0);
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [sheet]);
+  const openEpisodes = () => {
+    if (window.matchMedia("(max-width: 760px)").matches) setSheet(true);
+    else document.querySelector(".side")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  };
+  const pickEp = (n: number) => {
+    setEp(n);
+    setSheet(false);
+  };
+  // "Episode 11 in 6d 22h · Dec 5 at 18:30" under the list, while a show is airing.
+  const nextAir = mounted && anime.nextAiring ? anime.nextAiring : null;
+  const nextAirText = (() => {
+    if (!nextAir) return null;
+    const at = new Date(nextAir.airingAt * 1000);
+    const mins = Math.max(0, Math.round((at.getTime() - Date.now()) / 60000));
+    const left = mins >= 1440 ? `${Math.floor(mins / 1440)}d ${Math.floor((mins % 1440) / 60)}h` : mins >= 60 ? `${Math.floor(mins / 60)}h ${mins % 60}m` : `${mins}m`;
+    const when = at.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).replace(",", " at");
+    return { episode: nextAir.episode, left, when };
+  })();
 
   // Automatic server switching: a server that can't load this episode, errors, never shows a
   // picture, or sits buffering is swapped for the next one that has the episode in this audio.
@@ -214,7 +272,7 @@ export default function WatchClient({ anime, related, recommendations, providers
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw new Error(data.error ?? "Could not load stream");
-        setStream(data as Stream);
+        setStream({ ...(data as Stream), captionsOff: audio === "dub" });
       })
       .catch((e: Error) => {
         if (e.name !== "AbortError" && !failOver("couldn't load this episode")) setError(e.message);
@@ -240,6 +298,25 @@ export default function WatchClient({ anime, related, recommendations, providers
       }),
     [],
   );
+
+  // A provider's own servers for this episode (only those it actually returned).
+  const servers = stream && stream.sources.filter((s) => s.label).length > 1 ? stream.sources : [];
+  const serverIdx = Math.max(0, servers.findIndex((s) => s.label === server));
+  // What the player gets: the chosen server first, then the others of the same kind as
+  // fallbacks (a soft-sub server never falls back to a hard-sub one, or the reverse).
+  // Hard-subbed video hides the separate subtitle tracks.
+  const playing = useMemo(() => {
+    if (!stream || servers.length === 0) return stream;
+    const pick = servers[serverIdx];
+    const rest = servers.filter((s, i) => i !== serverIdx && !!s.hardSub === !!pick.hardSub);
+    return { ...stream, sources: [pick, ...rest], subtitles: pick.hardSub ? [] : stream.subtitles };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [stream, serverIdx]);
+
+  function pickServer(label: string) {
+    setStartAt(getPosition(anime.id, ep)?.t); // carry on from where the other server was
+    setServer(label);
+  }
 
   function pickSource(id: string) {
     manual.current = true;
@@ -281,7 +358,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   );
 
   return (
-    <div className="watch container">
+    <div className={`watch container ${lightsOff ? "is-lights-off" : ""}`}>
       <div className="watch__crumbs">
         <Link href="/">Home</Link> / <Link href={`/anime/${anime.id}`}>{anime.title}</Link> / Episode {ep}
       </div>
@@ -296,7 +373,7 @@ export default function WatchClient({ anime, related, recommendations, providers
           {stream ? (
             playerKind === "artplayer" ? (
               <ArtPlayerView
-                stream={stream}
+                stream={playing ?? stream}
                 poster={currentMeta?.image ?? current?.thumbnail ?? anime.banner ?? undefined}
                 startAt={startAt}
                 autoSkip={prefs.autoSkip}
@@ -320,7 +397,7 @@ export default function WatchClient({ anime, related, recommendations, providers
               />
             ) : (
               <Player
-                stream={stream}
+                stream={playing ?? stream}
                 poster={currentMeta?.image ?? current?.thumbnail ?? anime.banner ?? undefined}
                 startAt={startAt}
                 autoSkip={prefs.autoSkip}
@@ -361,6 +438,33 @@ export default function WatchClient({ anime, related, recommendations, providers
             </div>
           )}
 
+          {/* Quick player settings, also in the ⋮ menu and Settings. */}
+          <div className="watch__toggles">
+            <WatchToggle on={prefs.autoStart} onClick={() => updatePrefs({ autoStart: !prefs.autoStart })} title="Start playing when an episode opens">
+              Autoplay
+            </WatchToggle>
+            <WatchToggle on={prefs.autoSkip} onClick={() => updatePrefs({ autoSkip: !prefs.autoSkip })} title="Skip intros and outros">
+              Auto Skip
+            </WatchToggle>
+            <WatchToggle on={prefs.autoplay} onClick={() => updatePrefs({ autoplay: !prefs.autoplay })} title="Play the next episode when one ends">
+              Auto Next
+            </WatchToggle>
+            <button className="watch__toggle" onClick={() => openSettings("keys-player")}>
+              <Icon name="command" size={13} /> Shortcuts
+            </button>
+            <button className={`watch__toggle ${lightsOff ? "is-on" : ""}`} onClick={() => setLightsOff((l) => !l)}>
+              <Icon name="bulb" size={13} /> Lights {lightsOff ? "On" : "Off"}
+            </button>
+            <button
+              className="watch__toggle"
+              onClick={() => setPlayerKind(playerKind === "plyr" ? "artplayer" : "plyr")}
+              title="Switch player"
+            >
+              <Icon name="play" size={13} /> {PLAYERS.find((p) => p.id === playerKind)?.label}
+            </button>
+          </div>
+          {lightsOff ? <div className="watch__lights" onClick={() => setLightsOff(false)} /> : null}
+
           <div className="watch__bar">
             <div className="watch__title">
               <div className="watch__sub">
@@ -382,10 +486,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                   <Icon name="prev" />
                   {prev ? <span className="watch__eplabel">Ep {prev.number}</span> : null}
                 </button>
-                <button
-                  className="icon-btn watch__epsbtn"
-                  onClick={() => document.querySelector(".side")?.scrollIntoView({ behavior: "smooth", block: "start" })}
-                >
+                <button className="icon-btn watch__epsbtn" onClick={openEpisodes}>
                   <Icon name="list" /> Episodes
                 </button>
                 <button className="icon-btn" disabled={!next} onClick={() => next && setEp(next.number)} title="Next episode">
@@ -468,19 +569,38 @@ export default function WatchClient({ anime, related, recommendations, providers
                 }
               </Menu>
 
+              {servers.length > 1 ? (
+                <Menu
+                  up
+                  align="right"
+                  heading={`${provider.name} servers`}
+                  label={
+                    <>
+                      <Icon name="list" />
+                      {servers[serverIdx].label}
+                      <Icon name="chevron" size={14} />
+                    </>
+                  }
+                >
+                  {(close) =>
+                    servers.map((s, i) => (
+                      <MenuItem
+                        key={s.label}
+                        icon={<Icon name="list" />}
+                        active={i === serverIdx}
+                        onClick={() => (pickServer(s.label!), close())}
+                        extra={<span className={`tag tag--${s.hardSub ? "hsub" : "ssub"}`} title={s.hardSub ? "Subtitles burned into the video" : "Subtitles you can turn on or off"}>{s.hardSub ? "h-sub" : "s-sub"}</span>}
+                      >
+                        {s.label}
+                      </MenuItem>
+                    ))
+                  }
+                </Menu>
+              ) : null}
+
               <Menu up align="right" heading="Playback" label={<Icon name="dots" />} className="menu--icon watch__more">
                 {() => (
                   <>
-                    <div className="menu__toggle">
-                      Player
-                      <span className="menu__seg">
-                        {PLAYERS.map((p) => (
-                          <button key={p.id} className={playerKind === p.id ? "is-active" : ""} onClick={() => setPlayerKind(p.id)}>
-                            {p.label}
-                          </button>
-                        ))}
-                      </span>
-                    </div>
                     <label className="menu__toggle">
                       Autoplay next
                       <input type="checkbox" checked={prefs.autoplay} onChange={(e) => updatePrefs({ autoplay: e.target.checked })} />
@@ -548,7 +668,15 @@ export default function WatchClient({ anime, related, recommendations, providers
         </div>
 
         <aside className="side">
-          <div className="episodes">
+          {sheet ? <div className="episodes__backdrop" onClick={() => setSheet(false)} /> : null}
+          <div className={`episodes ${sheet ? "is-sheet" : ""}`}>
+            <button
+              className="episodes__handle"
+              aria-label="Close episodes"
+              onClick={() => setSheet(false)}
+              onTouchStart={(e) => (sheetTouch.current = e.touches[0].clientY)}
+              onTouchEnd={(e) => e.changedTouches[0].clientY - sheetTouch.current > 60 && setSheet(false)}
+            />
             <div className="episodes__head">
               <h2 title={anime.title}>{anime.title}</h2>
               <span className="muted episodes__count">
@@ -607,7 +735,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                       key={e.number}
                       ref={active ? activeRef : undefined}
                       className={`ep ${active ? "is-active" : ""} ${watched ? "is-watched" : ""} ${e.filler ? "is-filler" : ""}`}
-                      onClick={() => setEp(e.number)}
+                      onClick={() => pickEp(e.number)}
                       title={isSpoiler(e.number) ? `Episode ${e.number}` : title}
                     >
                       <span className="ep__num">{e.number}</span>
@@ -623,7 +751,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                     key={e.number}
                     ref={active ? activeRef : undefined}
                     className={`epc ${active ? "is-active" : ""} ${watched ? "is-watched" : ""} ${e.filler ? "is-filler" : ""}`}
-                    onClick={() => setEp(e.number)}
+                    onClick={() => pickEp(e.number)}
                   >
                     <span className={`epc__thumb ${spoiler ? "is-hidden" : ""}`}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -648,6 +776,12 @@ export default function WatchClient({ anime, related, recommendations, providers
                 );
               })}
             </div>
+            {nextAirText ? (
+              <p className="episodes__next">
+                <Icon name="calendar" size={14} /> <strong>Episode {nextAirText.episode}</strong> in {nextAirText.left}
+                <span> · {nextAirText.when}</span>
+              </p>
+            ) : null}
           </div>
 
           {seasons.length > 1 ? (
@@ -678,5 +812,15 @@ export default function WatchClient({ anime, related, recommendations, providers
         </aside>
       </div>
     </div>
+  );
+}
+
+/** A tick-box style switch in the row under the player. */
+function WatchToggle({ on, onClick, title, children }: { on: boolean; onClick: () => void; title?: string; children: React.ReactNode }) {
+  return (
+    <button className={`watch__toggle ${on ? "is-on" : ""}`} onClick={onClick} title={title} aria-pressed={on}>
+      <span className="watch__tick" />
+      {children}
+    </button>
   );
 }

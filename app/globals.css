@@ -81,6 +81,7 @@ body { padding-left: var(--rail); }
 .search .search__pick { border-left: 0; padding: 0 10px; }
 .search .search__pick:hover { color: var(--text); }
 .search__pick.is-busy svg { animation: spin 0.8s linear infinite; }
+.search .search__close { display: none; }
 .ssug__item { display: flex; align-items: center; gap: 10px; padding: 6px; border-radius: 8px; }
 .ssug__item:hover, .ssug__item:focus-visible { background: var(--bg-3); color: var(--text); outline: 0; }
 .ssug__item img, .ssug__cover { width: 36px; height: 50px; flex-shrink: 0; border-radius: 5px; object-fit: cover; background: var(--bg-3); }
@@ -334,6 +335,21 @@ body { padding-left: var(--rail); }
 .player:fullscreen { border-radius: 0; aspect-ratio: auto; }
 .player video { width: 100%; height: 100%; background: #000; }
 .player--placeholder { border: 1px solid var(--line); }
+/* Watch: quick toggles under the player (Autoplay, Auto Skip, Auto Next, Shortcuts, Lights, player). */
+.watch__toggles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); width: fit-content; max-width: 100%; }
+.watch__toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 0; border-radius: 7px; background: none;
+  color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+}
+.watch__toggle:hover { color: var(--text); background: var(--bg-3); }
+.watch__toggle.is-on { color: #c9b8ff; }
+.watch__tick { width: 11px; height: 11px; border-radius: 3px; background: var(--muted); opacity: 0.55; flex-shrink: 0; }
+.watch__toggle.is-on .watch__tick { background: var(--accent-2); opacity: 1; }
+/* Lights off: dim everything except the player and the toggle row. */
+.watch__lights { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.9); cursor: pointer; animation: episodes-fade 0.25s ease; }
+.watch.is-lights-off .watch__main .player-wrap,
+.watch.is-lights-off .watch__main > .player,
+.watch.is-lights-off .watch__toggles { position: relative; z-index: 71; }
 /* Watch: "X wasn't loading, so it switched to Y" (tap to dismiss). */
 .watch__switch {
   display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; cursor: pointer;
@@ -378,6 +394,28 @@ body { padding-left: var(--rail); }
   display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 120px); position: sticky; top: 84px;
 }
 @media (max-width: 1100px) { .episodes { position: static; max-height: 520px; } }
+/* "Episode 11 in 6d 22h · Dec 5 at 18:30" under the list. */
+.episodes__next { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-shrink: 0; }
+.episodes__next strong { color: var(--text); }
+.episodes__handle, .episodes__backdrop { display: none; }
+/* Phones: the list lives in a sheet from the bottom, opened by the Episodes button. */
+@media (max-width: 760px) {
+  .side .episodes { display: none; }
+  .side .episodes.is-sheet {
+    display: flex; position: fixed; top: auto; left: 8px; right: 8px; bottom: 0; z-index: 80; max-height: min(72dvh, 640px);
+    padding: 6px 14px calc(12px + var(--safe-bottom)); border-radius: 18px 18px 0 0; border-bottom: 0;
+    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.22s ease;
+  }
+  .side .episodes.is-sheet .episodes__list { flex: 1; min-height: 0; }
+  .episodes__handle {
+    display: block; flex-shrink: 0; width: 100%; height: 22px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; position: relative;
+  }
+  .episodes__handle::after { content: ""; position: absolute; left: 50%; top: 8px; width: 44px; height: 5px; border-radius: 3px; transform: translateX(-50%); background: rgba(255, 255, 255, 0.28); }
+  .episodes__backdrop { display: block; position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.5); animation: episodes-fade 0.2s ease; }
+  @keyframes episodes-up { from { transform: translateY(40px); opacity: 0; } }
+  @keyframes episodes-fade { from { opacity: 0; } }
+}
+@media (prefers-reduced-motion: reduce) { .episodes.is-sheet, .episodes__backdrop { animation: none; } }
 .episodes__head { display: flex; justify-content: space-between; align-items: baseline; }
 .episodes__head h2 { font-size: 17px; }
 .episodes__list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
@@ -483,7 +521,8 @@ video::cue {
 /* Watch: sidebar */
 .side { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 84px; }
 @media (max-width: 1100px) { .side { position: static; } }
-.side .episodes { position: static; max-height: calc(100vh - 110px); padding: 12px; }
+/* As tall as the player beside it (--player-h, measured by the page), so it ends with the video. */
+.side .episodes { position: static; max-height: var(--player-h, calc(100vh - 110px)); min-height: 360px; padding: 12px; }
 @media (max-width: 1100px) { .side .episodes { max-height: 640px; } }
 .episodes__head { align-items: center; gap: 6px; }
 .episodes__head h2 { font-size: 16px; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -1387,13 +1426,22 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
   .topbar .search { justify-self: end; width: 38px; height: 38px; border-radius: 50%; }
   .topbar .search input { display: none; }
   .topbar .search button { border-left: 0; padding: 0; width: 100%; }
+  /* Open: a full-width, taller bar over the header row, with larger text (16px also stops
+     iPhones zooming in) and big tap targets; results drop down full width below it. */
   .topbar .search.is-open {
-    position: absolute; left: 12px; right: 12px; top: calc(12px + var(--safe-top)); width: auto; border-radius: 10px; z-index: 2;
-    background: rgb(20, 20, 28);
+    position: absolute; left: 10px; right: 10px; top: calc(8px + var(--safe-top)); width: auto; height: 48px; border-radius: 14px; z-index: 60;
+    background: rgb(20, 20, 28); border-color: var(--accent-2); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
   }
-  .topbar .search.is-open input { display: block; }
-  .topbar .search:not(.is-open) .ssug, .topbar .search:not(.is-open) .search__pick { display: none; }
-  .topbar .search.is-open button { width: 44px; }
+  .topbar .search.is-open input { display: block; font-size: 16px; padding: 0 6px 0 16px; }
+  .topbar .search:not(.is-open) .ssug, .topbar .search:not(.is-open) .search__pick, .topbar .search:not(.is-open) .search__close { display: none; }
+  .topbar .search.is-open button { width: 44px; flex-shrink: 0; }
+  .topbar .search.is-open .search__close { display: grid; }
+  .topbar .search.is-open .ssug { top: calc(100% + 8px); max-height: min(72dvh, 560px); border-radius: 14px; }
+  .topbar .search.is-open .ssug__item { padding: 8px; gap: 12px; }
+  .topbar .search.is-open .ssug__item img, .topbar .search.is-open .ssug__cover { width: 44px; height: 62px; }
+  .topbar .search.is-open .ssug__text strong { font-size: 14.5px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+  .topbar .search.is-open .ssug__text span { font-size: 12.5px; }
+  .topbar .search.is-open .ssug__all { padding: 14px 12px; font-size: 14px; }
   .manga-detail .hero__actions > .btn--primary { flex: 1 1 100%; }
   .manga-detail .hero__actions .mstatus { flex: 1; }
   .manga-detail .hero__actions .mstatus .menu__btn { width: 100%; justify-content: center; }

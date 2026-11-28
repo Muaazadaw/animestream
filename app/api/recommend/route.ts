@@ -35,10 +35,15 @@ export async function POST(req: Request) {
       const pick = ranked[Math.floor(Math.random() * ranked.length)];
       return NextResponse.json({ pick: pick.hit, because: pick.because.id });
     }
-    // Nothing liked yet (or every recommendation is already listed): something popular instead.
-    const popular = (await getPopularPicks(type)).filter((p) => !exclude.has(p.id));
-    const pick = popular[Math.floor(Math.random() * Math.min(10, popular.length))];
-    return NextResponse.json({ pick: pick ?? null, because: null });
+    // Nothing liked yet (or every recommendation is already listed): something popular instead,
+    // going further down the popular list until there's one the viewer hasn't got.
+    for (let page = 1; page <= 4; page++) {
+      const popular = (await getPopularPicks(type, page)).filter((p) => !exclude.has(p.id));
+      if (popular.length) {
+        return NextResponse.json({ pick: popular[Math.floor(Math.random() * Math.min(10, popular.length))], because: null });
+      }
+    }
+    return NextResponse.json({ pick: null, because: null });
   } catch (e) {
     console.error("[api/recommend]", e);
     return NextResponse.json({ error: "Couldn't get a recommendation right now." }, { status: 502 });

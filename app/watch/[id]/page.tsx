@@ -96,6 +96,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
         episodes: m.episodes,
         season: m.season,
         seasonYear: m.seasonYear,
+        nextAiring: m.nextAiringEpisode ?? null,
       }}
       related={related}
       recommendations={recommendations}

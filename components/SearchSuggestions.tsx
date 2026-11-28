@@ -11,8 +11,10 @@ const cache = new Map<string, QuickHit[]>();
 export default function SearchSuggestions({ q, manga, onPick }: { q: string; manga: boolean; onPick: () => void }) {
   const term = q.trim().toLowerCase();
   const [hits, setHits] = useState<QuickHit[] | null>(null);
+  const [failed, setFailed] = useState(false);
 
   useEffect(() => {
+    setFailed(false);
     if (term.length < 2) return setHits(null);
     const known = cache.get(term);
     if (known) return setHits(known);
@@ -20,12 +22,14 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
     const ctrl = new AbortController();
     const t = setTimeout(() => {
       fetch(`/api/search?q=${encodeURIComponent(term)}`, { signal: ctrl.signal })
-        .then((r) => r.json())
-        .then((d: { results?: QuickHit[] }) => {
+        .then(async (r) => {
+          const d = (await r.json()) as { results?: QuickHit[] };
+          // A failed search (e.g. AniList busy) isn't "nothing found", and isn't remembered.
+          if (!r.ok) return (setFailed(true), setHits([]));
           cache.set(term, d.results ?? []);
           setHits(d.results ?? []);
         })
-        .catch(() => {});
+        .catch((e: Error) => e.name !== "AbortError" && (setFailed(true), setHits([])));
     }, 250);
     return () => (clearTimeout(t), ctrl.abort());
   }, [term]);
@@ -36,7 +40,11 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
 
   return (
     <div className="ssug" role="listbox">
-      {sorted.length === 0 ? <p className="ssug__empty">No anime or manga called “{q.trim()}”.</p> : null}
+      {sorted.length === 0 ? (
+        <p className="ssug__empty">
+          {failed ? "Search isn't available right now. Try again in a moment." : `No anime or manga called “${q.trim()}”.`}
+        </p>
+      ) : null}
       {sorted.map((h) => (
         <Link key={h.id} href={h.type === "MANGA" ? `/manga/${h.id}` : `/anime/${h.id}`} className="ssug__item" role="option" onClick={onPick}>
           {/* eslint-disable-next-line @next/next/no-img-element */}

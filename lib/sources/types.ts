@@ -29,6 +29,13 @@ export type StreamSource = {
   type: "hls" | "mp4";
   /** e.g. "1080p". HLS streams usually carry their own quality ladder instead. */
   quality?: string;
+  /**
+   * Server name when a provider offers several for one episode (e.g. "HD-1", "H-SUB"). With
+   * two or more labelled sources the watch page shows a Server menu to pick between them.
+   */
+  label?: string;
+  /** Subtitles burned into the video: the separate subtitle tracks are hidden for it. */
+  hardSub?: boolean;
 };
 
 export type SubtitleTrack = {
@@ -45,6 +52,8 @@ export type Stream = {
   sources: StreamSource[];
   /** For streams carrying several audio languages: the one to play ("ja" for sub, "en" for dub). */
   audioLang?: string;
+  /** Start with subtitles off (dubs); the tracks stay available in the player. Set by the watch page. */
+  captionsOff?: boolean;
   subtitles?: SubtitleTrack[];
   intro?: TimeRange;
   outro?: TimeRange;

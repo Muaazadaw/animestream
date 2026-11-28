@@ -8,6 +8,9 @@ export const MANGA_SOURCES = [
   { id: "asura", name: "Asura Scans" },
   { id: "mangakatana", name: "MangaKatana" },
   { id: "mangapill", name: "MangaPill" },
+  { id: "mangafire", name: "MangaFire" },
+  { id: "mangaball", name: "MangaBall" },
+  { id: "atsumaru", name: "Atsumaru" },
 ] as const;
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
@@ -15,7 +18,7 @@ export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
 /** Each source's chapters for one manga, oldest first. Sources without any are left out. */
 export type SourceChapters = Partial<Record<MangaSourceId, Chapter[]>>;
 
-const PREFIXES: Record<string, MangaSourceId> = { mk: "mangakatana", mp: "mangapill", as: "asura" };
+const PREFIXES: Record<string, MangaSourceId> = { mk: "mangakatana", mp: "mangapill", as: "asura", mf: "mangafire", mb: "mangaball", at: "atsumaru" };
 
 /** The source a chapter id belongs to (MangaDex ids are plain UUIDs). */
 export function sourceOf(chapterId: string): MangaSourceId {

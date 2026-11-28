@@ -205,7 +205,7 @@ export default function Player({
       track.src = t.url;
       track.srclang = t.lang;
       track.label = t.label;
-      if (t.default) track.default = true;
+      if (t.default && !stream.captionsOff) track.default = true;
       video.appendChild(track);
     }
     host.appendChild(video);
@@ -241,6 +241,8 @@ export default function Player({
           startFragPrefetch: true,
           // Less video kept in memory on phones with little RAM.
           ...hlsBuffers(),
+          // Subtitles come from the provider as <track>s; ignore any the stream lists itself.
+          enableWebVTT: false,
         });
         keepAudioLanguage(hls, stream.audioLang);
         let recoveries = 0;
@@ -297,7 +299,8 @@ export default function Player({
         seekTime: 10,
         keyboard: { focused: true, global: true },
         tooltips: { controls: true, seek: true },
-        captions: { active: true, update: true, language: "auto" },
+        // Dubs start with subtitles off (still in the CC button / settings).
+        captions: { active: !stream.captionsOff, update: true, language: "auto" },
         invertTime: false,
         // Fullscreen the wrapper so the skip / next-episode overlays stay visible.
         fullscreen: { enabled: true, fallback: true, iosNative: true, container: ".player--plyr" },

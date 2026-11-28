@@ -1,0 +1,102 @@
+// Streams from AnimoTVSlash (https://animotvslash.org), ported from Pal's Seanime extension.
+// Its stream API takes the AniList id and episode number directly, so there's no title
+// matching. An episode can have several servers: HD-1 and HD-2 (soft subtitles) and, for
+// some episodes, H-SUB (subtitles burned in); all come back as labelled sources and the
+// watch page offers a Server menu. Every stream carries Japanese and English audio, so dub
+// is the same stream with English first. Streams and subtitles only load with the API's own
+// Referer / Origin, so they go through the AniFlow API's proxy.
+
+import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
+
+const API = "https://animotvslash.ru";
+const PROXY_URL = (process.env.ANIFLOW_BASE_URL ?? "").replace(/\/$/, "");
+const HEADERS = {
+  "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+  Referer: `${API}/`,
+  Origin: API,
+};
+
+type Range = { start?: number; end?: number } | null;
+type AnimoResponse = {
+  sources?: { name?: string; url?: string }[];
+  subtitles?: { url?: string; label?: string; language?: string; default?: boolean }[];
+  intro?: Range;
+  outro?: Range;
+};
+
+function episodeCount(anime: AnimeRef): number {
+  return anime.airedEpisodes > 0 ? anime.airedEpisodes : (anime.totalEpisodes ?? 0);
+}
+
+function proxied(path: "m3u8" | "subtitles", url: string, audio?: Audio): string {
+  const params = new URLSearchParams({ url, referer: HEADERS.Referer, origin: HEADERS.Origin });
+  if (audio) params.set("audio", audio === "dub" ? "english" : "japanese");
+  return `${PROXY_URL}/api/proxy/${path}?${params}`;
+}
+
+const range = (r: Range) =>
+  r && typeof r.start === "number" && typeof r.end === "number" && r.end > r.start ? { start: r.start, end: r.end } : undefined;
+
+/** Whether a master playlist has an English audio track (the dub). */
+async function hasEnglishAudio(master: string): Promise<boolean> {
+  const res = await fetch(master, { headers: HEADERS, cache: "no-store" }).catch(() => null);
+  const body = res?.ok ? await res.text() : "";
+  return /#EXT-X-MEDIA:TYPE=AUDIO[^\n]*LANGUAGE="(?:en|eng|en-[a-z]+)"/i.test(body);
+}
+
+export const animotvslashProvider: SourceProvider = {
+  id: "animotvslash",
+  name: "AnimoTVSlash",
+  audio: ["sub", "dub"],
+  tags: ["s-sub", "h-sub"],
+
+  // Streams need the AniFlow API's proxy for their headers.
+  isEnabled() {
+    return Boolean(PROXY_URL);
+  },
+
+  // The API has no episode list; offer every aired episode (a missing one just fails over).
+  async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    const count = episodeCount(anime);
+    return Array.from({ length: count }, (_, i) => ({ number: i + 1, dub: true }));
+  },
+
+  async getStream(anime: AnimeRef, episode: number, audio: Audio = "sub"): Promise<Stream | null> {
+    const res = await fetch(
+      `${API}/api/stream/sources/koto?anilistId=${encodeURIComponent(anime.id)}&episode=${encodeURIComponent(episode)}&lang=${audio}`,
+      { headers: HEADERS, cache: "no-store" },
+    ).catch(() => null);
+    if (!res?.ok) return null;
+    const data = (await res.json().catch(() => null)) as AnimoResponse | null;
+    const servers = (data?.sources ?? []).filter((s): s is { name?: string; url: string } => typeof s.url === "string" && /^https:\/\//.test(s.url));
+    if (!servers.length) return null;
+    if (audio === "dub" && !(await hasEnglishAudio(servers[0].url))) return null;
+
+    // Soft-sub servers first (HD-1 before HD-2), then H-SUB.
+    const sources: StreamSource[] = servers
+      .map((s) => {
+        const label = s.name?.trim() || "Server";
+        return { url: proxied("m3u8", s.url, audio), type: "hls" as const, quality: label, label, hardSub: /^h-?sub$/i.test(label) };
+      })
+      .sort((a, b) => Number(a.hardSub) - Number(b.hardSub) || a.label.localeCompare(b.label));
+
+    const subs = (data?.subtitles ?? []).filter((s): s is { url: string; label?: string; language?: string; default?: boolean } => typeof s.url === "string");
+    // English full subtitles on by default (not a "forced" or "signs & songs" track).
+    const english = subs.findIndex((s) => /english/i.test(s.label ?? s.language ?? "") && !/forced|sign|song/i.test(s.label ?? ""));
+    const subtitles: SubtitleTrack[] = subs.map((s, i) => ({
+      url: proxied("subtitles", s.url),
+      lang: (s.language ?? "en").slice(0, 2).toLowerCase(),
+      label: s.label ?? s.language ?? `Subtitle ${i + 1}`,
+      default: i === (english >= 0 ? english : 0),
+    }));
+
+    return {
+      sources,
+      subtitles,
+      // One stream, both languages: the player picks this audio track.
+      audioLang: audio === "dub" ? "en" : "ja",
+      intro: range(data?.intro ?? null),
+      outro: range(data?.outro ?? null),
+    };
+  },
+};
