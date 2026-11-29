@@ -8,6 +8,7 @@ import { VERSION } from "@/lib/version";
 /** The footer's links: "What's new" opens the changelog over the page; Status has its own page. */
 export default function FooterLinks() {
   const dialog = useRef<HTMLDialogElement>(null);
+  const latest = CHANGELOG[0];
   return (
     <>
       <nav className="footer__links">
@@ -22,17 +23,14 @@ export default function FooterLinks() {
           <h2>
             What&apos;s new <span className="whatsnew__ver">v{VERSION}</span>
           </h2>
+          {/* Only the latest update's additions. */}
           <div className="whatsnew__body">
-            {CHANGELOG.map((g) => (
-              <section key={g.title}>
-                <h3>{g.title}</h3>
-                <ul>
-                  {g.items.map((it) => (
-                    <li key={it}>{it}</li>
-                  ))}
-                </ul>
-              </section>
-            ))}
+            <p className="whatsnew__date">{latest ? new Date(`${latest.date}T00:00:00`).toLocaleDateString(undefined, { dateStyle: "long" }) : null}</p>
+            <ul>
+              {latest?.items.map((it) => (
+                <li key={it}>{it}</li>
+              ))}
+            </ul>
           </div>
           <form method="dialog" className="whatsnew__foot">
             <button className="btn btn--primary">Done</button>
