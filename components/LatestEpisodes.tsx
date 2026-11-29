@@ -8,7 +8,8 @@ import {
   titleOf,
   type LatestEpisode,
 } from "@/lib/anilist";
-import { getLists, setListStatus, STORAGE_EVENT } from "@/lib/storage";
+import { openListEditor } from "@/lib/list-editor";
+import { getLists, STORAGE_EVENT } from "@/lib/storage";
 import { Icon } from "./Menu";
 
 const PER_PAGE = 21;
@@ -86,21 +87,20 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
                 <button
                   type="button"
                   className={`pcard__add ${inList ? "is-on" : ""}`}
-                  aria-label={inList ? "Remove from My List" : "Add to My List"}
-                  title={inList ? "In My List" : "Add to My List"}
+                  aria-label={inList ? "Edit list entry" : "Add to My List"}
+                  title={inList ? "In My List: edit" : "Add to My List"}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
-                    setListStatus(
-                      {
-                        id: m.id,
-                        title: titleOf(m.title),
-                        cover: m.coverImage.large,
-                        format: m.format,
-                        episodes: m.episodes,
-                      },
-                      inList ? null : "PLANNING",
-                    );
+                    // The list editor: status, progress, score, dates…
+                    openListEditor({
+                      id: m.id,
+                      title: titleOf(m.title),
+                      cover: m.coverImage.large,
+                      banner: m.bannerImage,
+                      format: m.format,
+                      episodes: m.episodes,
+                    });
                   }}
                 >
                   <Icon name={inList ? "check" : "plus"} size={15} />

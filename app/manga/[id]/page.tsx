@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
@@ -7,7 +8,7 @@ import InfoLinks from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import Row from "@/components/Row";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
-import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard } from "@/lib/anilist";
+import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { catalogInfo } from "@/lib/manga/catalogs";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
@@ -23,6 +24,25 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   const m = await getManga(Number(key));
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
+}
+
+/** The link icons: MAL, AniList, Kitsu, MangaUpdates, MangaBaka, MangaDex (MangaBaka matched by the AniList id). */
+async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
+  const names = [m.title.english, m.title.romaji, m.title.native].filter((t): t is string => !!t);
+  const [siteIds, catalog] = await Promise.all([
+    getMangaSiteIds(m.idMal).catch(() => ({ mal: m.idMal ?? null })),
+    findMangaDexId(m.id, m.title)
+      .catch(() => null)
+      .then((md) => catalogInfo(names, { mangadex: md, mal: m.idMal ?? null }, m.id))
+      .catch(() => null),
+  ]);
+  return <InfoLinks kind="manga" id={m.id} title={title} ids={siteIds} more={catalog?.links} />;
+}
+
+/** Characters take a few requests; they fill in after the rest of the page. */
+async function MangaCharacters({ id }: { id: number }) {
+  const characters = await getCharacters(id).catch(() => []);
+  return characters.length > 0 ? <Characters characters={characters} manga /> : null;
 }
 
 /** Staff names for the given roles ("Story", "Art", "Story & Art"). */
@@ -44,16 +64,6 @@ export default async function MangaPage({ params }: Props) {
   const m = await getManga(id);
   if (!m) notFound();
 
-  const names = [m.title.english, m.title.romaji, m.title.native].filter((t): t is string => !!t);
-  const [characters, siteIds, catalog] = await Promise.all([
-    getCharacters(m.id).catch(() => []),
-    getMangaSiteIds(m.idMal).catch(() => ({ mal: m.idMal ?? null })),
-    // MangaUpdates, MangaBaka and MangaDex links (MangaBaka matched by this AniList id).
-    findMangaDexId(m.id, m.title)
-      .catch(() => null)
-      .then((md) => catalogInfo(names, { mangadex: md, mal: m.idMal ?? null }, m.id))
-      .catch(() => null),
-  ]);
   const title = titleOf(m.title);
   const staff = m.staff?.edges ?? [];
   const author = staffFor(staff, /story/i);
@@ -110,7 +120,10 @@ export default async function MangaPage({ params }: Props) {
             ))}
           </div>
           <ReadMore text={plainText(m.description)} />
-          <InfoLinks kind="manga" id={m.id} title={title} ids={siteIds} more={catalog?.links} />
+          {/* The page shows straight away; the other sites' links (a few seconds' lookups) stream in. */}
+          <Suspense fallback={<InfoLinks kind="manga" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
+            <MangaLinks m={m} title={title} />
+          </Suspense>
         </div>
         <aside className="facts">
           {facts
@@ -127,7 +140,9 @@ export default async function MangaPage({ params }: Props) {
       <div className="container">
         <ChapterList mangaId={m.id} novel={m.format === "NOVEL"} />
 
-        {characters.length > 0 ? <Characters characters={characters} manga /> : null}
+        <Suspense fallback={null}>
+          <MangaCharacters id={m.id} />
+        </Suspense>
 
         {relations.length > 0 ? (
           <Row title="Related">
