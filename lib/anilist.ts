@@ -221,7 +221,19 @@ export type RecommendedFrom = {
   id: number;
   recommendations: { nodes: { rating: number; mediaRecommendation: (QuickHitRaw & { averageScore: number | null; isAdult: boolean }) | null }[] };
 };
-type QuickHitRaw = { id: number; type: MediaType; title: MediaTitle; format: string | null; countryOfOrigin?: string | null; startDate: { year: number | null }; coverImage: { medium: string | null } };
+type QuickHitRaw = {
+  id: number;
+  type: MediaType;
+  title: MediaTitle;
+  format: string | null;
+  countryOfOrigin?: string | null;
+  startDate: { year: number | null };
+  coverImage: { medium: string | null };
+  episodes?: number | null;
+  chapters?: number | null;
+  averageScore?: number | null;
+  status?: string | null;
+};
 
 /** AniList users' recommendations for each of these titles, best rated first. */
 export async function getRecommendations(ids: number[]): Promise<RecommendedFrom[]> {
@@ -254,16 +266,37 @@ export const toQuickHit = (m: QuickHitRaw): QuickHit => ({
   countryOfOrigin: m.countryOfOrigin ?? null,
   year: m.startDate.year,
   cover: m.coverImage.medium,
+  episodes: m.episodes ?? null,
+  chapters: m.chapters ?? null,
+  score: m.averageScore ?? null,
+  status: m.status ?? null,
 });
 
-export type QuickHit = { id: number; type: MediaType; title: string; format: string | null; countryOfOrigin?: string | null; year: number | null; cover: string | null };
+export type QuickHit = {
+  id: number;
+  type: MediaType;
+  title: string;
+  format: string | null;
+  countryOfOrigin?: string | null;
+  year: number | null;
+  cover: string | null;
+  episodes?: number | null;
+  chapters?: number | null;
+  /** Average score, 0–100. */
+  score?: number | null;
+  status?: string | null;
+};
 
-/** Best matches for the search box as you type: anime and manga together. */
-export async function quickSearch(search: string): Promise<QuickHit[]> {
+/**
+ * Matches for the search box as you type. With a type, only that type, most popular first
+ * (so a show's seasons line up); without one, anime and manga together by best match.
+ */
+export async function quickSearch(search: string, type?: MediaType): Promise<QuickHit[]> {
   const data = await query<{ Page: { media: QuickHitRaw[] } }>(
-    `query ($s: String) { Page(perPage: 8) { media(search: $s, isAdult: false, sort: SEARCH_MATCH) {
-      id type format countryOfOrigin title { romaji english native userPreferred } startDate { year } coverImage { medium } } } }`,
-    { s: search },
+    `query ($s: String, $type: MediaType, $sort: [MediaSort]) { Page(perPage: 8) { media(search: $s, type: $type, isAdult: false, sort: $sort) {
+      id type format countryOfOrigin title { romaji english native userPreferred } startDate { year } coverImage { medium }
+      episodes chapters averageScore status } } }`,
+    { s: search, type, sort: type ? ["POPULARITY_DESC"] : ["SEARCH_MATCH"] },
     86400,
   );
   return data.Page.media.map(toQuickHit);

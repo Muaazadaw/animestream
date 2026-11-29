@@ -8,7 +8,7 @@ import {
   ANILIST_CLIENT_ID,
   connectUrl,
   lastPull,
-  pullFromAniList,
+  syncAniListNow,
   setAutoSync,
 } from "@/lib/anilist-sync";
 import { MANGA_SOURCES } from "@/lib/manga/sources";
@@ -368,7 +368,8 @@ function ConnectionsSection() {
   async function sync() {
     setState({ busy: true });
     try {
-      setState({ done: `Pulled ${(await pullFromAniList())?.total ?? 0} entries from AniList.` });
+      const r = await syncAniListNow();
+      setState({ done: `Pulled ${r?.total ?? 0} entries from AniList${r?.removed ? `, removed ${r.removed} deleted there` : ""}.` });
     } catch (e) {
       setState({ error: (e as Error).message });
     }

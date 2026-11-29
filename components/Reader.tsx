@@ -134,10 +134,14 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
 
   // Time to the first page on screen, kept per source so a switch goes to the fastest one.
   const [shown, setShown] = useState(false);
+  // Page images that failed to load before any showed (the page list loaded, the images didn't).
+  const [badImages, setBadImages] = useState(0);
+  const onImageError = () => !shown && setBadImages((n) => n + 1);
   const started = useRef(0);
   const [note, setNote] = useState<string | null>(null);
   useEffect(() => {
     setShown(false);
+    setBadImages(0);
     started.current = Date.now();
     setNote(switchNote);
     switchNote = null;
@@ -148,9 +152,10 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
     recordSourceSpeed(source, Date.now() - started.current);
   };
 
-  // Failed, or still nothing on screen after SLOW_MS: open this chapter number from the fastest
-  // other source that has it (if there's one left to try).
+  // Failed (no page list, or its images won't load), or still nothing on screen after SLOW_MS:
+  // open this chapter number from the fastest other source that has it (if one is left to try).
   const numberForSwitch = current?.number ?? data?.number ?? null;
+  const broken = failed || badImages >= 2;
   useEffect(() => {
     if (shown || !sources || !numberForSwitch || !getPrefs().mangaAutoSwitch) return;
     const t = setTimeout(
@@ -159,13 +164,13 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
         recordSourceSpeed(source, SLOW_MS * 2);
         const alt = alternatives(sources, numberForSwitch, gaveUp)[0];
         if (!alt) return;
-        switchNote = `${sourceName(source)} was ${failed ? "unavailable" : "slow"}, so this chapter opened from ${sourceName(sourceOf(alt.id))}.`;
+        switchNote = `${sourceName(source)} was ${broken ? "unavailable" : "slow"}, so this chapter opened from ${sourceName(sourceOf(alt.id))}.`;
         router.replace(`/manga/${manga.id}/read/${alt.id}`);
       },
-      failed ? 0 : Math.max(0, SLOW_MS - (Date.now() - started.current)),
+      broken ? 0 : Math.max(0, SLOW_MS - (Date.now() - started.current)),
     );
     return () => clearTimeout(t);
-  }, [shown, failed, sources, numberForSwitch, chapterId, source, manga.id, router]);
+  }, [shown, broken, sources, numberForSwitch, chapterId, source, manga.id, router]);
 
   const images = data ? (prefs.saver && data.saver?.length ? data.saver : data.pages) : [];
   // The strip downloads pages in reading order, starting the next as each one finishes, so
@@ -449,7 +454,7 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
                 referrerPolicy="no-referrer"
                 draggable={false}
                 onLoad={(e) => (e.currentTarget.classList.add("is-loaded"), setDone((n) => n + 1), onPageShown())}
-                onError={(e) => fallBackToDirect(e.currentTarget, src) || setDone((n) => n + 1)}
+                onError={(e) => fallBackToDirect(e.currentTarget, src) || (setDone((n) => n + 1), onImageError())}
               />
             ))}
           </div>
@@ -488,7 +493,8 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
                   img.classList.toggle("is-tall", img.naturalHeight > img.naturalWidth * 2.5);
                   onPageShown();
                 }}
-                onError={(e) => fallBackToDirect(e.currentTarget, src)}
+                // A single page failing twice over (both on screen in double mode) counts as broken.
+                onError={(e) => fallBackToDirect(e.currentTarget, src) || (onImageError(), step === 1 && onImageError())}
               />
             ))}
             {/* Preload the next few pages. */}

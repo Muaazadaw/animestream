@@ -20,10 +20,10 @@ import {
   type AniListUserListsData,
 } from "./list-import";
 import type { AniListLink, ListEntry } from "./state";
-import { getProfile, importState, LIST_CHANGE_EVENT, setProfile } from "./storage";
+import { getProfile, importState, LIST_CHANGE_EVENT, removeMissingAniListEntries, setProfile } from "./storage";
 
 export const ANILIST_CLIENT_ID = process.env.NEXT_PUBLIC_ANILIST_CLIENT_ID ?? "";
-const PULL_EVERY_MS = 30 * 60 * 1000;
+const PULL_EVERY_MS = 10 * 60 * 1000;
 const LAST_PULL_KEY = "as:anilist-last-pull";
 
 async function gql<T>(query: string, variables: Record<string, unknown>, token?: string): Promise<T> {
@@ -100,23 +100,50 @@ export async function linkUsername(name: string) {
   return result;
 }
 
-/** Re-import the linked AniList list (token or username). */
-export async function pullFromAniList(): Promise<{ total: number } | null> {
+/** Fired after each pull from AniList (for "last synced" labels). */
+export const PULL_EVENT = "as:anilist-pull";
+
+// One pull at a time: the timer, focus and the Sync now button can all ask at once.
+let inFlight: Promise<{ total: number; removed: number } | null> | null = null;
+
+/** Pull from AniList now (or join the pull already running). */
+export function syncAniListNow(): Promise<{ total: number; removed: number } | null> {
+  inFlight ??= pullFromAniList().finally(() => (inFlight = null));
+  return inFlight;
+}
+
+/** Whether this device has an AniList list to pull from (connected account or username). */
+export function hasAniListLink(): boolean {
+  return !!activeLink() || !!getProfile().anilistUser;
+}
+
+/**
+ * Re-import the linked AniList list (token or username). Entries that came from AniList but
+ * aren't on it any more (deleted there) are removed here too; ones added on Mayoi stay.
+ */
+export async function pullFromAniList(): Promise<{ total: number; removed: number } | null> {
   const link = activeLink();
   const profile = getProfile();
   let total: number;
+  let ids: number[];
   if (link) {
     const data = await gql<AniListUserListsData>(ANILIST_USER_LISTS_QUERY, { userId: link.userId }, link.token);
     const entries = entriesFromAniList(data);
     importState(toLibraryState(entries, "anilist", favouritesFromAniList(data)).state, true);
     total = entries.length;
+    ids = entries.map((e) => e.media.id);
   } else if (profile.anilistUser) {
-    total = (await importList("anilist", profile.anilistUser)).total;
+    const r = await importList("anilist", profile.anilistUser);
+    total = r.total;
+    ids = r.ids;
   } else return null;
+  // An empty answer is more likely a failed read than an emptied list: remove nothing then.
+  const removed = total > 0 ? removeMissingAniListEntries(new Set(ids)) : 0;
   try {
     localStorage.setItem(LAST_PULL_KEY, String(Date.now()));
   } catch {}
-  return { total };
+  window.dispatchEvent(new Event(PULL_EVENT));
+  return { total, removed };
 }
 
 export function lastPull(): number {
@@ -199,8 +226,10 @@ export function startAniListSync() {
     if (pending.size) void pushPending();
   });
   const maybePull = () => {
-    if (Date.now() - lastPull() > PULL_EVERY_MS) pullFromAniList().catch((e) => console.warn("[anilist] pull failed", e));
+    if (Date.now() - lastPull() > PULL_EVERY_MS) syncAniListNow().catch((e) => console.warn("[anilist] pull failed", e));
   };
   maybePull();
   window.addEventListener("focus", maybePull);
+  // Also while a page stays open (it may never lose focus).
+  setInterval(() => document.visibilityState === "visible" && maybePull(), 60_000);
 }

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, useProfile } from "@/components/AccountMenu";
+import AniListSyncButton from "@/components/AniListSyncButton";
 import { HistoryCard, useHistory } from "@/components/ContinueWatching";
 import { Icon } from "@/components/Menu";
 import type { AnimeInfo } from "@/app/api/anime-info/route";
@@ -346,6 +347,7 @@ export default function LibraryPage() {
               </button>
             </form>
           </nav>
+          <AniListSyncButton />
           <Link href="/settings#anilist" className="lside__import" onClick={(e) => (e.preventDefault(), openSettings("connections"))}>
             Import from AniList / MAL
           </Link>

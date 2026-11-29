@@ -209,5 +209,5 @@ export async function importList(service: "anilist" | "mal", username: string) {
   // Use the AniList avatar until the viewer picks their own.
   if (data.avatar && !getProfile().avatar) setProfile({ avatar: data.avatar });
   if (user) await syncNow();
-  return { counts: data.counts ?? {}, total: data.total ?? 0 };
+  return { counts: data.counts ?? {}, total: data.total ?? 0, ids: Object.keys(data.state.lists ?? {}).map(Number) };
 }

@@ -1,0 +1,52 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { hasAniListLink, lastPull, PULL_EVENT, syncAniListNow } from "@/lib/anilist-sync";
+import { Icon } from "./Menu";
+
+function ago(t: number) {
+  if (!t) return "never";
+  const s = (Date.now() - t) / 1000;
+  if (s < 60) return "just now";
+  if (s < 3600) return `${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
+  return `${Math.round(s / 86400)}d ago`;
+}
+
+/** "Sync with AniList now" for the library, with when it last synced (it also syncs every 10 minutes). */
+export default function AniListSyncButton() {
+  const [linked, setLinked] = useState(false);
+  const [last, setLast] = useState(0);
+  const [state, setState] = useState<{ busy?: boolean; note?: string; error?: boolean }>({});
+
+  useEffect(() => {
+    const update = () => (setLinked(hasAniListLink()), setLast(lastPull()));
+    update();
+    window.addEventListener(PULL_EVENT, update);
+    const t = setInterval(update, 30_000);
+    return () => (window.removeEventListener(PULL_EVENT, update), clearInterval(t));
+  }, []);
+
+  if (!linked) return null;
+
+  async function sync() {
+    setState({ busy: true });
+    try {
+      const r = await syncAniListNow();
+      setState({ note: r ? `Synced ${r.total} entries${r.removed ? `, removed ${r.removed} deleted on AniList` : ""}.` : undefined });
+    } catch (e) {
+      setState({ note: (e as Error).message || "Couldn't reach AniList.", error: true });
+    }
+  }
+
+  return (
+    <div className="lsync">
+      <button className="lsync__btn" onClick={sync} disabled={state.busy}>
+        <Icon name="rewatch" size={15} />
+        <span>{state.busy ? "Syncing…" : "Sync with AniList"}</span>
+        <em>{ago(last)}</em>
+      </button>
+      {state.note ? <p className={`lsync__note ${state.error ? "is-error" : ""}`}>{state.note}</p> : null}
+    </div>
+  );
+}

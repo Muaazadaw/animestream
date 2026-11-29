@@ -924,6 +924,17 @@ video::cue {
 .lside__new button { background: none; border: 0; color: var(--muted); cursor: pointer; padding: 0 12px; }
 .lside__new button:hover { color: var(--text); }
 .lside__import { font-size: 13px; color: var(--muted); padding: 0 4px; }
+.lsync { display: flex; flex-direction: column; gap: 6px; }
+.lsync__btn {
+  display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px 12px; border-radius: 10px; cursor: pointer;
+  background: var(--bg-2); border: 1px solid var(--line); color: var(--text); font-size: 14px; font-weight: 600; text-align: left;
+}
+.lsync__btn span { flex: 1; }
+.lsync__btn em { font-style: normal; font-size: 12px; font-weight: 500; color: var(--muted); }
+.lsync__btn:hover:not(:disabled) { border-color: var(--accent-2); }
+.lsync__btn:disabled { opacity: 0.6; cursor: default; }
+.lsync__note { margin: 0; padding: 0 4px; font-size: 12px; color: var(--muted); }
+.lsync__note.is-error { color: #ff8a8a; }
 
 .lmain__title { font-size: 22px; margin-bottom: 16px; }
 .lmain__title span { color: var(--muted); font-weight: 600; margin-left: 4px; }
