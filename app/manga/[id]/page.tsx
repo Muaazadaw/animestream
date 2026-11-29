@@ -104,7 +104,7 @@ export default async function MangaPage({ params }: Props) {
       <div className="container">
         <ChapterList mangaId={m.id} novel={m.format === "NOVEL"} />
 
-        {characters.length > 0 ? <Characters characters={characters} /> : null}
+        {characters.length > 0 ? <Characters characters={characters} manga /> : null}
 
         {relations.length > 0 ? (
           <Row title="Related">

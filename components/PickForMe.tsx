@@ -3,8 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import type { QuickHit } from "@/lib/anilist";
-import { isManga } from "@/lib/state";
-import { getFavorites, getLists, type SavedAnime } from "@/lib/storage";
+import { likedSeeds } from "@/lib/liked";
 import { Icon } from "./Menu";
 
 const href = (p: QuickHit) => (p.type === "MANGA" ? `/manga/${p.id}` : `/anime/${p.id}`);
@@ -21,21 +20,7 @@ export default function PickForMe({ manga }: { manga: boolean }) {
   const ready = useRef<Promise<QuickHit | null> | null>(null);
 
   function fetchPick(): Promise<QuickHit | null> {
-    const lists = Object.values(getLists());
-    const favs = Object.values(getFavorites()).filter((f) => f.on);
-    const ofType = (a: SavedAnime) => isManga(a) === manga;
-
-    const weight = new Map<number, number>();
-    for (const f of favs) if (ofType(f)) weight.set(f.id, 4);
-    for (const e of lists) {
-      if (!ofType(e) || e.status === "DROPPED" || e.status === "PLANNING") continue;
-      const w = e.score >= 80 ? 1 + e.score / 25 : e.score > 0 && e.score < 60 ? 0 : e.status === "COMPLETED" || e.status === "REPEATING" ? 1.5 : 1;
-      if (w > 0) weight.set(e.id, Math.max(weight.get(e.id) ?? 0, w));
-    }
-    const seeds = [...weight].map(([id, w]) => ({ id, weight: w })).sort((a, b) => b.weight - a.weight).slice(0, 25);
-    // Titles you've started, finished or dropped are skipped; ones you only plan to see are fair picks.
-    const exclude = lists.filter((e) => e.status !== "PLANNING").map((e) => e.id);
-
+    const { seeds, exclude } = likedSeeds(manga);
     return fetch("/api/recommend", {
       method: "POST",
       headers: { "Content-Type": "application/json" },

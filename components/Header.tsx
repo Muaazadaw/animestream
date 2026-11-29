@@ -16,6 +16,8 @@ import SearchSuggestions from "./SearchSuggestions";
 
 const NAV = [
   { href: "/", label: "Home", icon: "home" },
+  { href: "/trending", label: "Trending", icon: "flame" },
+  { href: "/discover", label: "Discover", icon: "sparkle" },
   { href: "/search", label: "Browse", icon: "compass" },
   { href: "/schedule", label: "Schedule", icon: "calendar" },
   { href: "/library", label: "My List", icon: "library" },
@@ -35,7 +37,7 @@ function ModeWatcher({ onTrending }: { onTrending: (on: boolean) => void }) {
   useEffect(() => onTrending(trending), [trending, onTrending]);
   useEffect(() => {
     if (pathname.startsWith("/manga") || (pathname === "/search" && type === "manga")) setMode("manga");
-    else if (pathname === "/" || /^\/(anime|watch|schedule|trending|search)(\/|$)/.test(pathname)) setMode("anime");
+    else if (pathname === "/" || /^\/(anime|watch|schedule|trending|discover|search)(\/|$)/.test(pathname)) setMode("anime");
   }, [pathname, type]);
   return null;
 }
@@ -186,7 +188,8 @@ export default function Header() {
             onBlur={(e) => !e.currentTarget.value && setSearchOpen(false)}
             onKeyDown={(e) => e.key === "Escape" && (setSearchOpen(false), e.currentTarget.blur())}
           />
-          <PickForMe manga={manga} />
+          {/* Anime has the Discover page instead. */}
+          {manga ? <PickForMe manga /> : null}
           <button type="submit" aria-label="Search">
             <Icon name="search" size={17} />
           </button>

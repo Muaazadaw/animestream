@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Roboto } from "next/font/google";
 import AppearanceClient from "@/components/AppearanceClient";
+import FooterLinks from "@/components/FooterLinks";
 import PwaClient from "@/components/PwaClient";
 import Header from "@/components/Header";
 import ListEditor from "@/components/ListEditor";
@@ -46,6 +47,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <Header />
         <main>{children}</main>
         <footer className="footer">
+          <FooterLinks />
           <p>
             Mayoi · Anime data from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a>.
             This site does not host any files on its servers unless configured by the site owner.

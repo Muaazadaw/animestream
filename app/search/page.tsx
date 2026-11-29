@@ -4,6 +4,7 @@ import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import {
   airedEpisodes,
+  characterMedia,
   COMIC_FORMATS,
   COUNTRIES,
   currentSeason,
@@ -68,11 +69,17 @@ export default async function SearchPage({ searchParams }: Props) {
     const qs = new URLSearchParams();
     if (sp.q) qs.set("q", sp.q);
     if (t !== "anime") qs.set("type", t);
+    // Anime ⇄ Manga keeps the character.
+    if (sp.character && (t === "anime" || t === "manga")) qs.set("character", sp.character);
     return `/search${qs.size ? `?${qs}` : ""}`;
   };
 
+  // ?character=<id>: everything that character is in (from a character's link), instead of a search.
+  const characterId = media ? Number(sp.character) || null : null;
   const [anime, people, tags] = await Promise.all([
-    media
+    characterId
+      ? characterMedia(characterId, manga ? "MANGA" : "ANIME", page)
+      : media
       ? searchAnime({
           type: manga ? "MANGA" : "ANIME",
           search: sp.q,
@@ -91,8 +98,9 @@ export default async function SearchPage({ searchParams }: Props) {
         })
       : null,
     !media ? searchPeople(type as "staff" | "characters", sp.q, page) : null,
-    media ? getTags().catch(() => []) : [],
+    media && !characterId ? getTags().catch(() => []) : [],
   ]);
+  const characterName = anime && "name" in anime ? anime.name : null;
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
   const empty = media ? anime?.media.length === 0 : people?.people.length === 0;
   const thisYear = currentSeason().year;
@@ -157,7 +165,13 @@ export default async function SearchPage({ searchParams }: Props) {
         </div>
       ) : null}
 
-      {media ? (
+      {characterId ? (
+        <div className="search-page__chips">
+          <Link href={manga ? "/search?type=manga" : "/search"} className="search-page__chip" aria-label="Clear character">
+            Character: {characterName ?? `#${characterId}`} <Icon name="close" size={11} />
+          </Link>
+        </div>
+      ) : media ? (
         <SearchFilters
           key={SEARCH_FILTER_KEYS.map((k) => sp[k] ?? "").join("|")}
           values={Object.fromEntries(Object.entries(sp).filter(([, v]) => v)) as Record<string, string>}
@@ -215,9 +229,8 @@ export default async function SearchPage({ searchParams }: Props) {
           {people!.people.map((p) => (
             <a
               key={p.id}
-              href={`https://anilist.co/${type === "characters" ? "character" : "staff"}/${p.id}`}
-              target="_blank"
-              rel="noreferrer"
+              href={type === "characters" ? `/search?character=${p.id}` : `https://anilist.co/staff/${p.id}`}
+              {...(type === "characters" ? {} : { target: "_blank", rel: "noreferrer" })}
               className="pcard"
             >
               <span className="pcard__img">

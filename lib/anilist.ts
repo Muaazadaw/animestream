@@ -73,7 +73,7 @@ const CARD_FIELDS = `
   nextAiringEpisode { episode airingAt }
 `;
 
-async function query<T>(gql: string, variables: Record<string, unknown> = {}, revalidate = 3600): Promise<T> {
+export async function query<T>(gql: string, variables: Record<string, unknown> = {}, revalidate = 3600): Promise<T> {
   const res = await fetch(ENDPOINT, {
     method: "POST",
     headers: { "Content-Type": "application/json", Accept: "application/json" },
@@ -497,54 +497,25 @@ export function getManga(id: number) {
   return getMedia(id, "MANGA");
 }
 
-/** Where a show or manga lives on this site. */
-export type CharacterAppearance = {
-  id: number;
-  type: MediaType;
-  title: string;
-  cover: string | null;
-  format: string | null;
-  countryOfOrigin: string | null;
-  year: number | null;
-  /** MAIN / SUPPORTING / BACKGROUND in that title. */
-  role: string | null;
-};
-
-/** The anime and manga a character appears in, most popular first (adult titles left out). */
-export async function getCharacterAppearances(id: number): Promise<CharacterAppearance[]> {
-  type Edge = {
-    characterRole: string | null;
-    node: {
-      id: number;
-      type: MediaType;
-      format: string | null;
-      countryOfOrigin: string | null;
-      isAdult: boolean;
-      title: MediaTitle;
-      coverImage: { large: string | null };
-      startDate: { year: number | null };
-    };
-  };
-  const data = await query<{ Character: { media: { edges: Edge[] } } | null }>(
-    `query ($id: Int) { Character(id: $id) { media(sort: POPULARITY_DESC, perPage: 25) { edges { characterRole
-      node { id type format countryOfOrigin isAdult title { romaji english native userPreferred } coverImage { large } startDate { year } } } } } }`,
-    { id },
+/** One page of the anime (or manga) a character appears in, most popular first, plus the character's name. */
+export async function characterMedia(id: number, type: MediaType, page = 1) {
+  const data = await query<{
+    Character: { name: { full: string }; media: { pageInfo: { hasNextPage: boolean }; nodes: (MediaCard & { isAdult: boolean })[] } } | null;
+  }>(
+    `query ($id: Int, $type: MediaType, $page: Int, $perPage: Int) { Character(id: $id) { name { full }
+      media(type: $type, sort: POPULARITY_DESC, page: $page, perPage: $perPage) { pageInfo { hasNextPage } nodes { ${CARD_FIELDS} isAdult } } } }`,
+    { id, type, page, perPage: SEARCH_PER_PAGE },
     86400,
   );
-  return (data.Character?.media.edges ?? [])
-    .filter((e) => !e.node.isAdult)
-    .map((e) => ({
-      id: e.node.id,
-      type: e.node.type,
-      title: titleOf(e.node.title),
-      cover: e.node.coverImage.large,
-      format: e.node.format,
-      countryOfOrigin: e.node.countryOfOrigin,
-      year: e.node.startDate.year,
-      role: e.characterRole,
-    }));
+  const c = data.Character;
+  return {
+    name: c?.name.full ?? null,
+    pageInfo: { hasNextPage: c?.media.pageInfo.hasNextPage ?? false },
+    media: (c?.media.nodes ?? []).filter((m) => !m.isAdult) as MediaCard[],
+  };
 }
 
+/** Where a show or manga lives on this site. */
 export function mediaHref(m: { id: number; type?: string | null }) {
   return m.type === "MANGA" ? `/manga/${m.id}` : `/anime/${m.id}`;
 }

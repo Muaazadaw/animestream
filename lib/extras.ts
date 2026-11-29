@@ -76,33 +76,73 @@ export async function getMangaSiteIds(idMal?: number | null): Promise<SiteIds> {
   return { mal: idMal, kitsu };
 }
 
-/** The show's English title logo from TMDB (needs TMDB_API_KEY: a v3 key or a v4 read token), or null. */
-async function englishLogo(tmdbId: string, movie: boolean): Promise<string | null> {
+/** A TMDB v3 request (TMDB_API_KEY: a v3 key or a v4 read token), or null without a key or on failure. */
+async function tmdb<T>(path: string): Promise<T | null> {
   const key = process.env.TMDB_API_KEY;
   if (!key) return null;
   const v4 = key.length > 40;
-  const url = `https://api.themoviedb.org/3/${movie ? "movie" : "tv"}/${tmdbId}/images?include_image_language=en${v4 ? "" : `&api_key=${key}`}`;
+  const url = `https://api.themoviedb.org/3${path}${v4 ? "" : `${path.includes("?") ? "&" : "?"}api_key=${key}`}`;
   const res = await fetch(url, {
     headers: v4 ? { Authorization: `Bearer ${key}`, Accept: "application/json" } : { Accept: "application/json" },
     next: { revalidate: 86400 },
   }).catch(() => null);
-  const data = res?.ok ? ((await res.json().catch(() => null)) as { logos?: { file_path: string; iso_639_1: string | null }[] } | null) : null;
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+}
+
+/** The show's title logo from TMDB: English first, else one with no language (usually the same art), or null. */
+async function englishLogo(tmdbId: string, movie: boolean): Promise<string | null> {
+  const data = await tmdb<{ logos?: { file_path: string; iso_639_1: string | null }[] }>(
+    `/${movie ? "movie" : "tv"}/${tmdbId}/images?include_image_language=en,null`,
+  );
   // TMDB lists the best-voted logo first.
-  const logo = data?.logos?.find((l) => l.iso_639_1 === "en" && /\.(png|svg)$/i.test(l.file_path));
+  const usable = (data?.logos ?? []).filter((l) => /\.(png|svg)$/i.test(l.file_path));
+  const logo = usable.find((l) => l.iso_639_1 === "en") ?? usable.find((l) => !l.iso_639_1);
   return logo ? `https://image.tmdb.org/t/p/w500${logo.file_path.replace(/\.svg$/i, ".png")}` : null;
+}
+
+const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/**
+ * A show's TMDB id by title, for new shows ani.zip hasn't mapped yet: an exact title match
+ * (English or romaji) of an animated show from about the right year.
+ */
+async function findTmdb(names: string[], year: number | null, movie: boolean): Promise<string | null> {
+  const wanted = new Set(names.map(plain));
+  for (const name of names) {
+    const data = await tmdb<{ results?: { id: number; name?: string; title?: string; original_name?: string; original_title?: string; first_air_date?: string; release_date?: string; genre_ids?: number[] }[] }>(
+      `/search/${movie ? "movie" : "tv"}?query=${encodeURIComponent(name)}`,
+    );
+    const hit = (data?.results ?? []).find((r) => {
+      const titles = [r.name, r.title, r.original_name, r.original_title].filter((t): t is string => !!t);
+      const y = Number((r.first_air_date ?? r.release_date ?? "").slice(0, 4)) || null;
+      return titles.some((t) => wanted.has(plain(t))) && (r.genre_ids ?? []).includes(16) && (!year || !y || Math.abs(y - year) <= 1);
+    });
+    if (hit) return String(hit.id);
+  }
+  return null;
 }
 
 /**
  * Hero art: TVDB's top-rated 1080p background (sharper and better framed than AniList's banner
- * strip) and a transparent title logo in English. TVDB's logo doesn't say its language and is often
- * Japanese, so it's only used for shows with no English title (the others show their title as
- * text when TMDB has no English logo). Either may be null.
+ * strip) and a transparent title logo from TMDB. ani.zip maps most shows to TMDB; new ones are
+ * looked up there by title. TVDB's logo doesn't say its language and is often Japanese, so it's
+ * only used for shows with no English title (the others show their title as text when TMDB has
+ * no logo). Either may be null.
  */
-export async function getHeroArt(id: number, hasEnglishTitle: boolean): Promise<{ backdrop: string | null; logo: string | null }> {
+export async function getHeroArt(
+  id: number,
+  hasEnglishTitle: boolean,
+  lookup?: { names: string[]; year: number | null; movie: boolean },
+): Promise<{ backdrop: string | null; logo: string | null }> {
   const z = await aniZip(id);
   const find = (type: string) => z?.images?.find((i) => i.coverType?.toLowerCase() === type)?.url ?? null;
-  const tmdb = z?.mappings?.themoviedb_id;
-  const english = tmdb ? await englishLogo(String(tmdb), z?.mappings?.type === "MOVIE") : null;
+  const movie = z?.mappings?.type ? z.mappings.type === "MOVIE" : !!lookup?.movie;
+  const tmdbId = z?.mappings?.themoviedb_id
+    ? String(z.mappings.themoviedb_id)
+    : lookup
+      ? await findTmdb(lookup.names, lookup.year, movie)
+      : null;
+  const english = tmdbId ? await englishLogo(tmdbId, movie) : null;
   const tvdb = find("clearlogo");
   // Some "clearlogos" are old JPEG icons with a solid background; only PNGs are see-through.
   const fallback = !hasEnglishTitle && tvdb && /\.png$/i.test(tvdb) ? tvdb : null;

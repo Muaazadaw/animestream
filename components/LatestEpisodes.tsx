@@ -2,7 +2,13 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { prettyEnum, statusDot, titleOf, type LatestEpisode } from "@/lib/anilist";
+import {
+  prettyEnum,
+  statusDot,
+  titleOf,
+  type LatestEpisode,
+} from "@/lib/anilist";
+import { getLists, setListStatus, STORAGE_EVENT } from "@/lib/storage";
 import { Icon } from "./Menu";
 
 const PER_PAGE = 21;
@@ -20,6 +26,13 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
+  const [listed, setListed] = useState<Set<number>>(new Set());
+  useEffect(() => {
+    const sync = () => setListed(new Set(Object.keys(getLists()).map(Number)));
+    sync();
+    window.addEventListener(STORAGE_EVENT, sync);
+    return () => window.removeEventListener(STORAGE_EVENT, sync);
+  }, []);
 
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const shown = items.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
@@ -30,40 +43,87 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
         <h2>Latest Episodes</h2>
         {pages > 1 ? (
           <div className="pager-pill">
-            <button disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
+            <button
+              disabled={page === 0}
+              onClick={() => setPage(page - 1)}
+              aria-label="Previous page"
+            >
               <Icon name="prev" size={14} />
             </button>
             <span>
               {page + 1}/{pages}
             </span>
-            <button disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next page">
+            <button
+              disabled={page >= pages - 1}
+              onClick={() => setPage(page + 1)}
+              aria-label="Next page"
+            >
               <Icon name="next" size={14} />
             </button>
           </div>
         ) : null}
       </div>
       <div className="latest__grid">
-        {shown.map(({ media: m, episode, airingAt }) => (
-          <Link key={m.id} href={`/watch/${m.id}?ep=${episode}`} className="pcard">
-            <span className="pcard__img">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" />
-              <span className="pcard__ep">EP {episode}</span>
-              <span className="pcard__ago">{mounted ? ago(airingAt) : ""}</span>
-            </span>
-            <span className="chips">
-              <span>
-                <Icon name="cc" size={11} /> {episode}
+        {shown.map(({ media: m, episode, airingAt }) => {
+          const inList = listed.has(m.id);
+          return (
+            <Link
+              key={m.id}
+              href={`/watch/${m.id}?ep=${episode}`}
+              className="pcard"
+            >
+              <span className="pcard__img">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={m.coverImage.large ?? undefined}
+                  alt=""
+                  loading="lazy"
+                />
+                <span className="pcard__play">
+                  <Icon name="play" size={22} />
+                </span>
+                {/* Inside the card's link: the click mustn't also open the episode. */}
+                <button
+                  type="button"
+                  className={`pcard__add ${inList ? "is-on" : ""}`}
+                  aria-label={inList ? "Remove from My List" : "Add to My List"}
+                  title={inList ? "In My List" : "Add to My List"}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    setListStatus(
+                      {
+                        id: m.id,
+                        title: titleOf(m.title),
+                        cover: m.coverImage.large,
+                        format: m.format,
+                        episodes: m.episodes,
+                      },
+                      inList ? null : "PLANNING",
+                    );
+                  }}
+                >
+                  <Icon name={inList ? "check" : "plus"} size={15} />
+                </button>
+                <span className="pcard__ep">EP {episode}</span>
+                <span className="pcard__ago">
+                  {mounted ? ago(airingAt) : ""}
+                </span>
               </span>
-              {m.format ? <span>{prettyEnum(m.format)}</span> : null}
-              {m.seasonYear ? <span>{m.seasonYear}</span> : null}
-            </span>
-            <span className="pcard__title">
-              <i className={`dot ${statusDot(m.status)}`} />
-              {titleOf(m.title)}
-            </span>
-          </Link>
-        ))}
+              <span className="chips">
+                <span>
+                  <Icon name="cc" size={11} /> {episode}
+                </span>
+                {m.format ? <span>{prettyEnum(m.format)}</span> : null}
+                {m.seasonYear ? <span>{m.seasonYear}</span> : null}
+              </span>
+              <span className="pcard__title">
+                <i className={`dot ${statusDot(m.status)}`} />
+                {titleOf(m.title)}
+              </span>
+            </Link>
+          );
+        })}
       </div>
     </section>
   );
