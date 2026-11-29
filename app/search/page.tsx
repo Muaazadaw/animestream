@@ -4,6 +4,7 @@ import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import {
   airedEpisodes,
+  COMIC_FORMATS,
   COUNTRIES,
   currentSeason,
   FORMATS,
@@ -84,6 +85,7 @@ export default async function SearchPage({ searchParams }: Props) {
           source: sp.source,
           country: sp.country,
           minScore: Number(sp.score) || undefined,
+          minChapters: manga ? Number(sp.chapters) || undefined : undefined,
           sort: sp.sort,
           page,
         })
@@ -161,7 +163,7 @@ export default async function SearchPage({ searchParams }: Props) {
           values={Object.fromEntries(Object.entries(sp).filter(([, v]) => v)) as Record<string, string>}
           genres={GENRES.map((g) => ({ value: g, label: g }))}
           tags={tags.map((t) => ({ value: t.name, label: t.name, group: t.category.split("-")[0] }))}
-          formats={opt(manga ? MANGA_FORMATS : FORMATS)}
+          formats={opt(manga ? [...MANGA_FORMATS, ...COMIC_FORMATS] : FORMATS)}
           statuses={opt(STATUSES)}
           sorts={SORTS.map(([value, label]) => ({ value, label }))}
           sortLabel={sp.q ? "Season order" : "Most popular"}

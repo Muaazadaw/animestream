@@ -321,26 +321,47 @@ export type SearchParams = {
   country?: string;
   /** Minimum average score, 0–100. */
   minScore?: number;
+  /** Manga only: at least this many chapters. */
+  minChapters?: number;
   sort?: string;
   page?: number;
 };
 
+/**
+ * Extra manga "formats" for the search filter. AniList files Korean and Chinese comics as
+ * MANGA, so these become MANGA plus a country of origin.
+ */
+export const COMIC_FORMATS = ["MANHWA", "MANHUA"];
+const COMIC_COUNTRY: Record<string, string> = { MANHWA: "KR", MANHUA: "CN" };
+
+/** The real AniList formats and country for a format filter that may include Manhwa / Manhua. */
+function comicFormats(formats: string[] = [], country?: string): { formats: string[]; country?: string } {
+  const comics = formats.filter((f) => f in COMIC_COUNTRY);
+  if (!comics.length) return { formats, country };
+  const real = formats.filter((f) => !(f in COMIC_COUNTRY));
+  // AniList takes one country, so only "just Manhwa" or "just Manhua" can narrow it down;
+  // with plain Manga ticked too, every comic is wanted anyway.
+  const narrow = comics.length === 1 && !real.includes("MANGA") && !country ? COMIC_COUNTRY[comics[0]] : country;
+  return { formats: real.includes("MANGA") ? real : [...real, "MANGA"], country: narrow };
+}
+
 export const SEARCH_PER_PAGE = 28;
 
 /** The search filters kept in the URL (besides q / type / page). */
-export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season"];
+export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters"];
 
 export async function searchAnime(p: SearchParams) {
   const sort = p.sort || (p.search ? "SEARCH_MATCH" : "POPULARITY_DESC");
+  const fc = comicFormats(p.formats, p.country);
   const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: MediaCard[] } }>(
     `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $status: MediaStatus,
             $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int,
-            $sort: [MediaSort], $page: Int, $perPage: Int) {
+            $minChapters: Int, $sort: [MediaSort], $page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage currentPage }
         media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $formats, status: $status,
               seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin: $country,
-              averageScore_greater: $minScore, sort: $sort, isAdult: false) { ${CARD_FIELDS} startDate { year month day } }
+              averageScore_greater: $minScore, chapters_greater: $minChapters, sort: $sort, isAdult: false) { ${CARD_FIELDS} startDate { year month day } }
       }
     }`,
     {
@@ -348,14 +369,16 @@ export async function searchAnime(p: SearchParams) {
       search: p.search || undefined,
       genres: p.genres?.length ? p.genres : undefined,
       tags: p.tags?.length ? p.tags : undefined,
-      formats: p.formats?.length ? p.formats : undefined,
+      formats: fc.formats.length ? fc.formats : undefined,
       status: p.status || undefined,
       year: p.type === "MANGA" ? undefined : p.year || undefined,
       yearLike: p.type === "MANGA" && p.year ? `${p.year}%` : undefined,
       season: p.season || undefined,
       source: p.source || undefined,
-      country: p.country || undefined,
+      country: fc.country || undefined,
       minScore: p.minScore || undefined,
+      // chapters_greater is "more than", so one less than the minimum.
+      minChapters: p.minChapters ? p.minChapters - 1 : undefined,
       sort: [sort],
       page: p.page || 1,
       perPage: SEARCH_PER_PAGE,

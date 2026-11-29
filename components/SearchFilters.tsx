@@ -166,7 +166,15 @@ export default function SearchFilters({
           />
           {seasons.length ? (
             <Select label="Season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} />
-          ) : null}
+          ) : (
+            // Manga only (anime get Season here instead).
+            <Select
+              label="Minimum chapters"
+              options={[10, 25, 50, 100, 200, 500].map((n) => ({ value: String(n), label: `${n}+ chapters` }))}
+              value={values.chapters ?? ""}
+              onChange={(v) => set("chapters", v)}
+            />
+          )}
           <span className="sfilters__note">Non-adult only</span>
         </div>
       ) : null}
