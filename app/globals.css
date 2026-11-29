@@ -2213,3 +2213,14 @@ html[data-perf="low"] .card:hover .card__img img, html[data-perf="low"] .pcard:h
 html[data-perf="low"] .hero__bg { transition: none; }
 html[data-perf="low"] .hero__fill { display: none; }
 html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="low"] .manga-detail .detail__banner[data-blur] { filter: brightness(0.5); transform: none; }
+
+/* Novel reader: a chapter of text in a readable column, with previous / next links. */
+.novel { max-width: 760px; margin: 0 auto; padding: 24px var(--gutter, 16px) 80px; }
+.novel__head { display: flex; align-items: center; gap: 12px; margin-bottom: 28px; }
+.novel__head div { display: flex; flex-direction: column; min-width: 0; }
+.novel__head strong { font-size: 15px; }
+.novel__head span { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.novel__back { display: grid; place-items: center; width: 38px; height: 38px; flex-shrink: 0; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
+.novel__text h1 { font-size: 24px; margin: 0 0 20px; }
+.novel__text p { margin: 0 0 1.1em; font-size: 17px; line-height: 1.75; color: #dcdce6; overflow-wrap: anywhere; }
+.novel__nav { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 40px; padding-top: 24px; border-top: 1px solid var(--line); }

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getManga } from "@/lib/anilist";
 import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "@/lib/manga/mangadex";
 import { getChapters as getAsuraChapters } from "@/lib/manga/asura";
-import { getChapters as getAtsumaruChapters } from "@/lib/manga/atsumaru";
+import { getChapters as getAtsumaruChapters, getNovelChapters as getAtsumaruNovelChapters } from "@/lib/manga/atsumaru";
 import { getChapters as getMangaBallChapters } from "@/lib/manga/mangaball";
 import { getChapters as getMangaFireChapters } from "@/lib/manga/mangafire";
 import { getChapters as getMangaKatanaChapters } from "@/lib/manga/mangakatana";
@@ -24,10 +24,14 @@ export async function GET(req: Request) {
   const m = await getManga(id).catch(() => null);
   if (!m) return NextResponse.json({ error: "Manga not found" }, { status: 404 });
 
-  // Novels have no readable chapters yet: the comic sites only carry the manga adaptation,
-  // which a title match would otherwise put on the novel's page.
+  // Novels: only Atsumaru's text chapters (the comic sites carry the manga adaptation, which a
+  // title match would otherwise put on the novel's page).
   if (m.format === "NOVEL") {
-    return NextResponse.json({ sources: {} }, { headers: { "Cache-Control": "public, s-maxage=3600" } });
+    const atsumaru = await scraped("atsumaru novel", getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null));
+    return NextResponse.json(
+      { sources: atsumaru.length ? { atsumaru } : {} },
+      { headers: { "Cache-Control": "public, s-maxage=600, stale-while-revalidate=3600" } },
+    );
   }
 
   try {

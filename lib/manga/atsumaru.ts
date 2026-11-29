@@ -27,23 +27,45 @@ async function get<T>(path: string, revalidate: number, referer?: string): Promi
   return (await res.json().catch(() => null)) as T | null;
 }
 
-type AtDoc = { id: string; title: string; englishTitle?: string | null; otherNames?: string[] | null; type?: string; releaseYear?: number | null; year?: number | null };
+type AtDoc = {
+  id: string;
+  title: string;
+  englishTitle?: string | null;
+  otherNames?: string[] | null;
+  type?: string;
+  /** "Comic" or "Novel". */
+  medium?: string;
+  chapterCount?: number | null;
+  releaseYear?: number | null;
+  year?: number | null;
+};
 type AtChapter = { id: string; number: number | string; title?: string | null; createdAt?: number | null };
 
-/** The Atsumaru manga id for an AniList manga, or null if there's no confident match. */
-async function findManga(title: MediaTitle, year: number | null): Promise<string | null> {
+/** Novel chapter ids look like "an-XwkD-jxCsmX": the same two Atsumaru ids, for a text chapter. */
+export const NOVEL_CHAPTER_ID = /^an-([A-Za-z0-9]+)-([A-Za-z0-9_-]+)$/;
+
+/**
+ * The Atsumaru id for an AniList manga or novel, or null if there's no confident match. Comics
+ * and novels share one catalogue (told apart by `medium`); several novel entries can share a
+ * title (volumes, re-uploads), so for novels the one with the most chapters wins.
+ */
+async function findManga(title: MediaTitle, year: number | null, novel = false): Promise<string | null> {
   const wanted = new Set([title.english, title.romaji, title.native].filter(Boolean).map((t) => norm(t!)));
   for (const t of [title.english, title.romaji].filter(Boolean) as string[]) {
     const data = await get<{ hits?: { document?: AtDoc }[] }>(
-      `/collections/manga/documents/search?q=${encodeURIComponent(t)}&query_by=title%2CenglishTitle%2CotherNames`,
+      `/collections/manga/documents/search?q=${encodeURIComponent(t)}&query_by=title%2CenglishTitle%2CotherNames&per_page=20`,
       86400,
     );
     // "Other" entries are fan works (doujinshi).
     const hits = (data?.hits ?? [])
       .map((h) => h.document)
-      .filter((d): d is AtDoc => !!d?.id && d.type !== "Other")
+      .filter((d): d is AtDoc => !!d?.id && d.type !== "Other" && (d.medium === "Novel") === novel)
       .filter((d) => [d.title, d.englishTitle, ...(d.otherNames ?? [])].some((n) => n && wanted.has(norm(n))));
-    const pick = hits.find((d) => year && (d.releaseYear ?? d.year) === year) ?? (hits.length === 1 ? hits[0] : null);
+    const sameYear = hits.filter((d) => year && (d.releaseYear ?? d.year) === year);
+    const pool = sameYear.length ? sameYear : hits;
+    const pick = novel
+      ? [...pool].sort((a, b) => (b.chapterCount ?? 0) - (a.chapterCount ?? 0))[0]
+      : sameYear[0] ?? (hits.length === 1 ? hits[0] : null);
     if (pick) return pick.id;
   }
   return null;
@@ -52,7 +74,30 @@ async function findManga(title: MediaTitle, year: number | null): Promise<string
 /** Chapters Atsumaru has for an AniList manga, oldest first, one per chapter number. */
 export async function getChapters(title: MediaTitle, year: number | null): Promise<Chapter[]> {
   const id = await findManga(title, year);
-  if (!id) return [];
+  return id ? chapterList(id, "at") : [];
+}
+
+/** Chapters of an AniList novel (text), oldest first. */
+export async function getNovelChapters(title: MediaTitle, year: number | null): Promise<Chapter[]> {
+  const id = await findManga(title, year, true);
+  return id ? chapterList(id, "an") : [];
+}
+
+/** The text of a novel chapter: its title and paragraphs. */
+export async function getNovelChapter(chapterId: string): Promise<{ title: string | null; number: string; paragraphs: string[] } | null> {
+  const m = chapterId.match(NOVEL_CHAPTER_ID);
+  if (!m) return null;
+  const data = await get<{ readNovelChapter?: { title?: string | null; number?: number | string; paragraphs?: unknown[] } }>(
+    `/api/read/novelChapter?mangaId=${m[1]}&chapterId=${m[2]}`,
+    3600,
+    `${BASE}/novel/${m[1]}`,
+  );
+  const ch = data?.readNovelChapter;
+  const paragraphs = (ch?.paragraphs ?? []).filter((p): p is string => typeof p === "string" && !!p.trim());
+  return paragraphs.length ? { title: ch?.title?.trim() || null, number: String(ch?.number ?? ""), paragraphs } : null;
+}
+
+async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
   const data = await get<{ chapters?: AtChapter[] }>(`/api/manga/allChapters?mangaId=${encodeURIComponent(id)}`, 600);
   const byNumber = new Map<string, Chapter>();
   for (const c of data?.chapters ?? []) {
@@ -61,7 +106,7 @@ export async function getChapters(title: MediaTitle, year: number | null): Promi
     const number = String(n);
     if (byNumber.has(number)) continue; // first upload of each chapter wins
     byNumber.set(number, {
-      id: `at-${id}-${c.id}`,
+      id: `${prefix}-${id}-${c.id}`,
       number,
       title: c.title && !/^chapter\s+[\d.]+$/i.test(c.title.trim()) ? c.title.trim() : null,
       pages: 0,
