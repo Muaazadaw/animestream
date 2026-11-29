@@ -650,3 +650,35 @@ export function prettyEnum(v: string | null | undefined): string {
     .map((w) => w[0].toUpperCase() + w.slice(1))
     .join(" ");
 }
+
+export type ChainEntry = MediaCard & { startDate: { year: number | null; month: number | null; day: number | null } | null };
+
+/**
+ * Every entry of a franchise reachable through prequels and sequels (not just the direct
+ * neighbours), in release order. Walks a few hops at a time, asking for all the new ids of a
+ * hop in one request, and caches each for a day.
+ */
+export async function getSeasonChain(start: { id: number; relations: MediaDetail["relations"] }): Promise<ChainEntry[]> {
+  const seen = new Map<number, ChainEntry>();
+  const linked = (edges: MediaDetail["relations"]["edges"]) =>
+    edges.filter((e) => e.node.type === "ANIME" && (e.relationType === "PREQUEL" || e.relationType === "SEQUEL")).map((e) => e.node.id);
+  let frontier = [start.id, ...linked(start.relations.edges)];
+  for (let hop = 0; hop < 8 && frontier.length && seen.size < 40; hop++) {
+    const data = await query<{ Page: { media: (ChainEntry & { relations: MediaDetail["relations"] })[] } }>(
+      `query ($ids: [Int]) { Page(perPage: 50) { media(id_in: $ids, type: ANIME) {
+        ${CARD_FIELDS} startDate { year month day } relations { edges { relationType node { id type } } }
+      } } }`,
+      { ids: frontier },
+      86400,
+    ).catch(() => null);
+    if (!data) break;
+    const next = new Set<number>();
+    for (const { relations, ...m } of data.Page.media) {
+      seen.set(m.id, m);
+      for (const id of linked(relations.edges)) next.add(id);
+    }
+    frontier = [...next].filter((id) => !seen.has(id) && !frontier.includes(id));
+  }
+  const date = (m: ChainEntry) => (m.startDate?.year ?? 9999) * 10000 + (m.startDate?.month ?? 12) * 100 + (m.startDate?.day ?? 31);
+  return [...seen.values()].sort((a, b) => date(a) - date(b));
+}

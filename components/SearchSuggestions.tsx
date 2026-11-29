@@ -54,7 +54,9 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
   if (term.length < 2 || !hits) return null;
 
   return (
-    <div className="ssug" role="listbox">
+    // Pressing a result mustn't move focus off the search box first: the list only shows while
+    // the box has focus, and on phones it would vanish before the tap reaches the link.
+    <div className="ssug" role="listbox" onMouseDown={(e) => e.preventDefault()}>
       {hits.length === 0 ? (
         <p className="ssug__empty">
           {failed ? "Search isn't available right now. Try again in a moment." : `No ${type} called “${q.trim()}”.`}

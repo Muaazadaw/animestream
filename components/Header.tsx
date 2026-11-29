@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import { getMode, MODE_EVENT, setMode, type Mode } from "@/lib/mode";
 import { recordPath } from "@/lib/nav";
 import { logout, useAccount } from "@/lib/sync";
@@ -87,8 +88,10 @@ export default function Header() {
     e.preventDefault();
     const input = searchRef.current;
     if (input && getComputedStyle(input).display === "none") {
-      setSearchOpen(true);
-      setTimeout(() => searchRef.current?.focus(), 0);
+      // Open and focus within this same tap: phones (iOS especially) only bring up the
+      // keyboard for a focus that happens during the tap itself, not a moment later.
+      flushSync(() => setSearchOpen(true));
+      searchRef.current?.focus();
       return;
     }
     setSearchOpen(false);

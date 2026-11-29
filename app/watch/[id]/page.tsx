@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { getAnime, prettyEnum, titleOf, type MediaCard } from "@/lib/anilist";
+import { getAnime, getSeasonChain, prettyEnum, titleOf, type MediaCard } from "@/lib/anilist";
 import type { SideMedia } from "@/components/SideMediaList";
 import { getEpisodeMeta } from "@/lib/extras";
 import { episodesFor, toAnimeRef, withTimeout } from "@/lib/sources";
@@ -31,23 +31,19 @@ export default async function WatchPage({ params, searchParams }: Props) {
     withTimeout(getEpisodeMeta(m), 4000, "episode details").catch(() => ({})),
   ]);
 
-  // Prequels and sequels, in release order, around this entry.
-  const ordered = [
-    ...m.relations.edges
-      .filter((e) => e.node.type === "ANIME" && (e.relationType === "PREQUEL" || e.relationType === "SEQUEL"))
-      .map((e) => ({
-        id: e.node.id,
-        title: titleOf(e.node.title),
-        cover: e.node.bannerImage ?? e.node.coverImage.extraLarge,
-        format: e.node.format,
-        year: e.node.seasonYear ?? null,
-        order: e.relationType === "PREQUEL" ? -1 : 1,
-      })),
-    { id: m.id, title, cover: m.bannerImage ?? m.coverImage.extraLarge, format: m.format, year: m.seasonYear ?? null, order: 0, current: true },
-  ].sort((a, b) => a.order - b.order || (a.year ?? 0) - (b.year ?? 0));
+  // The whole franchise through prequels and sequels, in release order.
+  const chain = await withTimeout(getSeasonChain(m), 5000, "seasons").catch(() => []);
+  const ordered = (chain.some((c) => c.id === m.id) ? chain : [m]).map((c) => ({
+    id: c.id,
+    title: titleOf(c.title),
+    cover: c.bannerImage ?? c.coverImage.extraLarge,
+    format: c.format,
+    year: c.seasonYear ?? null,
+    ...(c.id === m.id ? { current: true } : {}),
+  }));
   // "Season 1, Season 2…" for series; "Movie", "OVA"… for the rest.
   let seasonNo = 0;
-  const seasons: Season[] = ordered.map(({ order: _o, format, ...s }) => ({
+  const seasons: Season[] = ordered.map(({ format, ...s }) => ({
     ...s,
     label: format === "TV" || format === "TV_SHORT" || format === "ONA" ? `Season ${++seasonNo}` : prettyEnum(format) || "Special",
   }));

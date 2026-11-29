@@ -72,6 +72,16 @@ export const ACCENTS: Record<string, { label: string; colors: [string, string] }
   green: { label: "Green", colors: ["#3ddc97", "#22b3a6"] },
   orange: { label: "Orange", colors: ["#ff9f43", "#ff6b6b"] },
   red: { label: "Red", colors: ["#ff4d5e", "#ff7a59"] },
+  // Darker, deeper tones.
+  crimson: { label: "Crimson", colors: ["#b3123a", "#7a0f2e"] },
+  wine: { label: "Wine", colors: ["#8e1f4f", "#5b1a6e"] },
+  plum: { label: "Plum", colors: ["#7b3fa0", "#4a2a8a"] },
+  indigo: { label: "Indigo", colors: ["#4b49c8", "#2f2f8f"] },
+  navy: { label: "Navy", colors: ["#2b5fb8", "#1d3d7a"] },
+  teal: { label: "Deep teal", colors: ["#13867a", "#0f5f63"] },
+  forest: { label: "Forest", colors: ["#2e7d4f", "#1f5a3d"] },
+  amber: { label: "Burnt orange", colors: ["#c2561a", "#8f3a12"] },
+  slate: { label: "Slate", colors: ["#5c6b80", "#3e4a5c"] },
 };
 
 export type Favorite = SavedAnime & { on: boolean; updatedAt: number };
