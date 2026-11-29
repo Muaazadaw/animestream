@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
@@ -10,7 +11,7 @@ import Trailer from "@/components/Trailer";
 import WatchlistButton from "@/components/WatchlistButton";
 import InfoLinks from "@/components/InfoLinks";
 import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds } from "@/lib/extras";
-import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard } from "@/lib/anilist";
+import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -19,17 +20,29 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
 }
 
+async function AnimeLinks({ id, idMal, title }: { id: number; idMal: number | null; title: string }) {
+  const ids = await getSiteIds(id, idMal).catch(() => ({ mal: idMal }));
+  return <InfoLinks kind="anime" id={id} title={title} ids={ids} />;
+}
+
+async function AnimeCharacters({ id }: { id: number }) {
+  const characters = await getCharacters(id).catch(() => []);
+  return characters.length > 0 ? <Characters characters={characters} /> : null;
+}
+
+async function AnimeArtwork({ m }: { m: MediaDetail }) {
+  const artwork = await getEpisodeMeta(m)
+    .then((eps) => getArtwork(m, eps))
+    .catch(() => null);
+  return artwork ? <Artwork images={artwork} /> : null;
+}
+
 export default async function AnimePage({ params }: Props) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
   const m = await getAnime(id);
   if (!m) notFound();
 
-  const [characters, artwork, siteIds] = await Promise.all([
-    getCharacters(m.id),
-    getEpisodeMeta(m).then((eps) => getArtwork(m, eps)),
-    getSiteIds(m.id, m.idMal).catch(() => ({ mal: m.idMal ?? null })),
-  ]);
   const title = titleOf(m.title);
   const aired = airedEpisodes(m);
   const relations = m.relations.edges.filter((e) => e.node.type === "ANIME");
@@ -103,7 +116,10 @@ export default async function AnimePage({ params }: Props) {
             />
           </div>
           <p className="detail__desc">{plainText(m.description)}</p>
-          <InfoLinks kind="anime" id={m.id} title={title} ids={siteIds} />
+          {/* The page shows straight away; the slower lookups stream in. */}
+          <Suspense fallback={<InfoLinks kind="anime" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
+            <AnimeLinks id={m.id} idMal={m.idMal ?? null} title={title} />
+          </Suspense>
         </div>
         <aside className="facts">
           {facts
@@ -120,9 +136,13 @@ export default async function AnimePage({ params }: Props) {
       <div className="container">
         {m.trailer?.site === "youtube" ? <Trailer youtubeId={m.trailer.id} title={title} /> : null}
 
-        {characters.length > 0 ? <Characters characters={characters} /> : null}
+        <Suspense fallback={null}>
+          <AnimeCharacters id={m.id} />
+        </Suspense>
 
-        <Artwork images={artwork} />
+        <Suspense fallback={null}>
+          <AnimeArtwork m={m} />
+        </Suspense>
 
         {relations.length > 0 ? (
           <Row title="Related">
