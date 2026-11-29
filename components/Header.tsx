@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { getMode, MODE_EVENT, setMode, type Mode } from "@/lib/mode";
+import { recordPath } from "@/lib/nav";
 import { logout, useAccount } from "@/lib/sync";
 import { openSettings } from "@/lib/settings-modal";
 import AccountMenu from "./AccountMenu";
@@ -42,6 +43,8 @@ function ModeWatcher({ onTrending }: { onTrending: (on: boolean) => void }) {
 export default function Header() {
   const router = useRouter();
   const pathname = usePathname();
+  // Remember the previous page, for the readers' "back to manga" (see lib/nav).
+  useEffect(() => recordPath(pathname), [pathname]);
   const { user } = useAccount();
   const [q, setQ] = useState("");
   const [scrolled, setScrolled] = useState(false);

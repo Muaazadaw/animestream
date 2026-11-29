@@ -78,7 +78,16 @@ async function findTitle(anilistId: number, title: MediaTitle): Promise<string |
   for (const q of [title.english, title.romaji].filter(Boolean) as string[]) {
     const res = await api<{ items?: Title[] }>(
       "/titles",
-      [["keyword", q], ["content_rating[]", "safe"], ["content_rating[]", "suggestive"], ["order[relevance]", "desc"], ["page", "1"], ["limit", "10"]],
+      // Same ratings as the MangaDex source (ecchi manhwa are often rated erotica); not pornographic.
+      [
+        ["keyword", q],
+        ["content_rating[]", "safe"],
+        ["content_rating[]", "suggestive"],
+        ["content_rating[]", "erotica"],
+        ["order[relevance]", "desc"],
+        ["page", "1"],
+        ["limit", "10"],
+      ],
       86400,
     );
     for (const hit of (res?.items ?? []).slice(0, 4)) {

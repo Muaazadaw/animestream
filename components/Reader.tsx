@@ -16,6 +16,7 @@ import {
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
 import { getLists, getPrefs, markChapterRead, type SavedAnime } from "@/lib/storage";
+import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
 
 type Pages = { pages: string[]; saver?: string[]; number: string | null; group?: string | null };
@@ -127,7 +128,9 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
   const number = current?.number ?? data?.number ?? "?";
   const prev = index > 0 ? list[index - 1] : null;
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : null;
-  const go = (c: { id: string } | null) => c && router.push(`/manga/${manga.id}/read/${c.id}`);
+  // Chapter to chapter replaces the history entry, so Back leaves the reader instead of
+  // stepping through every chapter read.
+  const go = (c: { id: string } | null) => c && router.replace(`/manga/${manga.id}/read/${c.id}`);
 
   // Time to the first page on screen, kept per source so a switch goes to the fastest one.
   const [shown, setShown] = useState(false);
@@ -399,7 +402,12 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
   return (
     <div className={classes} style={{ "--page-gap": `${prefs.margin}px`, "--zoom": prefs.zoom / 100 } as React.CSSProperties}>
       <header className="reader__top">
-        <Link href={`/manga/${manga.id}`} className="reader__back" aria-label="Back to manga">
+        <Link
+          href={`/manga/${manga.id}`}
+          className="reader__back"
+          aria-label="Back to manga"
+          onClick={(e) => (e.preventDefault(), backToManga(router, manga.id))}
+        >
           <Icon name="prev" size={18} />
         </Link>
         <div className="reader__name">
@@ -632,7 +640,7 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
           currentId={chapterId}
           onPickSource={(c) => {
             setPanel(null);
-            router.push(`/manga/${manga.id}/read/${c.id}`);
+            router.replace(`/manga/${manga.id}/read/${c.id}`);
           }}
         />
       ) : null}
@@ -717,6 +725,7 @@ function ChapterPanel({
             <Link
               key={c.id}
               href={`/manga/${mangaId}/read/${c.id}`}
+              replace
               className={`rchap ${active ? "is-active" : ""}`}
               onClick={onClose}
               ref={active ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}

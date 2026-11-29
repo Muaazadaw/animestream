@@ -1,7 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef } from "react";
+import { backToManga } from "@/lib/nav";
 import { markChapterRead, type SavedAnime } from "@/lib/storage";
 import { Icon } from "./Menu";
 
@@ -24,6 +26,7 @@ export default function NovelReader({
   next: Nav;
 }) {
   const endRef = useRef<HTMLDivElement>(null);
+  const router = useRouter();
 
   // Reaching the end of the chapter counts it as read, like the manga reader.
   useEffect(() => {
@@ -41,7 +44,7 @@ export default function NovelReader({
 
   const navBtn = (c: Nav, label: string, primary = false) =>
     c ? (
-      <Link href={`/manga/${manga.id}/read/${c.id}`} className={`btn ${primary ? "btn--primary" : ""}`}>
+      <Link href={`/manga/${manga.id}/read/${c.id}`} replace className={`btn ${primary ? "btn--primary" : ""}`}>
         {label}
       </Link>
     ) : null;
@@ -49,7 +52,12 @@ export default function NovelReader({
   return (
     <article className="novel">
       <header className="novel__head">
-        <Link href={`/manga/${manga.id}`} className="novel__back" aria-label="Back to the novel">
+        <Link
+          href={`/manga/${manga.id}`}
+          className="novel__back"
+          aria-label="Back to the novel"
+          onClick={(e) => (e.preventDefault(), backToManga(router, manga.id))}
+        >
           <Icon name="prev" size={18} />
         </Link>
         <div>

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
@@ -16,6 +17,7 @@ function refererFor(url: string): string | null {
   if (isMangaKatanaImage(url)) return "https://mangakatana.com/";
   if (isMangaPillImage(url)) return MANGAPILL_REFERER;
   if (isMangaFireImage(url)) return MANGAFIRE_REFERER;
+  if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
   return null;
 }
 

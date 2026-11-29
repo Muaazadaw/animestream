@@ -60,10 +60,31 @@ function getRemoved(): LibraryState["removed"] {
   return read(REMOVED_KEY, emptyState().removed);
 }
 
-function markRemoved(kind: "history" | "watchlist", id: number) {
+function markRemoved(kind: "history" | "watchlist" | "lists", id: number) {
   const r = getRemoved();
-  r[kind][id] = Date.now();
+  (r[kind] ??= {})[id] = Date.now();
   write(REMOVED_KEY, r);
+}
+
+/**
+ * Drop list entries that came from AniList but aren't on the AniList list any more (deleted
+ * there). Entries added on Mayoi are kept. Returns how many were removed.
+ */
+export function removeMissingAniListEntries(keep: Set<number>): number {
+  const lists = getLists();
+  let n = 0;
+  for (const [k, e] of Object.entries(lists)) {
+    if (e.from !== "anilist" || keep.has(Number(k))) continue;
+    delete lists[k];
+    markRemoved("lists", Number(k));
+    n++;
+  }
+  if (n) {
+    write(LISTS_KEY, lists);
+    window.dispatchEvent(new Event(STORAGE_EVENT));
+    window.dispatchEvent(new Event(LOCAL_CHANGE_EVENT));
+  }
+  return n;
 }
 
 export function getWatchlist(): WatchlistEntry[] {
@@ -198,6 +219,7 @@ export function setListStatus(anime: SavedAnime, status: ListStatus | null) {
   if (!status) {
     delete lists[anime.id];
     write(LISTS_KEY, lists);
+    markRemoved("lists", anime.id);
     window.dispatchEvent(new CustomEvent(LIST_CHANGE_EVENT, { detail: { id: anime.id, removed: true } }));
     return;
   }

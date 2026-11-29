@@ -15,8 +15,11 @@ const HEADERS = {
   Referer: `${BASE}/`,
 };
 
-/** Our chapter ids look like "at-oZOG5-C7KP4c": Atsumaru's manga id and chapter id. */
-export const CHAPTER_ID = /^at-([A-Za-z0-9]+)-([A-Za-z0-9_-]+)$/;
+/**
+ * Our chapter ids look like "at-oZOG5.C7KP4c": Atsumaru's manga id and chapter id. Both can
+ * contain "-" and "_" (e.g. manga "Y-bf"), so a dot separates them.
+ */
+export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
   const res = await fetch(`${BASE}${path}`, {
@@ -41,8 +44,8 @@ type AtDoc = {
 };
 type AtChapter = { id: string; number: number | string; title?: string | null; createdAt?: number | null };
 
-/** Novel chapter ids look like "an-XwkD-jxCsmX": the same two Atsumaru ids, for a text chapter. */
-export const NOVEL_CHAPTER_ID = /^an-([A-Za-z0-9]+)-([A-Za-z0-9_-]+)$/;
+/** Novel chapter ids look like "an-XwkD.jxCsmX": the same two Atsumaru ids, for a text chapter. */
+export const NOVEL_CHAPTER_ID = /^an-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 /**
  * The Atsumaru id for an AniList manga or novel, or null if there's no confident match. Comics
@@ -106,7 +109,7 @@ async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> 
     const number = String(n);
     if (byNumber.has(number)) continue; // first upload of each chapter wins
     byNumber.set(number, {
-      id: `${prefix}-${id}-${c.id}`,
+      id: `${prefix}-${id}.${c.id}`,
       number,
       title: c.title && !/^chapter\s+[\d.]+$/i.test(c.title.trim()) ? c.title.trim() : null,
       pages: 0,
@@ -115,6 +118,18 @@ async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> 
     });
   }
   return [...byNumber.values()].sort((a, b) => parseFloat(a.number) - parseFloat(b.number));
+}
+
+export const REFERER = `${BASE}/`;
+
+/** True for a page image on Atsumaru's CDN (served through /api/manga/image). */
+export function isImageUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return u.protocol === "https:" && u.hostname === "cdn.atsu.moe";
+  } catch {
+    return false;
+  }
 }
 
 /** Page image URLs for an Atsumaru chapter id. */

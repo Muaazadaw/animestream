@@ -116,7 +116,7 @@ export type LibraryState = {
   /** Notification id → time marked read (positive) or marked unread again (negative). */
   seen: Record<string, number>;
   /** Deletions, so a removal on one device isn't undone by another: id → time. */
-  removed: { history: Record<string, number>; watchlist: Record<string, number> };
+  removed: { history: Record<string, number>; watchlist: Record<string, number>; lists?: Record<string, number> };
 };
 
 export function emptyState(): LibraryState {
@@ -129,7 +129,7 @@ export function emptyState(): LibraryState {
     customLists: {},
     profile: { updatedAt: 0 },
     seen: {},
-    removed: { history: {}, watchlist: {} },
+    removed: { history: {}, watchlist: {}, lists: {} },
   };
 }
 
@@ -149,6 +149,7 @@ export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): 
   const removed = {
     history: maxMap(a.removed?.history, b.removed?.history),
     watchlist: maxMap(a.removed?.watchlist, b.removed?.watchlist),
+    lists: maxMap(a.removed?.lists, b.removed?.lists),
   };
 
   const history = new Map<number, HistoryEntry>();
@@ -166,6 +167,8 @@ export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): 
 
   const lists: Record<string, ListEntry> = { ...a.lists };
   for (const [k, l] of Object.entries(b.lists ?? {})) lists[k] = newer(lists[k], l, (x) => x.updatedAt)!;
+  // A list entry removed after its last change stays removed (on every device).
+  for (const [k, l] of Object.entries(lists)) if ((removed.lists[k] ?? 0) >= l.updatedAt) delete lists[k];
 
   const favorites: Record<string, Favorite> = { ...a.favorites };
   for (const [k, f] of Object.entries(b.favorites ?? {})) favorites[k] = newer(favorites[k], f, (x) => x.updatedAt)!;

@@ -17,7 +17,8 @@ const SCRAPED = [
   { id: MANGAFIRE_ID, pages: getMangaFirePages, proxy: true, group: null },
   { id: MANGABALL_ID, pages: getMangaBallPages, proxy: false, group: null },
   { id: ASURA_ID, pages: getAsuraPages, proxy: false, group: "Asura Scans" },
-  { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: false, group: null },
+  // Atsumaru's CDN refuses many browsers' requests from other sites, so its images go through us.
+  { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },
 ];
 
 // GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | mf-… | mb-… | at-…> → { pages, saver }
