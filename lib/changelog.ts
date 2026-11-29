@@ -26,7 +26,7 @@ export const CHANGELOG: { title: string; items: string[] }[] = [
     title: "Manga and novels",
     items: [
       "Read light novels as text, from Atsumaru.",
-      "New sources: Atsumaru, MangaFire, MangaBall, MangaPill, Asura Scans, MangaKatana.",
+      "New sources: Atsumaru, MangaPill, Asura Scans, MangaKatana.",
       "If a chapter's images don't load, the reader switches to another source with that chapter.",
       "Search manga by Manhwa / Manhua and by a minimum number of chapters.",
       "Full-screen paged reader with zoom, and back goes to the manga instead of looping.",

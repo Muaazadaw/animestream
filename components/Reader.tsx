@@ -351,8 +351,8 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
   const touch = useRef<{ x: number; y: number } | null>(null);
 
   // Double-tap anywhere on the pages shows (or hides) the top bar, chapter pill and toolbar.
-  // A tap on a single / double page turns it, so on touch screens that turn waits a moment
-  // in case a second tap follows.
+  // On a single / double page a tap on the left or right side turns it and one in the middle
+  // shows or hides the controls; on touch screens either waits a moment in case a second tap follows.
   const tapStart = useRef<{ x: number; y: number; t: number } | null>(null);
   const lastTap = useRef<{ x: number; y: number; t: number } | null>(null);
   const lastTouchEnd = useRef(0);
@@ -381,12 +381,13 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
       lastTap.current = tap;
     }
   };
-  const tapTurn = (dir: 1 | -1) => {
-    if (Date.now() - lastTouchEnd.current > 600) return turn(dir); // mouse: turn right away
+  const tapTurn = (dir: 1 | -1 | 0) => {
+    const act = () => (dir ? turn(dir) : setChrome((c) => !c));
+    if (Date.now() - lastTouchEnd.current > 600) return act(); // mouse: right away
     if (pendingTurn.current) clearTimeout(pendingTurn.current);
     pendingTurn.current = setTimeout(() => {
       pendingTurn.current = null;
-      turn(dir);
+      act();
     }, DOUBLE_TAP_MS);
   };
 
@@ -462,8 +463,9 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
           <div
             className="reader__page"
             onClick={(e) => {
-              const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
-              tapTurn(e.clientX - r.left > r.width / 2 ? 1 : -1);
+              // Thirds of the screen (not of the page, which may be narrow): back, controls, forward.
+              const x = e.clientX / window.innerWidth;
+              tapTurn(x < 0.3 ? -1 : x > 0.7 ? 1 : 0);
             }}
             onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
             onTouchEnd={(e) => {
