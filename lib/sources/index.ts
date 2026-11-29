@@ -5,6 +5,7 @@ import { anipmProvider } from "./anipm";
 import { anivexaHardSubProvider, anivexaProvider } from "./anivexa";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
+import { reanimeProvider } from "./reanime";
 import { selfHostedProvider } from "./self-hosted";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
@@ -20,6 +21,7 @@ const PROVIDERS: SourceProvider[] = [
   anivexaProvider,
   kickassanimeProvider,
   animotvslashProvider,
+  reanimeProvider,
   anipmProvider,
   // other
   selfHostedProvider,
