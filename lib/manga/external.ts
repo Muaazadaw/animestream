@@ -1,0 +1,234 @@
+// Manga, manhwa and novels that aren't on AniList, read straight from a source. Such a title is
+// known by a key naming its source and the source's own id ("bd-PDmw1n8E", "md-<uuid>",
+// "at-CMmV", novels "an-CMmV"); it has its own page at /manga/<key> and is saved in the library
+// under that key (see MediaId). Titles a source links to AniList go to their AniList page
+// instead. Server only.
+
+import * as atsumaru from "./atsumaru";
+import { catalogInfo, type KnownIds, type Site } from "./catalogs";
+import * as mangabuddy from "./mangabuddy";
+import * as mangadex from "./mangadex";
+import type { Chapter } from "./mangadex";
+import type { SourceChapters } from "./sources";
+import { norm } from "./text";
+
+const KEY = /^(bd|md|at|an)-([A-Za-z0-9_-]{1,40})$/;
+
+export function isExternalKey(key: string): boolean {
+  return KEY.test(key);
+}
+
+export type ExternalManga = {
+  key: string;
+  title: string;
+  altNames: string[];
+  cover: string | null;
+  description: string | null;
+  genres: string[];
+  status: string | null;
+  year: number | null;
+  /** "MANGA", "MANHWA", "MANHUA" or "NOVEL" (shown as the type). */
+  format: string;
+  /** "KR" / "CN" for manhwa / manhua, so saved entries get the same labels as AniList ones. */
+  countryOfOrigin: string | null;
+  /** Where it comes from, e.g. "MangaBuddy". */
+  sourceName: string;
+  /** Set when the source (or MangaBaka) links the title to AniList: its page is there instead. */
+  anilistId: number | null;
+  authors: string[];
+  /** The title on MangaUpdates, MangaBaka, MangaDex…, for the link icons. */
+  links: Site[];
+};
+
+/** A search result: enough for a card. */
+export type ExternalHit = Pick<ExternalManga, "key" | "title" | "cover" | "format" | "year" | "sourceName">;
+
+// MangaBuddy's covers want its Referer, like its pages.
+const bdCover = (u?: string | null) => (u && mangabuddy.isCoverUrl(u) ? `/api/manga/image?u=${encodeURIComponent(u)}` : null);
+
+const formatOf = (type: string | null | undefined, lang?: string | null) => {
+  const t = `${type ?? ""} ${lang ?? ""}`.toLowerCase();
+  if (/novel/.test(t)) return { format: "NOVEL", countryOfOrigin: null };
+  if (/manwha|manhwa|\bko\b/.test(t)) return { format: "MANHWA", countryOfOrigin: "KR" };
+  if (/manhua|\bzh/.test(t)) return { format: "MANHUA", countryOfOrigin: "CN" };
+  return { format: "MANGA", countryOfOrigin: "JP" };
+};
+const names = (l: ({ name?: string } | string)[] | null | undefined) =>
+  (l ?? []).map((g) => (typeof g === "string" ? g : (g.name ?? ""))).filter(Boolean);
+const yearOf = (v: string | number | null | undefined) => {
+  const y = typeof v === "number" && v > 3000 ? new Date(v).getFullYear() : Number(String(v ?? "").slice(0, 4));
+  return y > 1900 ? y : null;
+};
+const STATUS: Record<string, string> = { ongoing: "RELEASING", completed: "FINISHED", hiatus: "HIATUS", cancelled: "CANCELLED", dropped: "CANCELLED" };
+const status = (s: string | null | undefined) => (s ? (STATUS[s.toLowerCase()] ?? s.toUpperCase()) : null);
+
+type Base = Omit<ExternalManga, "authors" | "links"> & { adult: boolean; ids: KnownIds };
+
+/** What the source itself says about a title, with the database ids it knows. */
+async function fromSource(key: string, prefix: string, id: string): Promise<Base | null> {
+  if (prefix === "bd") {
+    const t = await mangabuddy.getTitle(id);
+    if (!t) return null;
+    const genres = names(t.genres);
+    const tracker = (slug: string, re: RegExp) => t.trackers?.find((x) => x.slug === slug)?.url?.match(re)?.[1] ?? null;
+    return {
+      key,
+      title: t.name,
+      altNames: names(t.alt_names),
+      cover: bdCover(t.cover),
+      description: t.summary ?? null,
+      genres,
+      status: status(t.status),
+      year: yearOf(t.release_date),
+      ...formatOf(genres.find((g) => /manhwa|manhua/i.test(g))),
+      sourceName: "MangaBuddy",
+      anilistId: mangabuddy.anilistIdOf(t),
+      adult: !!t.is_adult,
+      ids: {
+        mangabaka: tracker("mangabaka", /mangabaka\.org\/(\d+)/),
+        mangaupdates: tracker("mangaupdates", /series\/([a-z0-9]+)/i),
+        mangadex: tracker("mangadex", /title\/([0-9a-f-]{36})/i),
+        mal: tracker("mal", /manga\/(\d+)/),
+      },
+    };
+  }
+  if (prefix === "md") {
+    const t = await mangadex.getTitle(id);
+    if (!t) return null;
+    return {
+      key,
+      title: t.title,
+      altNames: t.altTitles,
+      cover: t.cover,
+      description: t.description,
+      genres: t.tags.slice(0, 8),
+      status: status(t.status),
+      year: t.year,
+      ...formatOf(null, t.originalLanguage),
+      sourceName: "MangaDex",
+      anilistId: t.anilistId,
+      adult: false,
+      ids: { mangadex: t.id, mangaupdates: t.mangaUpdatesId, mal: t.malId },
+    };
+  }
+  // Atsumaru: comics ("at") and novels ("an") share one catalogue.
+  const t = await atsumaru.getTitle(id);
+  if (!t || (t.medium === "Novel") !== (prefix === "an")) return null;
+  return {
+    key,
+    title: t.englishTitle || t.title,
+    altNames: [t.title, ...(t.otherNames ?? [])].filter((n) => n !== (t.englishTitle || t.title)),
+    cover: atsumaru.posterUrl(t),
+    description: t.synopsis ?? null,
+    genres: [...names(t.genres), ...names(t.tags)].slice(0, 8),
+    status: status(t.status),
+    year: t.releaseYear ?? t.year ?? yearOf(t.released),
+    ...formatOf(prefix === "an" ? "novel" : t.type),
+    sourceName: "Atsumaru",
+    anilistId: Number(t.anilistId) || null,
+    adult: !!t.isAdult,
+    ids: { mangabaka: t.mangaBakaId ?? null, mangaupdates: t.mangaUpdatesId ?? null, mal: t.malId ?? null },
+  };
+}
+
+/**
+ * A title's details by key, or null if the source doesn't have it. The description, genres and
+ * links come from MangaBaka / MangaUpdates when they know the title (the source's own otherwise).
+ */
+export async function getExternal(key: string): Promise<ExternalManga | null> {
+  const m = key.match(KEY);
+  if (!m) return null;
+  const base = await fromSource(key, m[1], m[2]);
+  if (!base) return null;
+  const { adult, ids, ...src } = base;
+  // By its main title only: alternative names often include a related series' (see catalogInfo).
+  const info = await catalogInfo([src.title], ids).catch(() => null);
+  const anilistId = src.anilistId ?? info?.anilistId ?? null;
+  // Adult titles stay hidden, as AniList's are (unless they're on AniList, where the page goes).
+  if (adult && !anilistId) return null;
+  return {
+    ...src,
+    anilistId,
+    cover: src.cover ?? info?.cover ?? null,
+    description: info?.description || src.description,
+    genres: info?.genres.length ? info.genres : src.genres,
+    status: src.status ?? info?.status ?? null,
+    year: src.year ?? info?.year ?? null,
+    authors: info?.authors ?? [],
+    links: info?.links ?? [],
+  };
+}
+
+/** A title's chapters, as the chapter list and reader expect them (one source). */
+export async function getExternalChapters(key: string): Promise<SourceChapters> {
+  const m = key.match(KEY);
+  if (!m) return {};
+  const [, prefix, id] = m;
+  let list: Chapter[] = [];
+  if (prefix === "bd") {
+    const t = await mangabuddy.getTitle(id);
+    list = t ? await mangabuddy.titleChapters(t.id, t.cv) : [];
+    return list.length ? { mangabuddy: list } : {};
+  }
+  if (prefix === "md") {
+    list = await mangadex.getChapters(id);
+    return list.length ? { mangadex: list } : {};
+  }
+  list = await atsumaru.chapterList(id, prefix === "an" ? "an" : "at");
+  return list.length ? { atsumaru: list } : {};
+}
+
+/**
+ * Titles matching a search that aren't on AniList, from every source. `onAniList` is every name
+ * of AniList's own results for the same search: a source title going by one of them is already
+ * listed there. MangaBuddy and MangaDex also say outright when a title is on AniList.
+ */
+export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>): Promise<ExternalHit[]> {
+  const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
+  const settle = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
+  const [bd, md, at] = await Promise.all([
+    novel ? [] : settle(mangabuddy.searchTitles(q)),
+    novel ? [] : settle(mangadex.searchTitles(q)),
+    settle(atsumaru.searchTitles(q)),
+  ]);
+
+  const hits: ExternalHit[] = [];
+  // Adult titles stay hidden, as AniList's are. MangaBuddy's and Atsumaru's searches don't
+  // include their AniList links: look at the details of the ones left.
+  const bdLeft = bd.filter((t) => !t.is_adult && !known([t.name, ...names(t.alt_names)])).slice(0, 8);
+  const atLeft = at
+    .filter((t) => (t.medium === "Novel") === novel && !t.isAdult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]))
+    .slice(0, 8);
+  const [bdFull, atFull] = await Promise.all([
+    Promise.all(bdLeft.map((t) => mangabuddy.getTitle(t.id).catch(() => null))),
+    Promise.all(atLeft.map((t) => atsumaru.getTitle(t.id).catch(() => null))),
+  ]);
+  bdLeft.forEach((t, i) => {
+    if (bdFull[i] && (mangabuddy.anilistIdOf(bdFull[i]!) || bdFull[i]!.is_adult)) return;
+    const genres = names(t.genres);
+    hits.push({ key: `bd-${t.id}`, title: t.name, cover: bdCover(t.cover), year: yearOf(t.release_date), sourceName: "MangaBuddy", format: formatOf(genres.find((g) => /manhwa|manhua/i.test(g))).format });
+  });
+  for (const t of md) {
+    if (t.anilistId || known([t.title, ...t.altTitles])) continue;
+    hits.push({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format });
+  }
+  atLeft.forEach((t, i) => {
+    if (atFull[i]?.anilistId || atFull[i]?.isAdult) return;
+    hits.push({
+      key: `${novel ? "an" : "at"}-${t.id}`,
+      title: t.englishTitle || t.title,
+      cover: atsumaru.posterUrl(t),
+      year: t.releaseYear ?? t.year ?? null,
+      sourceName: "Atsumaru",
+      format: formatOf(novel ? "novel" : t.type).format,
+    });
+  });
+  // One card per title: the first source to list it.
+  const seen = new Set<string>();
+  return hits.filter((h) => {
+    const k = norm(h.title);
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+}

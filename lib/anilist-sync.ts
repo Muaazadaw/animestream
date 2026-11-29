@@ -156,7 +156,7 @@ export function lastPull(): number {
 
 // --- Pushing changes made on this site --------------------------------------
 
-const pending = new Map<number, ListEntry | { id: number; removed: true }>();
+const pending = new Map<number, ListEntry | { id: ListEntry["id"]; removed: true }>();
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 
 async function pushPending() {
@@ -217,8 +217,9 @@ export function startAniListSync() {
   if (started) return;
   started = true;
   window.addEventListener(LIST_CHANGE_EVENT, (e) => {
-    const change = (e as CustomEvent<ListEntry | { id: number; removed: true }>).detail;
-    if (!activeLink()?.autoSync) return;
+    const change = (e as CustomEvent<ListEntry | { id: ListEntry["id"]; removed: true }>).detail;
+    // Titles that aren't on AniList (text ids) stay on Mayoi.
+    if (!activeLink()?.autoSync || typeof change.id !== "number") return;
     pending.set(change.id, change);
     if (!pushTimer) pushTimer = setTimeout(pushPending, 3000);
   });

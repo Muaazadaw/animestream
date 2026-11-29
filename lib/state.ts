@@ -3,8 +3,12 @@
 // localStorage; signed-in accounts also keep one on the server, and the two are
 // merged entry by entry (newest wins) so several devices can watch at once.
 
+/** An AniList id, or the source key of a title that isn't on AniList (always a string). */
+export type MediaId = number | string;
+
 export type SavedAnime = {
-  id: number;
+  /** AniList id; for titles not on AniList, the source key ("bd-the-fiancees-live-together", see lib/manga/external). */
+  id: MediaId;
   title: string;
   cover: string | null;
   format?: string | null;
@@ -162,12 +166,12 @@ export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): 
     lists: maxMap(a.removed?.lists, b.removed?.lists),
   };
 
-  const history = new Map<number, HistoryEntry>();
+  const history = new Map<MediaId, HistoryEntry>();
   for (const h of [...(a.history ?? []), ...(b.history ?? [])]) {
     history.set(h.id, newer(history.get(h.id), h, (x) => x.updatedAt)!);
   }
 
-  const watchlist = new Map<number, WatchlistEntry>();
+  const watchlist = new Map<MediaId, WatchlistEntry>();
   for (const w of [...(a.watchlist ?? []), ...(b.watchlist ?? [])]) {
     watchlist.set(w.id, newer(watchlist.get(w.id), w, (x) => x.addedAt ?? 0)!);
   }

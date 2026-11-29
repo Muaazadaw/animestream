@@ -30,7 +30,7 @@ function previousPath(): string | null {
 }
 
 /** Leave a chapter for its manga page: go back if we came from it, else replace the chapter with it. */
-export function backToManga(router: ReturnType<typeof useRouter>, mangaId: number) {
+export function backToManga(router: ReturnType<typeof useRouter>, mangaId: number | string) {
   const href = `/manga/${mangaId}`;
   if (previousPath() === href) router.back();
   else router.replace(href);

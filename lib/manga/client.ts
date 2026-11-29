@@ -4,22 +4,24 @@
 // page and the reader, fetched once per visit) and the reader's settings.
 
 import { useEffect, useMemo, useState } from "react";
+import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
 import type { Chapter } from "./mangadex";
 import { MANGA_SOURCES, mergeChapters, type MangaSourceId, type SourceChapters } from "./sources";
 
 export type { Chapter };
 
-const cache = new Map<number, Promise<SourceChapters>>();
+const cache = new Map<MediaId, Promise<SourceChapters>>();
 
-export function fetchChapters(anilistId: number): Promise<SourceChapters> {
-  let p = cache.get(anilistId);
+/** `id`: the AniList id, or the source key of a title that isn't on AniList. */
+export function fetchChapters(id: MediaId): Promise<SourceChapters> {
+  let p = cache.get(id);
   if (!p) {
-    p = fetch(`/api/manga/chapters?id=${anilistId}`)
+    p = fetch(`/api/manga/chapters?id=${encodeURIComponent(id)}`)
       .then((r) => (r.ok ? r.json() : { sources: {} }))
       .then((d: { sources?: SourceChapters }) => d.sources ?? {});
-    p.catch(() => cache.delete(anilistId));
-    cache.set(anilistId, p);
+    p.catch(() => cache.delete(id));
+    cache.set(id, p);
   }
   return p;
 }
@@ -28,19 +30,19 @@ export function fetchChapters(anilistId: number): Promise<SourceChapters> {
  * Chapters Mayoi can show for a manga, oldest first (all sources merged, the preferred one
  * first), and each source's own list. `null` while loading.
  */
-export function useChapters(anilistId: number) {
+export function useChapters(id: MediaId) {
   const [sources, setSources] = useState<SourceChapters | null>(null);
   const [error, setError] = useState(false);
   const preferred = usePrefs()?.mangaSource ?? "";
   useEffect(() => {
     let live = true;
-    fetchChapters(anilistId)
+    fetchChapters(id)
       .then((s) => live && setSources(s))
       .catch(() => live && (setError(true), setSources({})));
     return () => {
       live = false;
     };
-  }, [anilistId]);
+  }, [id]);
   const chapters = useMemo(() => (sources ? mergeChapters(sources, preferred) : null), [sources, preferred]);
   return { chapters, sources, error };
 }

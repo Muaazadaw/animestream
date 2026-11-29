@@ -30,10 +30,12 @@ const CACHE_MS = 10 * 60 * 1000;
 
 /** Which shows to ask about, most relevant first. */
 function trackedIds(s: LibraryState) {
-  const lists = Object.values(s.lists);
+  // Only titles on AniList (numeric ids) have airing data.
+  const onAniList = <T extends { id: unknown }>(l: T): l is T & { id: number } => typeof l.id === "number";
+  const lists = Object.values(s.lists).filter(onAniList);
   const watching = lists.filter((l) => l.status === "CURRENT" || l.status === "REPEATING").map((l) => l.id);
-  const planning = [...lists.filter((l) => l.status === "PLANNING").map((l) => l.id), ...s.watchlist.map((w) => w.id)];
-  const recent = s.history.slice(0, 30).map((h) => h.id);
+  const planning = [...lists.filter((l) => l.status === "PLANNING").map((l) => l.id), ...s.watchlist.filter(onAniList).map((w) => w.id)];
+  const recent = s.history.filter(onAniList).slice(0, 30).map((h) => h.id);
   const completed = lists
     .filter((l) => l.status === "COMPLETED")
     .sort((a, b) => b.updatedAt - a.updatedAt)

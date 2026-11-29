@@ -1,0 +1,119 @@
+// Manga databases besides AniList: MangaBaka (https://mangabaka.org, which also knows each
+// title's AniList, MangaUpdates, Kitsu… ids), MangaUpdates (https://mangaupdates.com) and
+// MangaDex. Used for titles that aren't on AniList (their details) and for the link icons on
+// every manga page. Server only.
+
+import { norm } from "./text";
+
+const HEADERS = { "User-Agent": "Mayoi/1.0 (+https://mayoi.co)", Accept: "application/json" };
+
+async function json<T>(url: string, init: RequestInit = {}): Promise<T | null> {
+  const res = await fetch(url, { ...init, headers: { ...HEADERS, ...init.headers }, next: { revalidate: 86400 } }).catch(() => null);
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+}
+
+type Baka = {
+  id: number;
+  title?: string | null;
+  native_title?: string | null;
+  romanized_title?: string | null;
+  titles?: { title?: string }[] | null;
+  description?: string | null;
+  cover?: { x350?: { x1?: string } | null; raw?: { url?: string } | null } | null;
+  genres?: string[] | null;
+  year?: number | null;
+  status?: string | null;
+  type?: string | null;
+  authors?: string[] | null;
+  source?: Record<string, { id?: string | number | null } | null> | null;
+};
+
+const bakaNames = (b: Baka) => [b.title, b.native_title, b.romanized_title, ...(b.titles ?? []).map((t) => t.title)].filter((t): t is string => !!t);
+
+async function bakaById(id: number | string): Promise<Baka | null> {
+  if (!/^\d{1,9}$/.test(String(id))) return null;
+  return (await json<{ data?: Baka }>(`https://api.mangabaka.org/v1/series/${id}`))?.data ?? null;
+}
+
+/** The MangaBaka entry for a title: the one with this AniList id, else one going by one of these names. */
+async function bakaFind(names: string[], anilistId?: number | null): Promise<Baka | null> {
+  const wanted = new Set(names.map(norm));
+  for (const q of names.slice(0, 2)) {
+    const res = await json<{ data?: Baka[] }>(`https://api.mangabaka.org/v1/series/search?q=${encodeURIComponent(q)}&limit=10`);
+    const hits = res?.data ?? [];
+    const hit = anilistId
+      ? hits.find((b) => Number(b.source?.anilist?.id) === anilistId)
+      : hits.find((b) => bakaNames(b).some((n) => wanted.has(norm(n))));
+    if (hit) return hit;
+  }
+  return null;
+}
+
+type MangaUpdates = {
+  description?: string | null;
+  image?: { url?: { original?: string } } | null;
+  genres?: { genre?: string }[] | null;
+  year?: string | null;
+  type?: string | null;
+};
+
+/** MangaUpdates ids in URLs are base 36 ("sck9kao"); its API wants the number. */
+async function mangaUpdatesById(slug: string): Promise<MangaUpdates | null> {
+  if (!/^[a-z0-9]{1,12}$/i.test(slug)) return null;
+  return json<MangaUpdates>(`https://api.mangaupdates.com/v1/series/${parseInt(slug, 36)}`);
+}
+
+export type Site = { name: string; domain: string; href: string };
+
+/** What the databases add to a title: details for one that isn't on AniList, and links. */
+export type CatalogInfo = {
+  description: string | null;
+  cover: string | null;
+  genres: string[];
+  year: number | null;
+  status: string | null;
+  type: string | null;
+  authors: string[];
+  /**
+   * The title's AniList page, when MangaBaka knows it and was reached through an id (a match by
+   * name can be a related series: side stories often go by the main series' names too).
+   */
+  anilistId: number | null;
+  links: Site[];
+};
+
+/** Ids a source already knows; whatever's missing is looked up on MangaBaka by name. */
+export type KnownIds = { mangabaka?: number | string | null; mangaupdates?: string | null; mangadex?: string | null; mal?: number | string | null };
+
+const STATUS: Record<string, string> = { releasing: "RELEASING", ongoing: "RELEASING", completed: "FINISHED", hiatus: "HIATUS", cancelled: "CANCELLED" };
+// MangaBaka's genres are slugs ("slice_of_life").
+const genre = (g: string) => g.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+/**
+ * Details and links from MangaBaka and MangaUpdates (MangaUpdates' description when MangaBaka
+ * has none). `names`: the title's names, for finding it on MangaBaka when its id isn't known.
+ */
+export async function catalogInfo(names: string[], ids: KnownIds = {}, anilistId: number | null = null): Promise<CatalogInfo> {
+  const baka = ids.mangabaka ? await bakaById(ids.mangabaka) : await bakaFind(names, anilistId).catch(() => null);
+  const muSlug = ids.mangaupdates ?? (baka?.source?.manga_updates?.id ? String(baka.source.manga_updates.id) : null);
+  const mu = !baka?.description && muSlug ? await mangaUpdatesById(muSlug).catch(() => null) : null;
+  const mal = ids.mal ?? baka?.source?.my_anime_list?.id ?? null;
+
+  const links: (Site | null)[] = [
+    mal ? { name: "MyAnimeList", domain: "myanimelist.net", href: `https://myanimelist.net/manga/${mal}` } : null,
+    muSlug ? { name: "MangaUpdates", domain: "mangaupdates.com", href: `https://www.mangaupdates.com/series/${muSlug}` } : null,
+    baka ? { name: "MangaBaka", domain: "mangabaka.org", href: `https://mangabaka.org/${baka.id}` } : null,
+    ids.mangadex ? { name: "MangaDex", domain: "mangadex.org", href: `https://mangadex.org/title/${ids.mangadex}` } : null,
+  ];
+  return {
+    description: baka?.description || mu?.description || null,
+    cover: baka?.cover?.x350?.x1 ?? baka?.cover?.raw?.url ?? mu?.image?.url?.original ?? null,
+    genres: baka?.genres?.length ? baka.genres.map(genre) : (mu?.genres ?? []).map((g) => g.genre ?? "").filter(Boolean),
+    year: baka?.year ?? (Number(mu?.year) || null),
+    status: baka?.status ? (STATUS[baka.status] ?? baka.status.toUpperCase()) : null,
+    type: baka?.type ?? mu?.type ?? null,
+    authors: baka?.authors ?? [],
+    anilistId: ids.mangabaka ? Number(baka?.source?.anilist?.id) || null : null,
+    links: links.filter((s): s is Site => !!s),
+  };
+}

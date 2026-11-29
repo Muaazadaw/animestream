@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { formatLabel, statusDot, titleOf, type MediaCard } from "@/lib/anilist";
 import { getLists, STORAGE_EVENT, type ListEntry } from "@/lib/storage";
+import type { FeedCard } from "@/lib/manga/mangabuddy";
 import { isManga } from "@/lib/state";
 import { Icon } from "./Menu";
 
@@ -128,51 +129,178 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
   );
 }
 
-export type LatestItem = { manga: MediaCard; number: string; chapterId: string; at: string };
-
 const PER_PAGE = 21;
 
-/** Newest chapters, paged like Latest Episodes on the anime side. */
-export function LatestChapters({ items }: { items: LatestItem[] }) {
+/** A poster for the home shelves: cover, type badge, bottom badges and title. */
+function FeedPoster({ c, right }: { c: FeedCard; right?: string | null }) {
+  return (
+    <Link href={c.href} className="pcard">
+      <span className="pcard__img">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {c.cover ? <img src={c.cover} alt="" loading="lazy" /> : null}
+        <span className="mcard__type">{c.type}</span>
+        {c.left ? <span className="pcard__ep">{c.left}</span> : null}
+        {(right ?? c.right) ? <span className="pcard__ago">{right ?? c.right}</span> : null}
+      </span>
+      <span className="pcard__title">{c.title}</span>
+    </Link>
+  );
+}
+
+const PERIODS = [
+  { id: "day", label: "Day" },
+  { id: "week", label: "Week" },
+  { id: "month", label: "Month" },
+] as const;
+
+/** Trending for the day, week or month, scrolled with the arrows. */
+export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[number]["id"], FeedCard[]> }) {
+  const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("day");
+  const track = useRef<HTMLDivElement>(null);
+  const scroll = (dir: 1 | -1) => track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.85, behavior: "smooth" });
+  // Braces: scrollTo returns a promise in some browsers, which useEffect would take for a cleanup.
+  useEffect(() => {
+    track.current?.scrollTo({ left: 0 });
+  }, [period]);
+  return (
+    <section className="mshelf">
+      <div className="row__head">
+        <div className="mshelf__title">
+          <h2>Trending</h2>
+          <span>Trending now</span>
+        </div>
+        <div className="row__tools">
+          <div className="mtabs">
+            {PERIODS.map((p) => (
+              <button key={p.id} className={p.id === period ? "is-active" : ""} onClick={() => setPeriod(p.id)}>
+                {p.label}
+              </button>
+            ))}
+          </div>
+          <div className="pager-pill">
+            <button onClick={() => scroll(-1)} aria-label="Scroll back">
+              <Icon name="prev" size={14} />
+            </button>
+            <button onClick={() => scroll(1)} aria-label="Scroll on">
+              <Icon name="next" size={14} />
+            </button>
+          </div>
+        </div>
+      </div>
+      <div className="mshelf__track" ref={track}>
+        {periods[period].map((c) => (
+          <FeedPoster key={c.key} c={c} />
+        ))}
+      </div>
+    </section>
+  );
+}
+
+const TYPES = ["All", "Manga", "Manhwa", "Manhua"];
+const VIEW_KEY = "as:latest-view";
+
+/** Latest Updates: newest chapters, or the hottest ones; by type; as posters or a list. */
+export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard[] }) {
+  const [mode, setMode] = useState<"new" | "hot">("new");
+  const [type, setType] = useState("All");
+  const [view, setView] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(0);
   const [mounted, setMounted] = useState(false);
-  useEffect(() => setMounted(true), []);
+  useEffect(() => {
+    setMounted(true);
+    try {
+      if (localStorage.getItem(VIEW_KEY) === "list") setView("list");
+    } catch {}
+  }, []);
+  useEffect(() => setPage(0), [mode, type]);
+  const pick = (v: "grid" | "list") => {
+    setView(v);
+    try {
+      localStorage.setItem(VIEW_KEY, v);
+    } catch {}
+  };
+
+  const items = (mode === "new" ? fresh : hot).filter((c) => type === "All" || c.type === type);
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const shown = items.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+  const when = (c: FeedCard) => (c.at ? (mounted ? ago(c.at) : "") : c.right);
 
   return (
     <section className="latest">
       <div className="row__head">
         <div className="mshelf__title">
           <h2>Latest Updates</h2>
-          <span>Fresh chapters</span>
+          <span>{mode === "new" ? "Fresh chapters" : "Most read today"}</span>
         </div>
-        {pages > 1 ? (
-          <div className="pager-pill">
-            <button disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
-              <Icon name="prev" size={14} />
+        <div className="row__tools lupd__tools">
+          <div className="mtabs">
+            <button className={mode === "hot" ? "is-active" : ""} onClick={() => setMode("hot")}>
+              Hot
             </button>
-            <span>
-              {page + 1}/{pages}
-            </span>
-            <button disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next page">
-              <Icon name="next" size={14} />
+            <button className={mode === "new" ? "is-active" : ""} onClick={() => setMode("new")}>
+              New
             </button>
           </div>
-        ) : null}
+          <label className="lupd__type">
+            <span>Type</span>
+            <select className="select" value={type} onChange={(e) => setType(e.target.value)} aria-label="Type">
+              {TYPES.map((t) => (
+                <option key={t}>{t}</option>
+              ))}
+            </select>
+          </label>
+          <div className="mtabs">
+            <button className={view === "grid" ? "is-active" : ""} onClick={() => pick("grid")} aria-label="Posters" title="Posters">
+              <Icon name="grid" size={15} />
+            </button>
+            <button className={view === "list" ? "is-active" : ""} onClick={() => pick("list")} aria-label="List" title="List">
+              <Icon name="list" size={15} />
+            </button>
+          </div>
+          {pages > 1 ? (
+            <div className="pager-pill">
+              <button disabled={page === 0} onClick={() => setPage(page - 1)} aria-label="Previous page">
+                <Icon name="prev" size={14} />
+              </button>
+              <span>
+                {page + 1}/{pages}
+              </span>
+              <button disabled={page >= pages - 1} onClick={() => setPage(page + 1)} aria-label="Next page">
+                <Icon name="next" size={14} />
+              </button>
+            </div>
+          ) : null}
+        </div>
       </div>
       {items.length === 0 ? (
-        <p className="empty">Couldn&apos;t load the latest chapters right now.</p>
-      ) : (
+        <p className="empty">{mode === "new" ? "Couldn't load the latest chapters right now." : `No hot ${type === "All" ? "chapters" : type.toLowerCase()} right now.`}</p>
+      ) : view === "grid" ? (
         <div className="latest__grid">
-          {shown.map((it) => (
-            <MangaPoster
-              key={it.chapterId}
-              m={it.manga}
-              href={`/manga/${it.manga.id}`}
-              left={`Ch. ${it.number}`}
-              right={mounted ? ago(it.at) : ""}
-            />
+          {shown.map((c) => (
+            <FeedPoster key={c.key} c={c} right={when(c)} />
+          ))}
+        </div>
+      ) : (
+        <div className="lupd__list">
+          {shown.map((c) => (
+            <Link key={c.key} href={c.href} className="lupd__row">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              {c.cover ? <img src={c.cover} alt="" loading="lazy" /> : <span className="lupd__blank" />}
+              <span className="lupd__body">
+                <span className="lupd__type-chip">{c.type}</span>
+                <strong>{c.title}</strong>
+                <span className="lupd__meta">
+                  {c.left ? (
+                    <span>
+                      <Icon name="book" size={13} /> {c.left}
+                    </span>
+                  ) : (
+                    <span />
+                  )}
+                  <span>{when(c)}</span>
+                </span>
+              </span>
+            </Link>
           ))}
         </div>
       )}

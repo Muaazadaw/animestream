@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
+import { searchExternal } from "@/lib/manga/external";
+import { norm } from "@/lib/manga/text";
 import {
   airedEpisodes,
   characterMedia,
@@ -101,8 +103,19 @@ export default async function SearchPage({ searchParams }: Props) {
     media && !characterId ? getTags().catch(() => []) : [],
   ]);
   const characterName = anime && "name" in anime ? anime.name : null;
+  // Manga searches also list titles that aren't on AniList (first page only), read straight
+  // from a source; AniList's own results' names tell which titles are already listed above.
+  const novelSearch = csv(sp.formats).includes("NOVEL");
+  const external =
+    manga && sp.q && page === 1 && !characterId
+      ? await searchExternal(
+          sp.q,
+          novelSearch,
+          new Set(anime!.media.flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t).map(norm)),
+        ).catch(() => [])
+      : [];
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
-  const empty = media ? anime?.media.length === 0 : people?.people.length === 0;
+  const empty = (media ? anime?.media.length === 0 : people?.people.length === 0) && external.length === 0;
   const thisYear = currentSeason().year;
 
   const pager = (
@@ -244,6 +257,30 @@ export default async function SearchPage({ searchParams }: Props) {
           ))}
         </div>
       )}
+
+      {external.length ? (
+        <section className="search-page__off">
+          <h2>
+            Not on AniList <span className="muted">read straight from the source</span>
+          </h2>
+          <div className="latest__grid">
+            {external.map((h) => (
+              <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
+                <span className="pcard__img">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {h.cover ? <img src={h.cover} alt="" loading="lazy" /> : null}
+                </span>
+                <span className="chips">
+                  <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
+                  {h.year ? <span>{h.year}</span> : null}
+                  <span>{h.sourceName}</span>
+                </span>
+                <span className="pcard__title">{h.title}</span>
+              </Link>
+            ))}
+          </div>
+        </section>
+      ) : null}
 
       {page > 1 || hasNext ? (
         <div className="pager">

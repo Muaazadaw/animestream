@@ -183,3 +183,82 @@ export async function getLatestChapters(limit = 42): Promise<LatestChapter[]> {
   }
   return out;
 }
+
+/** A MangaDex title, for titles that aren't on AniList (see lib/manga/external). */
+export type MdTitle = {
+  id: string;
+  title: string;
+  altTitles: string[];
+  description: string | null;
+  status: string | null;
+  year: number | null;
+  /** "ja", "ko", "zh"… (a Korean original is a manhwa). */
+  originalLanguage: string | null;
+  tags: string[];
+  cover: string | null;
+  /** The AniList id it links to, if any. */
+  anilistId: number | null;
+  mangaUpdatesId: string | null;
+  malId: string | null;
+};
+
+type MdRaw = {
+  id: string;
+  attributes: {
+    title: Record<string, string>;
+    altTitles?: Record<string, string>[];
+    description?: Record<string, string>;
+    status?: string | null;
+    year?: number | null;
+    originalLanguage?: string | null;
+    links?: Record<string, string> | null;
+    tags?: { attributes?: { name?: Record<string, string> } }[];
+  };
+  relationships: { type: string; attributes?: { fileName?: string } }[];
+};
+
+function toTitle(m: MdRaw): MdTitle {
+  const a = m.attributes;
+  const alt = (a.altTitles ?? []).flatMap((t) => Object.values(t));
+  const file = m.relationships.find((r) => r.type === "cover_art")?.attributes?.fileName;
+  return {
+    id: m.id,
+    title: a.title.en ?? Object.values(a.title)[0] ?? alt[0] ?? "Untitled",
+    altTitles: alt,
+    description: a.description?.en ?? null,
+    status: a.status ?? null,
+    year: a.year ?? null,
+    originalLanguage: a.originalLanguage ?? null,
+    tags: (a.tags ?? []).map((t) => t.attributes?.name?.en ?? "").filter(Boolean),
+    cover: file ? `https://uploads.mangadex.org/covers/${m.id}/${file}.512.jpg` : null,
+    anilistId: Number(a.links?.al) || null,
+    // MangaUpdates ids: base 36 now ("sck9kao"); old numeric ones don't map to series pages.
+    mangaUpdatesId: /^[a-z0-9]*[a-z][a-z0-9]*$/i.test(a.links?.mu ?? "") ? a.links!.mu : null,
+    malId: a.links?.mal ?? null,
+  };
+}
+
+/** Title search (same ratings as the chapter lists). */
+export async function searchTitles(q: string): Promise<MdTitle[]> {
+  const data = await get<{ data: MdRaw[] }>(
+    "/manga",
+    [
+      ["title", q],
+      ["limit", "12"],
+      ["order[relevance]", "desc"],
+      ["includes[]", "cover_art"],
+      ["hasAvailableChapters", "true"],
+      ["availableTranslatedLanguage[]", "en"],
+      ...RATINGS.map((r): [string, string] => ["contentRating[]", r]),
+    ],
+    3600,
+  );
+  return (data?.data ?? []).map(toTitle);
+}
+
+/** One title's details. */
+export async function getTitle(id: string): Promise<MdTitle | null> {
+  if (!/^[0-9a-f-]{36}$/i.test(id)) return null;
+  const data = await get<{ data: MdRaw }>(`/manga/${id}`, [["includes[]", "cover_art"]], 86400);
+  return data?.data ? toTitle(data.data) : null;
+}

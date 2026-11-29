@@ -6,18 +6,25 @@ import { getChapters as getAtsumaruChapters, getNovelChapters as getAtsumaruNove
 import { getChapters as getMangaBuddyChapters } from "@/lib/manga/mangabuddy";
 import { getChapters as getMangaKatanaChapters } from "@/lib/manga/mangakatana";
 import { getChapters as getMangaPillChapters } from "@/lib/manga/mangapill";
+import { getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import type { SourceChapters } from "@/lib/manga/sources";
 
 // A scraped source that fails or is blocked just adds no chapters.
 const scraped = (name: string, p: Promise<Chapter[]>) =>
   p.catch((e) => (console.error(`[api/manga/chapters] ${name}`, e), [] as Chapter[]));
 
-// GET /api/manga/chapters?id=<anilistId> → { sources } (each source's readable English chapters,
+// GET /api/manga/chapters?id=<anilistId | key of a title not on AniList> → { sources } (each source's readable English chapters,
 // oldest first; sources without any are left out). The browser merges them (see mergeChapters),
 // so the reader's preferred source can go first.
 // Chapters without a name get the one MangaDex lists for that number, if any.
 export async function GET(req: Request) {
-  const id = Number(new URL(req.url).searchParams.get("id"));
+  const raw = new URL(req.url).searchParams.get("id") ?? "";
+  // A title that isn't on AniList: its one source's chapters (see lib/manga/external).
+  if (isExternalKey(raw)) {
+    const sources = await getExternalChapters(raw).catch((e) => (console.error("[api/manga/chapters]", raw, e), {}));
+    return NextResponse.json({ sources }, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=1800" } });
+  }
+  const id = Number(raw);
   if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
   const m = await getManga(id).catch(() => null);

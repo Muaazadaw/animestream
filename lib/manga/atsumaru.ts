@@ -100,7 +100,8 @@ export async function getNovelChapter(chapterId: string): Promise<{ title: strin
   return paragraphs.length ? { title: ch?.title?.trim() || null, number: String(ch?.number ?? ""), paragraphs } : null;
 }
 
-async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
+/** A title's chapters by its Atsumaru id, oldest first: comic ("at") or novel text ("an") chapter ids. */
+export async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
   const data = await get<{ chapters?: AtChapter[] }>(`/api/manga/allChapters?mangaId=${encodeURIComponent(id)}`, 600);
   const byNumber = new Map<string, Chapter>();
   for (const c of data?.chapters ?? []) {
@@ -145,4 +146,53 @@ export async function getChapterPages(chapterId: string): Promise<{ pages: strin
     .map((p) => (p.image ? (p.image.startsWith("http") ? p.image : `${CDN}${p.image}`) : ""))
     .filter(Boolean);
   return pages.length ? { pages, number: String(parseFloat(String(data?.readChapter?.number ?? "0"))) } : null;
+}
+
+/** A title as Atsumaru describes it, for titles that aren't on AniList (see lib/manga/external). */
+export type AtTitle = {
+  id: string;
+  title: string;
+  englishTitle?: string | null;
+  otherNames?: string[] | null;
+  /** "Manga", "Manwha", "Manhua", "Novel", "Other" (fan works)… */
+  type?: string;
+  medium?: string;
+  status?: string | null;
+  synopsis?: string | null;
+  isAdult?: boolean;
+  /** Search hits: "/static/posters/x.jpg"; details: { image: "posters/x.jpg" }. */
+  poster?: string | { image?: string } | null;
+  releaseYear?: number | null;
+  year?: number | null;
+  released?: number | null;
+  genres?: ({ name?: string } | string)[] | null;
+  tags?: ({ name?: string } | string)[] | null;
+  anilistId?: number | string | null;
+  mangaBakaId?: number | string | null;
+  mangaUpdatesId?: string | null;
+  malId?: number | string | null;
+  chapterCount?: number | null;
+};
+
+/** The poster's URL (Atsumaru's posters load on other sites). */
+export function posterUrl(t: AtTitle): string | null {
+  const p = typeof t.poster === "string" ? t.poster : t.poster?.image;
+  if (!p) return null;
+  return /^https:\/\//.test(p) ? p : `${BASE}/${p.startsWith("/static/") ? p.slice(1) : `static/${p.replace(/^\//, "")}`}`;
+}
+
+/** Catalogue search (comics and novels; "Other" entries are fan works). */
+export async function searchTitles(q: string): Promise<AtTitle[]> {
+  const data = await get<{ hits?: { document?: AtTitle }[] }>(
+    `/collections/manga/documents/search?q=${encodeURIComponent(q)}&query_by=title%2CenglishTitle%2CotherNames&per_page=12`,
+    3600,
+  );
+  return (data?.hits ?? []).map((h) => h.document).filter((d): d is AtTitle => !!d?.id && /^[A-Za-z0-9_-]+$/.test(d.id) && d.type !== "Other");
+}
+
+/** One title's details, with its AniList id when Atsumaru knows it. */
+export async function getTitle(id: string): Promise<AtTitle | null> {
+  if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
+  const data = await get<{ mangaPage?: AtTitle }>(`/api/manga/page?id=${encodeURIComponent(id)}`, 86400);
+  return data?.mangaPage ?? null;
 }

@@ -5,6 +5,7 @@ import Reader from "@/components/Reader";
 import { getManga, titleOf } from "@/lib/anilist";
 import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
+import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import { CHAPTER_ID as MANGABUDDY_ID } from "@/lib/manga/mangabuddy";
 import { CHAPTER_ID as MANGAKATANA_ID } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID } from "@/lib/manga/mangapill";
@@ -12,12 +13,40 @@ import { CHAPTER_ID as MANGAPILL_ID } from "@/lib/manga/mangapill";
 type Props = { params: Promise<{ id: string; chapterId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const m = await getManga(Number((await params).id));
-  return m ? { title: `Read ${titleOf(m.title)}` } : {};
+  const id = decodeURIComponent((await params).id);
+  const title = isExternalKey(id) ? (await getExternal(id).catch(() => null))?.title : (await getManga(Number(id)).then((m) => m && titleOf(m.title)));
+  return title ? { title: `Read ${title}` } : {};
+}
+
+/** A title that isn't on AniList (see lib/manga/external): its details stand in for AniList's. */
+async function external(key: string, chapterId: string) {
+  const e = await getExternal(key).catch(() => null);
+  if (!e) notFound();
+  const manga = { id: e.key, title: e.title, cover: e.cover, format: e.format, countryOfOrigin: e.countryOfOrigin, type: "MANGA" as const, chapters: null };
+  if (NOVEL_CHAPTER_ID.test(chapterId)) {
+    const [chapter, sources] = await Promise.all([getNovelChapter(chapterId), getExternalChapters(key)]);
+    if (!chapter) notFound();
+    const list = sources.atsumaru ?? [];
+    const i = list.findIndex((c) => c.id === chapterId);
+    const nav = (c: (typeof list)[number] | undefined) => (c ? { id: c.id, number: c.number } : null);
+    return (
+      <NovelReader
+        manga={manga}
+        number={i >= 0 ? list[i].number : chapter.number}
+        title={chapter.title}
+        paragraphs={chapter.paragraphs}
+        prev={i > 0 ? nav(list[i - 1]) : null}
+        next={i >= 0 ? nav(list[i + 1]) : null}
+      />
+    );
+  }
+  return <Reader chapterId={chapterId} manga={manga} />;
 }
 
 export default async function ReadPage({ params }: Props) {
-  const { id, chapterId } = await params;
+  const { chapterId } = await params;
+  const id = decodeURIComponent((await params).id);
+  if (isExternalKey(id)) return external(id, chapterId);
 
   // Novel chapters are text: render them here, with the neighbouring chapters for navigation.
   if (NOVEL_CHAPTER_ID.test(chapterId)) {

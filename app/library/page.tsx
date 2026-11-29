@@ -157,7 +157,12 @@ export default function LibraryPage() {
   }, [view]);
 
   // Year, score and airing status for the cards.
-  const idsKey = entries.map((e) => e.id).sort((a, b) => a - b).join(",");
+  // Only titles on AniList (numeric ids) have AniList details.
+  const idsKey = entries
+    .map((e) => e.id)
+    .filter((id): id is number => typeof id === "number")
+    .sort((a, b) => a - b)
+    .join(",");
   useEffect(() => {
     if (!idsKey) return;
     let cancelled = false;
@@ -203,7 +208,7 @@ export default function LibraryPage() {
     else list = entries.filter((e) => e.status === view);
     const term = q.trim().toLowerCase();
     return list.filter((e) => {
-      const m = info[e.id];
+      const m = typeof e.id === "number" ? info[e.id] : undefined;
       if (kind && (kind === "MANGA") !== isManga(e)) return false;
       if (type && (m?.format ?? e.format) !== type) return false;
       if (airing && m?.status !== airing) return false;
@@ -382,7 +387,7 @@ export default function LibraryPage() {
           ) : (
             <div className="lgrid">
               {shown.map((e) => {
-                const m = info[e.id];
+                const m = typeof e.id === "number" ? info[e.id] : undefined;
                 const manga = isManga(e);
                 const eps = manga ? e.chapters : (m?.episodes ?? e.episodes);
                 return (

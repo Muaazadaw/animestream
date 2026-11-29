@@ -12,13 +12,14 @@ import {
   type LibraryState,
   type ListEntry,
   type ListStatus,
+  type MediaId,
   type Position,
   type Profile,
   type SavedAnime,
   type WatchlistEntry,
 } from "./state";
 
-export type { CustomList, Favorite, HistoryEntry, ListEntry, ListStatus, Profile, SavedAnime } from "./state";
+export type { CustomList, Favorite, HistoryEntry, ListEntry, ListStatus, MediaId, Profile, SavedAnime } from "./state";
 
 const LIST_KEY = "as:watchlist";
 const HISTORY_KEY = "as:history";
@@ -60,7 +61,7 @@ function getRemoved(): LibraryState["removed"] {
   return read(REMOVED_KEY, emptyState().removed);
 }
 
-function markRemoved(kind: "history" | "watchlist" | "lists", id: number) {
+function markRemoved(kind: "history" | "watchlist" | "lists", id: MediaId) {
   const r = getRemoved();
   (r[kind] ??= {})[id] = Date.now();
   write(REMOVED_KEY, r);
@@ -76,7 +77,7 @@ export function removeMissingAniListEntries(keep: Set<number>): number {
   for (const [k, e] of Object.entries(lists)) {
     if (e.from !== "anilist" || keep.has(Number(k))) continue;
     delete lists[k];
-    markRemoved("lists", Number(k));
+    markRemoved("lists", e.id);
     n++;
   }
   if (n) {
@@ -91,7 +92,7 @@ export function getWatchlist(): WatchlistEntry[] {
   return read<WatchlistEntry[]>(LIST_KEY, []);
 }
 
-export function inWatchlist(id: number) {
+export function inWatchlist(id: MediaId) {
   return getWatchlist().some((a) => a.id === id);
 }
 
@@ -144,11 +145,11 @@ export function saveProgress(entry: Omit<HistoryEntry, "updatedAt">) {
   }
 }
 
-export function getPosition(id: number, episode: number): Position | null {
+export function getPosition(id: MediaId, episode: number): Position | null {
   return read<Position | null>(`${POS_PREFIX}${id}:${episode}`, null);
 }
 
-export function removeHistory(id: number) {
+export function removeHistory(id: MediaId) {
   markRemoved("history", id);
   write(HISTORY_KEY, getHistory().filter((h) => h.id !== id));
 }
@@ -238,7 +239,7 @@ export function getFavorites(): Record<string, Favorite> {
   return read<Record<string, Favorite>>(FAVORITES_KEY, {});
 }
 
-export function isFavorite(id: number) {
+export function isFavorite(id: MediaId) {
   return !!getFavorites()[id]?.on;
 }
 

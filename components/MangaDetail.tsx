@@ -5,7 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useChapters, type Chapter } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { getLists, isFavorite, setListStatus, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
-import type { ListStatus } from "@/lib/state";
+import type { ListStatus, MediaId } from "@/lib/state";
 import { openListEditor } from "@/lib/list-editor";
 import Menu, { Icon, MenuItem } from "./Menu";
 
@@ -18,7 +18,7 @@ const STATUSES: { id: ListStatus; label: string; icon: string }[] = [
   { id: "DROPPED", label: "Dropped", icon: "dropped" },
 ];
 
-function useEntry(id: number) {
+function useEntry(id: MediaId) {
   const [entry, setEntry] = useState<ListEntry | null>(null);
   const [fav, setFav] = useState(false);
   useEffect(() => {
@@ -176,7 +176,7 @@ function pageWindow(current: number, pages: number): (number | "gap")[] {
 }
 
 /** All readable chapters as one list: search, sort, pages of 20, and a bookmark on where you're up to. */
-export function ChapterList({ mangaId, novel = false }: { mangaId: number; novel?: boolean }) {
+export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; novel?: boolean }) {
   const { chapters: merged, sources, error } = useChapters(mangaId);
   // "" = every source merged; otherwise one source's own list. Only sources with chapters are offered.
   const [pick, setPick] = useState("");

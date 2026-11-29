@@ -2334,3 +2334,26 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   .reader__pages { padding: calc(60px + var(--safe-top)) 0 calc(var(--dock) + 70px); }
   .reader--single .reader__pages, .reader--double .reader__pages { padding: 0; }
 }
+
+/* Search: titles that aren't on AniList, under AniList's results. */
+.search-page__off { margin-top: 34px; }
+.search-page__off h2 { font-size: 19px; margin-bottom: 14px; }
+.search-page__off h2 .muted { font-size: 13px; font-weight: 500; margin-left: 8px; }
+
+/* Manga home: Latest Updates controls and list view. */
+.lupd__tools { flex-wrap: wrap; justify-content: flex-end; }
+.lupd__type { display: inline-flex; align-items: center; gap: 8px; padding: 0 4px 0 10px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); }
+.lupd__type span { font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+.lupd__type .select { border: 0; background: transparent; padding: 7px 6px; font-weight: 700; }
+.mtabs button svg { display: block; }
+.lupd__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
+.lupd__row { display: flex; gap: 12px; padding: 10px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); min-width: 0; }
+.lupd__row:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.lupd__row img, .lupd__blank { width: 72px; height: 100px; flex: none; object-fit: cover; border-radius: 8px; background: var(--bg-3); }
+.lupd__body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
+.lupd__type-chip { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: var(--bg-3); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.lupd__body strong { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.lupd__row:hover strong { color: var(--accent); }
+.lupd__meta { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.lupd__meta span:first-child { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 700; }
+@media (max-width: 640px) { .lupd__list { grid-template-columns: 1fr; } .lupd__tools { justify-content: flex-start; } }

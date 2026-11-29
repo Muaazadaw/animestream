@@ -12,7 +12,8 @@ export function likedSeeds(manga: boolean): {
 } {
   const lists = Object.values(getLists());
   const favs = Object.values(getFavorites()).filter((f) => f.on);
-  const ofType = (a: SavedAnime) => isManga(a) === manga;
+  // Recommendations come from AniList, so only titles on it (numeric ids) count.
+  const ofType = (a: SavedAnime): a is SavedAnime & { id: number } => typeof a.id === "number" && isManga(a) === manga;
 
   const weight = new Map<number, number>();
   for (const f of favs) if (ofType(f)) weight.set(f.id, 4);
@@ -33,6 +34,6 @@ export function likedSeeds(manga: boolean): {
     .map(([id, w]) => ({ id, weight: w }))
     .sort((a, b) => b.weight - a.weight)
     .slice(0, 25);
-  const exclude = lists.filter((e) => e.status !== "PLANNING").map((e) => e.id);
+  const exclude = lists.filter((e) => e.status !== "PLANNING" && typeof e.id === "number").map((e) => e.id as number);
   return { seeds, exclude };
 }

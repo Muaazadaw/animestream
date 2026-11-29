@@ -458,7 +458,8 @@ function DataSection() {
   async function exportMal() {
     setBusy("mal");
     try {
-      const lists = Object.values(getLists());
+      // Titles that aren't on AniList have no MyAnimeList id either.
+      const lists = Object.values(getLists()).filter((l): l is typeof l & { id: number } => typeof l.id === "number");
       const ids = await malIds(lists.map((l) => l.id));
       const rows = lists
         .filter((l) => ids[l.id])

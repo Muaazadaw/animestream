@@ -15,7 +15,7 @@ import {
 } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
-import { getLists, getPrefs, markChapterRead, type SavedAnime } from "@/lib/storage";
+import { getLists, getPrefs, markChapterRead, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
 
@@ -676,7 +676,7 @@ function ChapterPanel({
   progress,
   onClose,
 }: {
-  mangaId: number;
+  mangaId: MediaId;
   chapters: Chapter[];
   currentId: string | null;
   progress: number;
