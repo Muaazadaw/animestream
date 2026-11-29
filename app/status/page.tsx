@@ -32,6 +32,7 @@ const GROUPS: { title: string; services: Service[] }[] = [
       { name: "MangaDex", url: "https://api.mangadex.org/ping" },
       { name: "Atsumaru", url: "https://atsu.moe" },
       { name: "MangaPill", url: "https://mangapill.com" },
+      { name: "MangaBuddy", url: "https://api.mangak.io/titles/search?page=1&limit=1&q=a" },
       { name: "MangaKatana", url: "https://mangakatana.com" },
       { name: "Asura Scans", url: "https://api.asurascans.com" },
     ],

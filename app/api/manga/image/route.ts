@@ -1,13 +1,14 @@
 import { NextResponse } from "next/server";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
+import { isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
 
-// GET /api/manga/image?u=<MangaKatana, MangaPill or Atsumaru image URL> → the image
+// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy or Atsumaru image URL> → the image
 // MangaKatana's image server answers one connection slowly and browsers open at most
 // six to it, so a chapter crawls in. Through here the browser can ask for every page
 // at once (HTTP/2), the server fetches them side by side, and the edge cache keeps
-// them for the next reader. MangaPill's and Atsumaru's image servers refuse any
+// them for the next reader. MangaPill's, MangaBuddy's and Atsumaru's image servers refuse any
 // Referer but their own, which only a server can send. Only those sites' image URLs are accepted.
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
@@ -15,6 +16,7 @@ const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", p
 function refererFor(url: string): string | null {
   if (isMangaKatanaImage(url)) return "https://mangakatana.com/";
   if (isMangaPillImage(url)) return MANGAPILL_REFERER;
+  if (isMangaBuddyImage(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
   return null;
 }
