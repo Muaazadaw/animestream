@@ -1,9 +1,9 @@
 // Chapters and pages from MangaFire (https://mangafire.to), ported from Pal's Seanime
 // extension. Its JSON API requires a per-request `vrf` signature (three byte-table stages,
 // ported below) and refuses datacenter IPs, so blocked calls go through Jina Reader on
-// AniFlow (/api/reader), which MangaFire still answers. Page images live on a CDN that only
-// answers MangaFire's Referer from allowed networks and can't be proxied server-side, so
-// each page is rendered for the browser by Microlink's screenshot service. Server only.
+// AniFlow (/api/reader), which MangaFire still answers. Page images sit on a CDN that only
+// answers MangaFire's own Referer from consumer networks, so no server can proxy them; the
+// reader's source fallback handles a chapter when its images can't load. Server only.
 
 import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
@@ -123,13 +123,10 @@ async function api<T>(path: string, revalidate: number): Promise<T | null> {
   return jsonFromReader(await res.text().catch(() => "")) as T | null;
 }
 
-/** A browser-loadable render of a CDN page (the CDN refuses our servers' Referer). */
+/** A CDN page URL. The CDN only answers MangaFire's own Referer from consumer networks, so
+ * a browser can't hotlink it: the reader's existing source fallback takes over instead. */
 function shot(url: string): string {
-  return (
-    "https://api.microlink.io/?url=" +
-    encodeURIComponent(url) +
-    "&screenshot=true&meta=false&embed=screenshot.url&viewport.width=1115&viewport.height=1600&waitUntil=networkidle2"
-  );
+  return url;
 }
 
 /** The MangaFire title best matching an AniList manga, or null without a close title. */

@@ -35,8 +35,8 @@ function searchResults(page: Page | null): Show[] {
     if (!Array.isArray(pointers)) continue;
     for (const ptr of pointers) {
       const entry = data[ptr as number] as { title?: unknown; slug?: unknown } | undefined;
-      const title = entry?.title;
-      const slug = entry?.slug;
+      const title = typeof entry?.title === "number" ? data[entry.title] : entry?.title;
+      const slug = typeof entry?.slug === "number" ? data[entry.slug] : entry?.slug;
       if (typeof title !== "string" || typeof slug !== "string" || seen.has(slug)) continue;
       seen.add(slug);
       out.push({ slug, title });
