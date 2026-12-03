@@ -24,7 +24,7 @@ export default function SideList({ title, items, upcoming }: { title: string; it
       {open ? (
         <>
           {shown.map((m) => (
-            <Link key={m.id} href={`/anime/${m.id}`} className="slist__item" style={{ backgroundImage: m.bannerImage ? `url(${m.bannerImage})` : undefined }}>
+            <Link key={m.id} href={`/anime/${m.id}`} className="slist__item" prefetch={false} style={{ backgroundImage: m.bannerImage ? `url(${m.bannerImage})` : undefined }}>
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" />
               <span className="slist__body">

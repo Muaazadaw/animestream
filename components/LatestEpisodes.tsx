@@ -72,6 +72,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
               key={m.id}
               href={`/watch/${m.id}?ep=${episode}`}
               className="pcard"
+              prefetch={false}
             >
               <span className="pcard__img">
                 {/* eslint-disable-next-line @next/next/no-img-element */}

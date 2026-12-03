@@ -21,15 +21,26 @@ const OPEN = [
   /^\/admin(\/|$)/,
   /^\/settings\/anilist$/, // AniList sends people back here to finish signing in
   /^\/api\/(auth|gate|admin)$/,
+  /^\/api\/health$/, // secret-free uptime/storage check
 ];
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
-  const host = req.headers.get("host") ?? "";
+  const host = (req.headers.get("host") ?? "").toLowerCase();
+  const bareHost = host.replace(/:\d+$/, "");
+  const proto = req.headers.get("x-forwarded-proto") ?? req.nextUrl.protocol.replace(":", "");
 
-  // Logins are tied to an address; keep everyone on one (preview deployments are left alone).
-  if (process.env.VERCEL_ENV === "production" && host.endsWith(".vercel.app")) {
-    return NextResponse.redirect(`https://${CANONICAL_HOST}${pathname}${search}`, 308);
+  // One address per site: a login cookie belongs to the exact hostname, so
+  // anyone arriving on www, the *.workers.dev address or an old Vercel preview
+  // is moved to the canonical domain (the hash used by AniList sign-in is
+  // preserved across this redirect by browsers).
+  const alias = bareHost === `www.${CANONICAL_HOST}` || bareHost.endsWith(".workers.dev") || bareHost.endsWith(".vercel.app");
+  if (proto === "http" || alias) {
+    const url = req.nextUrl.clone();
+    url.protocol = "https:";
+    url.host = CANONICAL_HOST;
+    url.port = "";
+    return NextResponse.redirect(url, 308);
   }
 
   if (OPEN.some((re) => re.test(pathname))) return NextResponse.next();

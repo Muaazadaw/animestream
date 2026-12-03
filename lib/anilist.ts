@@ -1,7 +1,7 @@
 // Thin client for the public AniList GraphQL API (https://docs.anilist.co).
 // Used from server components only, so responses are cached by Next.js.
 
-const ENDPOINT = "https://graphql.anilist.co";
+import { anilistQuery } from "./anilist-cache";
 
 export type MediaTitle = {
   romaji: string | null;
@@ -74,18 +74,7 @@ const CARD_FIELDS = `
 `;
 
 export async function query<T>(gql: string, variables: Record<string, unknown> = {}, revalidate = 3600): Promise<T> {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query: gql, variables }),
-    next: { revalidate },
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json || json.errors) {
-    const msg = json?.errors?.[0]?.message ?? `AniList request failed (${res.status})`;
-    throw new Error(msg);
-  }
-  return json.data as T;
+  return anilistQuery<T>({ query: gql, variables }, { ttl: revalidate });
 }
 
 export function titleOf(t: MediaTitle): string {

@@ -1,0 +1,41 @@
+{
+	"$schema": "node_modules/wrangler/config-schema.json",
+	"main": ".open-next/worker.js",
+	"name": "animestream",
+    "keep_vars": true,
+	"workers_dev": true,
+	"preview_urls": true,
+	"compatibility_date": "2026-11-29",
+	"routes": [
+		{ "pattern": "mayoi.co", "custom_domain": true },
+		{ "pattern": "www.mayoi.co", "custom_domain": true }
+	],
+	"compatibility_flags": [
+		"nodejs_compat",
+		"global_fetch_strictly_public"
+	],
+	// Stream sources (the AniFlow API is our own deployment, see aniflow-api-repo).
+	"vars": {
+		"ANIFLOW_BASE_URL": "https://mayoi-aniflow-api.vercel.app",
+		"ANIVEXA_BASE_URL": "https://anivexa-api-three.vercel.app",
+		"SELF_HOSTED_BASE_URL": "https://animepahe.pw/",
+		"ENABLE_DEMO_SOURCE": "false"
+	},
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"services": [
+		{
+			// Self-reference service binding, the service name must match the worker name
+			// see https://opennext.js.org/cloudflare/caching
+			"binding": "WORKER_SELF_REFERENCE",
+			"service": "animestream"
+		}
+	],
+	"images": {
+		// Enable image optimization
+		// see https://opennext.js.org/cloudflare/howtos/image
+		"binding": "IMAGES"
+	}
+}

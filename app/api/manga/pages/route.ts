@@ -3,6 +3,8 @@ import { getChapterPages } from "@/lib/manga/mangadex";
 import { CHAPTER_ID as ASURA_ID, getChapterPages as getAsuraPages } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getChapterPages as getAtsumaruPages } from "@/lib/manga/atsumaru";
 import { CHAPTER_ID as MANGABUDDY_ID, getChapterPages as getMangaBuddyPages } from "@/lib/manga/mangabuddy";
+import { CHAPTER_ID as MANGADOT_ID, getChapterPages as getMangaDotPages } from "@/lib/manga/mangadot";
+import { CHAPTER_ID as MANGAFLARE_ID, getChapterPages as getMangaFirePages } from "@/lib/manga/mangafire";
 import { CHAPTER_ID as MANGAKATANA_ID, getChapterPages as getMangaKatanaPages } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID, getChapterPages as getMangaPillPages } from "@/lib/manga/mangapill";
 
@@ -16,6 +18,10 @@ const SCRAPED = [
   { id: ASURA_ID, pages: getAsuraPages, proxy: false, group: "Asura Scans" },
   // Atsumaru's CDN refuses many browsers' requests from other sites, so its images go through us.
   { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },
+  // MangaDot's and MangaFire's images are hotlink-protected; their adapters already
+  // return AniFlow image proxy URLs (which send the right Referer).
+  { id: MANGADOT_ID, pages: getMangaDotPages, proxy: false, group: null },
+  { id: MANGAFLARE_ID, pages: getMangaFirePages, proxy: false, group: null },
 ];
 
 // GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | bd-… | at-…> → { pages, saver }

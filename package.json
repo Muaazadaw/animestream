@@ -3,13 +3,19 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
     "build": "next build",
+    "dev": "next dev",
     "start": "next start",
     "videos": "node scripts/prepare-videos.mjs",
-    "logs": "npx vercel inspect dpl_G39wN5uTrocRVXreguTvRRw2mHta --logs"
+    "logs": "npx vercel inspect dpl_G39wN5uTrocRVXreguTvRRw2mHta --logs",
+    "preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+    "deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+    "upload": "opennextjs-cloudflare build && opennextjs-cloudflare upload",
+    "cf-typegen": "wrangler types --env-interface CloudflareEnv cloudflare-env.d.ts"
   },
   "dependencies": {
+    "@opennextjs/cloudflare": "^1.20.19",
+    "@upstash/redis": "^1.41.1",
     "anime4k-webgpu": "^1.0.0",
     "artplayer": "^5.4.0",
     "hls.js": "^1.5.17",
@@ -22,6 +28,7 @@
     "@types/node": "^22.10.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "wrangler": "^4.170.0"
   }
 }

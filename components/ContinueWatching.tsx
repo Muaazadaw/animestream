@@ -27,7 +27,7 @@ export function HistoryCard({ h }: { h: HistoryEntry }) {
   return (
     <div className="card card--wide cw">
       <div className="cw__frame">
-        <Link href={`/watch/${h.id}?ep=${h.episode}`} className="card__img card__img--wide" aria-label={`Continue ${h.title}, episode ${h.episode}`}>
+        <Link href={`/watch/${h.id}?ep=${h.episode}`} className="card__img card__img--wide" aria-label={`Continue ${h.title}, episode ${h.episode}`} prefetch={false}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={h.cover ?? undefined} alt="" loading="lazy" />
           <span className="cw__play" aria-hidden>

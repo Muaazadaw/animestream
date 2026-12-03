@@ -1,8 +1,9 @@
 // Streams from Re:ANIME (https://reanime.to) through Sharky's Reanime restream proxy, ported
 // from its Seanime extension. The proxy takes the AniList id directly (no title matching) and
 // serves CORS-enabled HLS and subtitles, so nothing goes through the AniFlow proxy. Each
-// episode has two servers, HD-1 and HD-2, both with soft subtitles; they're labelled sources,
-// so the watch page offers a Server menu.
+// episode has two soft-sub servers, HD-1 and HD-2, and some episodes also have an H-SUB
+// release with the subtitles burned into the video. The soft-sub servers are labelled
+// sources (so the watch page offers a Server menu); H-SUB is its own provider, "Reanime H-Sub".
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
 
@@ -13,8 +14,13 @@ type Resolved = {
   ok?: boolean;
   streamUrl?: string;
   type?: string;
+  quality?: string;
+  server?: string;
+  servers?: string[];
   subtitles?: { url?: string; language?: string; isDefault?: boolean }[];
 };
+
+type EpisodesResponse = { ok?: boolean; episodes?: { number?: number; title?: string }[] };
 
 async function api<T>(path: string, revalidate = 0): Promise<T | null> {
   const res = await fetch(`${PROXY}${path}`, {
@@ -27,6 +33,22 @@ async function api<T>(path: string, revalidate = 0): Promise<T | null> {
 const resolve = (anime: AnimeRef, episode: number, audio: Audio, server: string) =>
   api<Resolved>(`/api/resolve/ani/${anime.id}/${episode}/${audio}?server=${encodeURIComponent(server)}`);
 
+/** The server the proxy actually used (it silently falls back to HD-1 when H-SUB is missing). */
+const serverOf = (d: Resolved | null) => (d?.server ?? "").toUpperCase();
+
+/** Episode numbers Re:ANIME has, and whether each one also has a dub. */
+async function episodeNumbers(anime: AnimeRef): Promise<EpisodeInfo[]> {
+  const [sub, dub] = await Promise.all(
+    (["sub", "dub"] as const).map((lang) =>
+      api<EpisodesResponse>(`/api/episodes?anilistId=${anime.id}&lang=${lang}`, 600),
+    ),
+  );
+  const dubbed = new Set((dub?.ok ? dub.episodes ?? [] : []).map((e) => e.number));
+  return (sub?.ok ? sub.episodes ?? [] : [])
+    .filter((e): e is { number: number; title?: string } => Number.isInteger(e.number) && e.number! > 0)
+    .map((e) => ({ number: e.number, dub: dubbed.has(e.number), ...(e.title ? { title: e.title } : {}) }));
+}
+
 export const reanimeProvider: SourceProvider = {
   id: "reanime",
   name: "Reanime",
@@ -37,19 +59,8 @@ export const reanimeProvider: SourceProvider = {
     return true;
   },
 
-  async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
-    const [sub, dub] = await Promise.all(
-      (["sub", "dub"] as const).map((lang) =>
-        api<{ ok?: boolean; episodes?: { number?: number; title?: string }[] }>(
-          `/api/episodes?anilistId=${anime.id}&lang=${lang}`,
-          600,
-        ),
-      ),
-    );
-    const dubbed = new Set((dub?.ok ? dub.episodes ?? [] : []).map((e) => e.number));
-    return (sub?.ok ? sub.episodes ?? [] : [])
-      .filter((e): e is { number: number; title?: string } => Number.isInteger(e.number) && e.number! > 0)
-      .map((e) => ({ number: e.number, dub: dubbed.has(e.number) }));
+  getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    return episodeNumbers(anime);
   },
 
   async getStream(anime: AnimeRef, episode: number, audio: Audio = "sub"): Promise<Stream | null> {
@@ -76,5 +87,45 @@ export const reanimeProvider: SourceProvider = {
     }));
 
     return { sources, subtitles };
+  },
+};
+
+/** H-SUB: subtitles are burned into the video, so it has no separate tracks. */
+export const reanimeHardSubProvider: SourceProvider = {
+  id: "reanime-hsub",
+  name: "Reanime H-Sub",
+  audio: ["sub"],
+  tags: ["h-sub"],
+
+  isEnabled() {
+    return true;
+  },
+
+  async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    const episodes = await episodeNumbers(anime);
+    if (!episodes.length) return [];
+    // H-SUB comes and goes per episode (it is often missing from episode 1), so probe
+    // the middle of the run to decide whether this show has hard-subbed releases at all.
+    const probe = await resolve(anime, episodes[Math.floor(episodes.length / 2)].number, "sub", "H-SUB");
+    if (serverOf(probe) !== "H-SUB") return [];
+    return episodes.map((e) => ({ number: e.number, dub: false, ...(e.title ? { title: e.title } : {}) }));
+  },
+
+  async getStream(anime: AnimeRef, episode: number): Promise<Stream | null> {
+    const found = await resolve(anime, episode, "sub", "H-SUB");
+    // The proxy answers with HD-1 when that episode has no H-SUB, so check what it sent back.
+    if (serverOf(found) !== "H-SUB" || !found?.streamUrl || !/^https:\/\//.test(found.streamUrl)) return null;
+    return {
+      sources: [
+        {
+          url: found.streamUrl,
+          type: found.type === "mp4" ? "mp4" : "hls",
+          quality: found.quality ?? "1080p",
+          label: "H-SUB",
+          hardSub: true,
+        },
+      ],
+      subtitles: [],
+    };
   },
 };

@@ -27,7 +27,7 @@ export default function SideMediaList({ title, items }: { title: string; items: 
       </h2>
       <div className="sidelist__items">
         {items.map((m) => (
-          <Link key={m.id} href={`/anime/${m.id}`} className="sidelist__item">
+          <Link key={m.id} href={`/anime/${m.id}`} className="sidelist__item" prefetch={false}>
             {m.banner ? <span className="sidelist__bg" style={{ backgroundImage: `url(${m.banner})` }} /> : null}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={m.cover ?? undefined} alt="" loading="lazy" />

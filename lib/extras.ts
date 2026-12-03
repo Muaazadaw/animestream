@@ -4,6 +4,7 @@
 // maps AniList ids to TVDB / fanart.tv; characters come from AniList.
 
 import { plainText, type MediaDetail } from "./anilist";
+import { anilistQuery } from "./anilist-cache";
 
 export type EpisodeMeta = {
   number: number;
@@ -271,15 +272,15 @@ type CharPage = {
   } | null;
 };
 
-/** Every character (up to 100) with description and Japanese/English voice actors. */
+/** Characters for the detail page (up to 50, best match first). */
 export async function getCharacters(id: number): Promise<Character[]> {
   const out: Character[] = [];
-  for (let page = 1; page <= 4; page++) {
-    const res = await fetch("https://graphql.anilist.co", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json" },
-      body: JSON.stringify({
-        query: `query ($id: Int, $page: Int) {
+  for (let page = 1; page <= 2; page++) {
+    let chars: NonNullable<CharPage["Media"]>["characters"] | undefined;
+    try {
+      const data = await anilistQuery<CharPage>(
+        {
+          query: `query ($id: Int, $page: Int) {
           Media(id: $id) {
             characters(page: $page, perPage: 25, sort: [ROLE, RELEVANCE, ID]) {
               pageInfo { hasNextPage }
@@ -292,12 +293,14 @@ export async function getCharacters(id: number): Promise<Character[]> {
             }
           }
         }`,
-        variables: { id, page },
-      }),
-      next: { revalidate: 86400 },
-    }).catch(() => null);
-    const json = (await res?.json().catch(() => null)) as { data?: CharPage } | null;
-    const chars = json?.data?.Media?.characters;
+          variables: { id, page },
+        },
+        { ttl: 86400 },
+      );
+      chars = data?.Media?.characters;
+    } catch {
+      break; // AniList is busy: show what we have rather than no page at all.
+    }
     if (!chars) break;
     for (const e of chars.edges) {
       const va = (v: (typeof e.jp)[number]): VoiceActor => ({ name: v.name.full, image: v.image.medium, language: v.languageV2 });

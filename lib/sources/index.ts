@@ -1,11 +1,15 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
+import { hasRedis, redisClient } from "../redis";
 import { aniflowProvider } from "./aniflow";
+import { animeAv1Provider } from "./animeav1";
+import { animeHeavenProvider } from "./animeheaven";
+import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
 import { anivexaHardSubProvider, anivexaProvider } from "./anivexa";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
-import { reanimeProvider } from "./reanime";
+import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
 import { selfHostedProvider } from "./self-hosted";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
@@ -16,6 +20,9 @@ const PROVIDERS: SourceProvider[] = [
   // h-sub
   anivexaHardSubProvider,
   animotvslashHardSubProvider,
+  reanimeHardSubProvider,
+  animeAv1Provider,
+  animeSaturnProvider,
   // s-sub
   aniflowProvider,
   anivexaProvider,
@@ -23,6 +30,7 @@ const PROVIDERS: SourceProvider[] = [
   animotvslashProvider,
   reanimeProvider,
   anipmProvider,
+  animeHeavenProvider,
   // other
   selfHostedProvider,
   demoProvider,
@@ -37,7 +45,8 @@ export function findProvider(id: string) {
 }
 
 export function toAnimeRef(m: MediaDetail): AnimeRef {
-  return { id: m.id, title: titleOf(m.title), totalEpisodes: m.episodes, airedEpisodes: airedEpisodes(m) };
+  const titles = [...new Set([titleOf(m.title), m.title.english, m.title.romaji, m.title.native, ...(m.synonyms ?? [])].filter((t): t is string => !!t))];
+  return { id: m.id, title: titleOf(m.title), titles, totalEpisodes: m.episodes, airedEpisodes: airedEpisodes(m) };
 }
 
 export async function animeRef(id: number): Promise<AnimeRef | null> {
@@ -49,6 +58,9 @@ export type ProviderEpisodes = { id: string; name: string; audio: Audio[]; tags:
 
 /** How long the watch page waits for one provider's episode list. */
 const EPISODES_TIMEOUT_MS = 6000;
+
+/** Episode lists change at most a few times an hour; keep them for 10 minutes. */
+const EPISODES_CACHE_SECONDS = 600;
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
   return Promise.race([
@@ -62,6 +74,16 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): 
  * an API waking from a cold start) is skipped rather than holding up the page.
  */
 export async function episodesFor(anime: AnimeRef): Promise<ProviderEpisodes[]> {
+  // Episode lists are the slowest part of a watch page: cache the merged result
+  // so a second visit (or a shared link) renders immediately.
+  const key = `episodes:${anime.id}:${anime.airedEpisodes ?? 0}`;
+  if (hasRedis()) {
+    const hit = await redisClient()
+      .get<ProviderEpisodes[]>(key)
+      .catch(() => null);
+    if (hit && hit.length > 0) return hit;
+  }
+
   const results = await Promise.all(
     enabledProviders().map(async (p) => {
       const base = { id: p.id, name: p.name, audio: p.audio ?? (["sub"] as Audio[]), tags: p.tags ?? [] };
@@ -76,7 +98,13 @@ export async function episodesFor(anime: AnimeRef): Promise<ProviderEpisodes[]> 
       }
     }),
   );
-  return results.filter((r) => r.episodes.length > 0);
+  const found = results.filter((r) => r.episodes.length > 0);
+  if (hasRedis() && found.length > 0) {
+    await redisClient()
+      .set(key, found, { ex: EPISODES_CACHE_SECONDS })
+      .catch(() => {});
+  }
+  return found;
 }
 
 export type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";

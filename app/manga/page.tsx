@@ -10,10 +10,11 @@ import { getLatestItems as getMangaKatanaLatest } from "@/lib/manga/mangakatana"
 import { hotChapters, trendingTitles, type FeedCard } from "@/lib/manga/mangabuddy";
 import { getLatestItems as getMangaPillLatest } from "@/lib/manga/mangapill";
 import { norm } from "@/lib/manga/text";
+import { orFallback } from "@/lib/timeout";
 
-// A scraped source that fails or is blocked just adds nothing.
+// A scraped source that fails, is blocked, or stalls just adds nothing.
 const scraped = (name: string, p: Promise<ScrapedItem[]>) =>
-  p.catch((e) => (console.error(`[manga] ${name} latest`, e), [] as ScrapedItem[]));
+  orFallback(p, 9000, [] as ScrapedItem[], `${name} latest`);
 
 export const metadata: Metadata = { title: "Manga" };
 
@@ -31,26 +32,30 @@ function card(m: MediaCard, left: string | null = null, right: string | null = n
     at,
   };
 }
-export const revalidate = 300;
+// This page scrapes several manga sites, so it must not be frozen at build
+// time: one slow source would fail the whole deploy. It renders on demand and
+// every lookup has a deadline (lib/timeout.ts).
+export const dynamic = "force-dynamic";
 
 export default async function MangaHomePage() {
+  const emptyHome = { trending: [], releasing: [], manhwa: [], popular: [], top: [] } as Awaited<ReturnType<typeof getMangaHome>>;
   const [home, mangadex, scrapedItems, week, hot] = await Promise.all([
-    getMangaHome(),
-    getLatestChapters(63).catch(() => [] as LatestChapter[]),
+    orFallback(getMangaHome(), 20000, emptyHome, "manga home"),
+    orFallback(getLatestChapters(63), 10000, [] as LatestChapter[], "mangadex latest"),
     Promise.all([
       scraped("asura", getAsuraLatest()),
       scraped("mangakatana", getMangaKatanaLatest()),
       scraped("mangapill", getMangaPillLatest()),
     ]).then((lists) => matchLatest(lists.flat())),
-    trendingTitles("week").catch(() => [] as FeedCard[]),
-    hotChapters().catch(() => [] as FeedCard[]),
+    orFallback(trendingTitles("week"), 9000, [] as FeedCard[], "mangabuddy trending"),
+    orFallback(hotChapters(), 9000, [] as FeedCard[], "mangabuddy hot"),
   ]);
   // Newest first, one entry per manga across every source.
   const seen = new Set<number>();
   const latest = [...mangadex, ...scrapedItems]
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
     .filter((l) => !seen.has(l.anilistId) && !!seen.add(l.anilistId));
-  const cards = await getMediaByIds(latest.map((l) => l.anilistId)).catch(() => []);
+  const cards = await orFallback(getMediaByIds(latest.map((l) => l.anilistId)), 15000, [] as MediaCard[], "latest manga cards");
   const byId = new Map(cards.map((c) => [c.id, c]));
   const fresh = latest.flatMap((l) => {
     const m = byId.get(l.anilistId);

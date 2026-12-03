@@ -6,6 +6,8 @@ export type AnimeRef = {
   /** AniList media id. Use it as the key when mapping to your own catalog. */
   id: number;
   title: string;
+  /** Every title AniList has for this anime (English, romaji, native, synonyms): searched sources match any. */
+  titles?: string[];
   /** Total episodes announced (null if unknown). */
   totalEpisodes: number | null;
   /** Episodes that have aired so far. */

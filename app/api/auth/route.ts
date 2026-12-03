@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import {
   ADMIN_ACCOUNT,
+  AniListBusy,
   createLocalAccount,
   currentUser,
   endSession,
@@ -70,7 +71,14 @@ export async function POST(req: Request) {
     if (!process.env.AUTH_SECRET) {
       return NextResponse.json({ error: "The site isn't set up yet (AUTH_SECRET is missing)." }, { status: 500 });
     }
-    const viewer = body.token ? await viewerFromToken(body.token) : null;
+    let viewer;
+    try {
+      viewer = body.token ? await viewerFromToken(body.token) : null;
+    } catch (e) {
+      // AniList itself is rate-limiting or down: not the person's fault.
+      if (e instanceof AniListBusy) return NextResponse.json({ error: e.message, retryable: true }, { status: 503 });
+      throw e;
+    }
     if (!viewer) return NextResponse.json({ error: "AniList didn't accept that sign-in. Try again." }, { status: 401 });
     try {
       const result = await signInWithAniList(viewer);

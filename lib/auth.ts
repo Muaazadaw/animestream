@@ -6,6 +6,7 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { promisify } from "util";
 import { dbDel, dbGet, dbSet } from "./db";
+import { anilistEndpoint } from "./anilist-endpoint";
 import { inviteUsable, listInvites, useInvite } from "./invites";
 import { GATE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, sessionCookieOptions, signValue, verifyValue } from "./signed";
 
@@ -93,16 +94,50 @@ export async function signInLocal(name: string, password: string): Promise<boole
   return ok;
 }
 
+/** AniList is rate-limiting or briefly down: worth trying again shortly. */
+export class AniListBusy extends Error {
+  constructor(message: string, readonly upstream: number) {
+    super(message);
+  }
+}
+
 /** Who an AniList access token belongs to (asked of AniList itself, so it can't be faked). */
 export async function viewerFromToken(token: string): Promise<AniListViewer | null> {
-  const res = await fetch("https://graphql.anilist.co", {
+  const { url, headers } = anilistEndpoint();
+  const t0 = Date.now();
+  const res = await fetch(url, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json", Authorization: `Bearer ${token}` },
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json",
+      "User-Agent": "Mayoi/1.0 (+https://mayoi.co)",
+      ...headers,
+      Authorization: `Bearer ${token}`,
+    },
     body: JSON.stringify({ query: "query { Viewer { id name avatar { large } } }" }),
     cache: "no-store",
-  }).catch(() => null);
-  const json = (await res?.json().catch(() => null)) as { data?: { Viewer?: { id: number; name: string; avatar: { large: string | null } } } } | null;
+    signal: AbortSignal.timeout(15_000),
+  }).catch((e) => {
+    console.error("[anilist] fetch failed:", String(e));
+    return null;
+  });
+  if (!res) throw new AniListBusy("AniList couldn't be reached. Try again in a minute.", 0);
+
+  const text = await res.text();
+  if (!res.ok) console.error("[anilist] status", res.status, text.slice(0, 300));
+  // A 429/5xx means AniList never even looked at the token, so don't blame it.
+  if (res.status === 429 || res.status >= 500 || res.status === 503) {
+    throw new AniListBusy("AniList is busy right now. Try again in a minute.", res.status);
+  }
+
+  let json: { data?: { Viewer?: { id: number; name: string; avatar: { large: string | null } } } } | null = null;
+  try {
+    json = JSON.parse(text);
+  } catch {
+    console.error("[anilist] not JSON:", text.slice(0, 200));
+  }
   const v = json?.data?.Viewer;
+  if (!v) console.error("[anilist] no viewer", res.status, Date.now() - t0, "ms");
   return v ? { id: v.id, name: v.name, avatar: v.avatar.large } : null;
 }
 
@@ -118,31 +153,43 @@ export async function userInfo(name: string): Promise<{ createdAt: number | null
  * otherwise creates one, which needs an invite entered in the last hour.
  */
 export async function signInWithAniList(viewer: AniListViewer): Promise<{ account: string } | { error: string }> {
+  const t0 = Date.now();
+  const step = (label: string) => console.log(`[auth] ${label} +${Date.now() - t0}ms`);
   const jar = await cookies();
   const linkKey = `anilist:${viewer.id}`;
   let account = await dbGet<string>(linkKey);
+  step("link lookup");
 
   if (!account) {
     const current = await currentUser();
+    step(`currentUser ${current}`);
     if (current && current !== ADMIN_ACCOUNT) {
       account = current;
     } else {
       const invite = await enteredInvite();
+      step(`enteredInvite ${invite}`);
       if (!invite) {
         return { error: "This AniList account isn't on Mayoi yet. Enter an invite first." };
       }
       account = `al${viewer.id}`;
       await dbSet(`user:${account}`, { name: account, createdAt: Date.now(), invite } satisfies UserRecord);
+      step("save user");
       await useInvite(invite, account);
+      step("use invite");
       await indexUser(account);
+      step("index user");
       jar.delete(GATE_COOKIE);
     }
     await dbSet(linkKey, account);
+    step("save link");
   }
 
   const user = (await dbGet<UserRecord>(`user:${account}`)) ?? { name: account, createdAt: Date.now() };
+  step("read user");
   await dbSet(`user:${account}`, { ...user, anilistId: viewer.id, display: viewer.name, avatar: viewer.avatar } satisfies UserRecord);
+  step("update user");
   await startSession(account);
+  step("session");
   return { account };
 }
 

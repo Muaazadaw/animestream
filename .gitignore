@@ -2,6 +2,7 @@ node_modules
 .claude
 .next
 out
+.env
 .env*.local
 next-env.d.ts
 *.tsbuildinfo
@@ -12,3 +13,17 @@ animestream.zip
 
 # Local account database (lib/db.ts file fallback)
 .data
+
+# OpenNext
+.open-next
+
+# wrangler files
+.wrangler
+.vercel
+.dev.vars*
+!.dev.vars.example
+
+# Separate deploy dirs
+aniflow-api-repo/
+anilist-proxy/
+

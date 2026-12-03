@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { anilistQuery } from "@/lib/anilist-cache";
 import {
   ANILIST_USER_LISTS_QUERY,
   entriesFromAniList,
@@ -16,15 +17,8 @@ import type { ListStatus } from "@/lib/state";
 // progress). The browser merges it in, and syncs it to the account if signed in.
 
 async function anilist<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await fetch("https://graphql.anilist.co", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables }),
-    cache: "no-store",
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json || json.errors) throw new Error(json?.errors?.[0]?.message ?? `AniList error ${res.status}`);
-  return json.data as T;
+  // Public lists change slowly enough to cache for 10 minutes.
+  return anilistQuery<T>({ query, variables }, { ttl: 600 });
 }
 
 async function fromAniList(user: string) {

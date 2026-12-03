@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { anilistQuery } from "@/lib/anilist-cache";
 import type { MediaTitle } from "@/lib/anilist";
 
 // POST /api/anime-info { ids: number[] }
@@ -44,17 +45,8 @@ const MAX_IDS = 300;
 const TITLE = "title { romaji english native userPreferred }";
 
 async function anilist<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  const res = await fetch("https://graphql.anilist.co", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables }),
-    // Cached per id set for 15 minutes.
-    cache: "force-cache",
-    next: { revalidate: 900 },
-  });
-  const json = await res.json().catch(() => null);
-  if (!res.ok || !json || json.errors) throw new Error(json?.errors?.[0]?.message ?? `AniList error ${res.status}`);
-  return json.data as T;
+  // Cached per query for 15 minutes (variables are rounded, so keys stay stable).
+  return anilistQuery<T>({ query, variables }, { ttl: 900 });
 }
 
 export async function POST(req: Request) {
