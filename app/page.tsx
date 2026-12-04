@@ -83,7 +83,7 @@ async function HomeRows() {
  * while the old slides are shown.
  */
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
-  return cached("home:hero:v6", { fresh: 1800, keep: 2 * 86400 }, async () => {
+  return cached("home:hero:v7", { fresh: 1800, keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     const art = await Promise.all(
       candidates.map((m) =>

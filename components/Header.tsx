@@ -9,7 +9,7 @@ import { recordPath } from "@/lib/nav";
 import { logout, useAccount } from "@/lib/sync";
 import { openSettings } from "@/lib/settings-modal";
 import AccountMenu from "./AccountMenu";
-import Logo, { LogoMark } from "./Logo";
+import { LogoMark } from "./Logo";
 import { Icon } from "./Menu";
 import PickForMe from "./PickForMe";
 import SearchSuggestions from "./SearchSuggestions";
@@ -166,9 +166,6 @@ export default function Header() {
               <Icon name="prev" size={18} />
             </button>
           ) : null}
-          <Link href={manga ? "/manga" : "/"} className="topbar__logo" aria-label="Mayoi home">
-            <Logo mark={false} />
-          </Link>
           <nav className="mode" aria-label="Anime or manga">
             <Link href="/" className={!manga ? "is-active" : ""} onClick={() => setMode("anime")}>
               Anime

@@ -172,10 +172,35 @@ async function findTmdb(names: string[], year: number | null, movie: boolean): P
   return null;
 }
 
+const PREQUEL_QUERY = `query ($id: Int) { Media(id: $id, type: ANIME) { relations { edges { relationType node { id type format } } } } }`;
+
+/**
+ * The TMDB id of an earlier season or part: AniList's prequel links followed back (a few steps
+ * at most) to one ani.zip maps to TMDB. Later parts are often filed under the original show
+ * there ("STEEL BALL RUN JoJo's Bizarre Adventure" is TMDB's "JoJo's Bizarre Adventure").
+ */
+async function prequelTmdb(id: number): Promise<string | null> {
+  let cur = id;
+  for (let hop = 0; hop < 6; hop++) {
+    type Edge = { relationType: string; node: { id: number; type: string; format: string | null } };
+    const data = await anilistQuery<{ Media?: { relations?: { edges?: Edge[] } } }>(
+      { query: PREQUEL_QUERY, variables: { id: cur } },
+      { ttl: 86400 },
+    ).catch(() => null);
+    const prev = data?.Media?.relations?.edges?.find((e) => e.relationType === "PREQUEL" && e.node.type === "ANIME" && e.node.format !== "MOVIE")?.node.id;
+    if (!prev) return null;
+    const z = await aniZip(prev);
+    if (z?.mappings?.themoviedb_id && z.mappings.type !== "MOVIE") return String(z.mappings.themoviedb_id);
+    cur = prev;
+  }
+  return null;
+}
+
 /**
  * Hero art: a wide, sharp background, TMDB's best textless backdrop or else TVDB's top-rated
  * 1080p one (both far sharper than AniList's banner strip), and a transparent title logo from
- * TMDB. ani.zip maps most shows to TMDB; new ones are looked up there by title. TVDB's logo
+ * TMDB. ani.zip maps most shows to TMDB; new ones are looked up there by title, then through
+ * their prequels (a later part filed under the original show). TVDB's logo
  * doesn't say its language and is often Japanese, so it's only used for shows with no English
  * title (the others show their title as text when TMDB has no logo). Either may be null.
  */
@@ -189,9 +214,7 @@ export async function getHeroArt(
   const movie = z?.mappings?.type ? z.mappings.type === "MOVIE" : !!lookup?.movie;
   const tmdbId = z?.mappings?.themoviedb_id
     ? String(z.mappings.themoviedb_id)
-    : lookup
-      ? await findTmdb(lookup.names, lookup.year, movie)
-      : null;
+    : ((lookup ? await findTmdb(lookup.names, lookup.year, movie) : null) ?? (movie ? null : await prequelTmdb(id)));
   const tmdbImages = tmdbId ? await tmdbArt(tmdbId, movie) : { logo: null, backdrop: null };
   const tvdb = find("clearlogo");
   // Some "clearlogos" are old JPEG icons with a solid background; only PNGs are see-through.
@@ -201,7 +224,7 @@ export async function getHeroArt(
 
 /** A show's wide backdrop and English title logo (see getHeroArt), cached for a day. */
 export function getShowArt(m: MediaDetail): Promise<{ backdrop: string | null; logo: string | null }> {
-  return cached(`showart:v5:${m.id}`, { fresh: 86400, keep: 7 * 86400 }, () =>
+  return cached(`showart:v6:${m.id}`, { fresh: 86400, keep: 7 * 86400 }, () =>
     getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
       year: m.seasonYear ?? null,
