@@ -242,8 +242,15 @@ body { padding-left: var(--rail); }
 /* Detail */
 .detail__banner {
   height: 380px; background-size: cover; background-position: center; position: relative;
+  /* Runs under the transparent sidebar, like the home banner. */
+  margin-left: calc(-1 * var(--rail));
 }
-.detail__banner::after { content: ""; position: absolute; inset: 0; background: linear-gradient(0deg, var(--bg), rgba(11, 11, 16, 0.3)); }
+@media (max-width: 760px) { .detail__banner { margin-left: 0; } }
+.detail__banner::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg, rgba(14, 14, 17, 0.85), transparent calc(var(--rail) + 8rem)),
+    linear-gradient(0deg, var(--bg), rgba(11, 11, 16, 0.3));
+}
 .detail__main {
   position: relative; margin-top: -160px; display: grid; grid-template-columns: 220px 1fr 260px; gap: 32px; align-items: start;
 }
@@ -1029,7 +1036,8 @@ video::cue {
 .hero__banner::after { background: linear-gradient(to bottom, transparent 55%, rgba(17, 17, 19, 0.6) 82%, var(--bg) 100%); }
 /* Keep the art bright: only a narrow strip on the left and the band behind the text are darkened. */
 .hero__shade {
-  background: linear-gradient(90deg, rgba(11, 11, 16, 0.7), transparent 9rem),
+  /* Darkest on the sidebar side, so its icons stay readable over bright art. */
+  background: linear-gradient(90deg, rgba(14, 14, 17, 0.9), rgba(14, 14, 17, 0.55) var(--rail), transparent 15rem),
     linear-gradient(0deg, rgba(17, 17, 19, 0.25) 0%, rgba(17, 17, 19, 0.6) 34%, rgba(17, 17, 19, 0.3) 52%, transparent 72%);
 }
 .hero__content { bottom: clamp(40px, 7%, 64px); max-width: 640px; gap: 12px; }

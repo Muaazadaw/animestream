@@ -23,10 +23,9 @@ const INTERVAL_MS = 7000;
 /** Drag distance (px) or flick speed (px/ms) that counts as a swipe. */
 const SWIPE_PX = 60;
 const SWIPE_SPEED = 0.45;
-/** Scroll distance over which the pinned banner dims, and how far: it stays faintly visible
- * behind the rows as a backdrop instead of disappearing. */
-const FADE_PX = 620;
-const DIM_TO = 0.45;
+/** Share of the hero's height scrolled by which the pinned banner has faded out completely,
+ * so it never carries on behind the rows further down. */
+const FADE_BY = 0.85;
 
 /** For a full-size TMDB backdrop, a 1280 px version for phones and small windows. */
 function tmdbSizes(url: string): string | undefined {
@@ -70,12 +69,12 @@ export default function Hero({ items }: { items: HeroItem[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, paused, count]);
 
-  // The banner is pinned behind the page and dims as you scroll past it.
+  // The banner is pinned behind the page and fades out as you scroll past the hero.
   useEffect(() => {
     let frame = 0;
     const update = () => {
       frame = 0;
-      if (bannerRef.current) bannerRef.current.style.opacity = String(1 - (1 - DIM_TO) * Math.min(1, window.scrollY / FADE_PX));
+      if (bannerRef.current) bannerRef.current.style.opacity = String(Math.max(0, 1 - window.scrollY / ((ref.current?.offsetHeight || 600) * FADE_BY)));
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
