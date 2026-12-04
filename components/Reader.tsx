@@ -61,6 +61,30 @@ const ZOOM_STEP = 10;
 const DOUBLE_TAP_MS = 280;
 const DOUBLE_TAP_PX = 40;
 
+/**
+ * Your place in a chapter, kept in this tab's session storage (which survives the phone reloading
+ * the tab): page `i` of the strip and the fraction `f` of it scrolled past, or `page` when reading
+ * a page at a time. Only the latest chapter's place is kept, for a few hours.
+ */
+type SavedPlace = { id: string; i: number; f: number; page: number; at?: number };
+const PLACE_KEY = "mayoi:reader-place";
+const PLACE_FOR_MS = 3 * 3600_000;
+
+function readPlace(id: string): SavedPlace | null {
+  try {
+    const p = JSON.parse(sessionStorage.getItem(PLACE_KEY) ?? "null") as SavedPlace | null;
+    return p?.id === id && Date.now() - (p.at ?? 0) < PLACE_FOR_MS && (p.i > 0 || p.f > 0 || p.page > 0) ? p : null;
+  } catch {
+    return null;
+  }
+}
+
+function savePlace(p: SavedPlace) {
+  try {
+    sessionStorage.setItem(PLACE_KEY, JSON.stringify({ ...p, at: Date.now() }));
+  } catch {}
+}
+
 function ago(iso: string | null) {
   if (!iso) return "";
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -109,6 +133,10 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     saveReaderPrefs(next);
   };
 
+  // Where you were in this chapter, saved for this tab (see savePlace below), to go back to.
+  const restore = useRef<SavedPlace | null>(null);
+  const [restoreTo, setRestoreTo] = useState(0);
+
   // Page images for this chapter.
   useEffect(() => {
     let live = true;
@@ -117,8 +145,15 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     setPage(0);
     marked.current = false;
     window.scrollTo(0, 0);
+    const saved = readPlace(chapterId);
+    restore.current = saved;
+    setRestoreTo(saved?.i ?? 0);
     loadPages(chapterId)
-      .then((d) => live && setData(d))
+      .then((d) => {
+        if (!live) return;
+        setData(d);
+        if (saved?.page) setPage(Math.min(saved.page, Math.max(0, d.pages.length - 1)));
+      })
       .catch(() => live && setFailed(true));
     return () => {
       live = false;
@@ -228,7 +263,69 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const at = strip ? seen : page;
   // Pages allowed to download: the next few after those finished, and never fewer than a
   // few past the one on screen, so jumping ahead gets what you're looking at first.
-  const limit = Math.min(images.length, Math.max(done, seen) + parallel);
+  // Going back to a saved place loads every page up to it, so the strip has its full height.
+  const limit = Math.min(images.length, Math.max(done, seen, restoreTo + 1) + parallel);
+
+  // Phones often drop a background tab to save memory (a long strip of pages is a lot of it) and
+  // reload it when you come back, which would start the chapter from the top. So the page you're
+  // on, and how far into it, is saved for this tab as you read and when you switch away.
+  useEffect(() => {
+    if (!data) return;
+    const save = () => {
+      if (restore.current) return; // still going back to the saved place
+      if (!strip) return savePlace({ id: chapterId, i: 0, f: 0, page });
+      const imgs = stripRef.current?.querySelectorAll("img");
+      if (!imgs?.length) return;
+      for (let i = 0; i < imgs.length; i++) {
+        const r = imgs[i].getBoundingClientRect();
+        if (r.bottom > 0) return savePlace({ id: chapterId, i, f: r.height ? Math.max(0, -r.top / r.height) : 0, page: 0 });
+      }
+    };
+    let timer = 0;
+    const onScroll = () => {
+      clearTimeout(timer);
+      timer = window.setTimeout(save, 250);
+    };
+    const onHide = () => document.visibilityState === "hidden" && save();
+    save();
+    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("pagehide", save);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("pagehide", save);
+      document.removeEventListener("visibilitychange", onHide);
+    };
+  }, [data, strip, page, chapterId]);
+
+  // Going back: keep the saved spot in view while the pages above it load and push it down,
+  // until they're all in, you scroll yourself, or 20 seconds pass.
+  useEffect(() => {
+    if (!data) return;
+    const place = restore.current;
+    if (!place) return;
+    if (!strip) return void (restore.current = null);
+    const stop = () => (restore.current = null);
+    const imgs = stripRef.current?.querySelectorAll("img");
+    const target = imgs?.[Math.min(place.i, imgs.length - 1)];
+    if (target) {
+      const r = target.getBoundingClientRect();
+      window.scrollTo(0, window.scrollY + r.top + place.f * r.height);
+      if (imgs && [...imgs].slice(0, place.i + 1).every((img) => img.classList.contains("is-loaded") || (img.complete && img.naturalHeight)))
+        stop();
+    }
+    const t = setTimeout(stop, 20_000);
+    window.addEventListener("touchstart", stop, { passive: true });
+    window.addEventListener("wheel", stop, { passive: true });
+    window.addEventListener("keydown", stop);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("touchstart", stop);
+      window.removeEventListener("wheel", stop);
+      window.removeEventListener("keydown", stop);
+    };
+  }, [data, strip, done]);
 
   // As soon as this chapter's pages are in, fetch the page lists of the chapters either side
   // (small JSON), so moving to them doesn't wait on the source.
