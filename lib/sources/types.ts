@@ -28,7 +28,8 @@ export type Audio = "sub" | "dub";
 
 export type StreamSource = {
   url: string;
-  type: "hls" | "mp4";
+  /** "embed": a whole player page shown in an iframe (it reports playback back; see EmbedPlayer). */
+  type: "hls" | "mp4" | "embed";
   /** e.g. "1080p". HLS streams usually carry their own quality ladder instead. */
   quality?: string;
   /**

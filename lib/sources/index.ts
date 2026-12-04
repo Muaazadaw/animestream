@@ -5,10 +5,12 @@ import { animeAv1Provider } from "./animeav1";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
+import { aniwavesProvider } from "./aniwaves";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
 import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
 import { selfHostedProvider } from "./self-hosted";
+import { strmcxProvider } from "./strmcx";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
 // Register providers here. Order = order on the server picker; the first one
@@ -25,11 +27,14 @@ const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
+  aniwavesProvider,
   // s-sub
   anipmProvider,
   animotvslashProvider,
   kickassanimeProvider,
   reanimeProvider,
+  // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
+  strmcxProvider,
   // other languages
   animeAv1Provider,
   animeSaturnProvider,

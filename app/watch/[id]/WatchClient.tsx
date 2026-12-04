@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Menu, { Icon, MenuItem } from "@/components/Menu";
 import ArtPlayerView from "@/components/ArtPlayerView";
+import EmbedPlayer from "@/components/EmbedPlayer";
 import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
@@ -271,7 +272,9 @@ export default function WatchClient({ anime, related, recommendations, providers
         return;
       }
       // Metadata is enough to know the stream works: a player waiting behind its cover has no picture yet.
-      if (!ok && video && video.readyState >= 1) {
+      // An embedded player (strm.cx) says so itself once its video is ready.
+      const embedReady = !!document.querySelector(".watch__main .player--embed[data-ready]");
+      if (!ok && ((video && video.readyState >= 1) || embedReady)) {
         ok = true;
         // Landed on a working server after a switch: start here next time.
         if (tried.current.size && !manual.current) setPrefs({ sourceFor: { ...getPrefs().sourceFor, [anime.id]: sourceId } });
@@ -424,7 +427,28 @@ export default function WatchClient({ anime, related, recommendations, providers
             </button>
           ) : null}
           {stream ? (
-            playerKind === "artplayer" ? (
+            (playing ?? stream).sources[0]?.type === "embed" ? (
+              <EmbedPlayer
+                src={(playing ?? stream).sources[0].url}
+                startAt={startAt}
+                autoStart={spoilerSafe ? false : prefs.autoStart}
+                hasNext={!!next}
+                autoplayNext={prefs.autoplay}
+                onNext={() => next && setEp(next.number)}
+                onProgress={(time, duration) =>
+                  saveProgress({
+                    id: anime.id,
+                    title: anime.title,
+                    cover: anime.cover,
+                    format: anime.format,
+                    episodes: anime.episodes,
+                    episode: ep,
+                    time,
+                    duration,
+                  })
+                }
+              />
+            ) : playerKind === "artplayer" ? (
               <ArtPlayerView
                 stream={playing ?? stream}
                 poster={spoilerSafe ? coverArt ?? undefined : currentMeta?.image ?? current?.thumbnail ?? coverArt ?? undefined}
