@@ -1,8 +1,8 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { background, cached } from "../cache";
+import { withTimeout } from "../timeout";
 import { aniflowProvider } from "./aniflow";
 import { animeAv1Provider } from "./animeav1";
-import { animeHeavenProvider } from "./animeheaven";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
@@ -17,7 +17,9 @@ import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 // on to the next one down. Hard-sub (h-sub) providers come first, then the soft-sub
 // (s-sub) ones, fastest and most reliable first, then the non-English ones (only
 // reached when every English server has failed), then the rest.
-// Anivexa (lib/sources/anivexa.ts) is off: its API's deployment was disabled (HTTP 402).
+// Off for now: Anivexa (lib/sources/anivexa.ts), whose API deployment was disabled (HTTP 402),
+// and AnimeHeaven (lib/sources/animeheaven.ts), whose MP4 hosts refuse cross-site requests from
+// browsers (Sec-Fetch-Site: cross-site → 403) and give datacenter proxies a placeholder clip.
 const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
@@ -27,7 +29,6 @@ const PROVIDERS: SourceProvider[] = [
   animotvslashProvider,
   aniflowProvider,
   kickassanimeProvider,
-  animeHeavenProvider,
   reanimeProvider,
   // other languages
   animeAv1Provider,
@@ -60,15 +61,7 @@ export type ProviderEpisodes = { id: string; name: string; audio: Audio[]; tags:
 /** How long the watch page waits for one provider's episode list. */
 const EPISODES_TIMEOUT_MS = 6000;
 
-export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    promise,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
+export { withTimeout };
 
 // A provider that keeps failing (site down, blocked, changed) is left out for a while
 // instead of costing every page view its full timeout. Per Worker isolate.

@@ -544,7 +544,8 @@ async function getMedia(id: number, type: MediaType): Promise<MediaDetail | null
 }
 
 export async function getSchedule(days = 7): Promise<AiringItem[]> {
-  const start = Math.floor(Date.now() / 1000) - 60 * 60 * 6;
+  // Rounded to 15 minutes so the cached answer is reused (an exact time makes every query new).
+  const start = Math.floor(Date.now() / 1000 / 900) * 900 - 60 * 60 * 6;
   const end = start + days * 86400;
   const items: AiringItem[] = [];
   for (let page = 1; page <= 4; page++) {

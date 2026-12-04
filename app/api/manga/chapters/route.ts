@@ -10,30 +10,34 @@ import { getChapters as getMangaKatanaChapters } from "@/lib/manga/mangakatana";
 import { getChapters as getMangaPillChapters } from "@/lib/manga/mangapill";
 import { getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import type { SourceChapters } from "@/lib/manga/sources";
-import { hasRedis, redisClient } from "@/lib/redis";
+import { cached } from "@/lib/cache";
+import { withTimeout } from "@/lib/timeout";
 
-// A scraped source that fails or is blocked just adds no chapters.
-const scraped = (name: string, p: Promise<Chapter[]>) =>
-  p.catch((e) => (console.error(`[api/manga/chapters] ${name}`, e), [] as Chapter[]));
+/** How long the reply waits for one source; a slower one keeps loading in the background
+ * (lib/cache.ts) and is included next time. */
+const SOURCE_WAIT_MS = 8000;
 
-// Six sources are scraped per request, so remember the merged answer for a while.
-// Episode/chapter lists change at most a few times an hour.
-const CACHE_SECONDS = 600;
+/** A source's chapters, cached on their own: fresh for 10 minutes (empty ones for 15). A
+ * source that fails, is blocked or is too slow just adds no chapters this time. */
+async function scraped(name: string, id: number | string, load: () => Promise<Chapter[]>): Promise<Chapter[]> {
+  const job = cached(
+    `manga:chapters:${name}:${id}`,
+    { fresh: 600, keep: 3 * 86400, freshFor: (c) => (c.length ? 600 : 900), persist: (c) => JSON.stringify(c).length < 150_000 },
+    load,
+  );
+  return withTimeout(job, SOURCE_WAIT_MS, name).catch((e) => {
+    console.error(`[api/manga/chapters] ${name}`, String(e).slice(0, 200));
+    return [] as Chapter[];
+  });
+}
 
 type Payload = { sources: SourceChapters };
 
-async function remember(key: string, value: Payload): Promise<Payload> {
-  // Don't remember an empty answer: it's usually a temporary scrape failure.
-  if (hasRedis() && Object.keys(value.sources).length > 0) {
-    await redisClient()
-      .set(key, value, { ex: CACHE_SECONDS })
-      .catch(() => {});
-  }
-  return value;
-}
-
 const ok = (value: Payload) =>
-  NextResponse.json(value, { headers: { "Cache-Control": "public, s-maxage=300, stale-while-revalidate=1800" } });
+  NextResponse.json(value, {
+    // Don't let a browser or CDN keep an empty answer: it's usually a temporary scrape failure.
+    headers: { "Cache-Control": Object.keys(value.sources).length ? "public, s-maxage=300, stale-while-revalidate=1800" : "no-store" },
+  });
 
 // GET /api/manga/chapters?id=<anilistId | key of a title not on AniList> → { sources } (each source's readable English chapters,
 // oldest first; sources without any are left out). The browser merges them (see mergeChapters),
@@ -41,18 +45,13 @@ const ok = (value: Payload) =>
 // Chapters without a name get the one MangaDex lists for that number, if any.
 export async function GET(req: Request) {
   const raw = new URL(req.url).searchParams.get("id") ?? "";
-  const cacheKey = `manga:chapters:${raw}`;
-  if (hasRedis()) {
-    const hit = await redisClient()
-      .get<Payload>(cacheKey)
-      .catch(() => null);
-    if (hit) return ok(hit);
-  }
 
   // A title that isn't on AniList: its one source's chapters (see lib/manga/external).
   if (isExternalKey(raw)) {
-    const sources = await getExternalChapters(raw).catch((e) => (console.error("[api/manga/chapters]", raw, e), {}));
-    return ok(await remember(cacheKey, { sources }));
+    const sources = await cached(`manga:chapters:external:${raw}`, { fresh: 600, keep: 3 * 86400, freshFor: (s) => (Object.keys(s).length ? 600 : 120) }, () =>
+      getExternalChapters(raw).catch((e) => (console.error("[api/manga/chapters]", raw, e), {})),
+    );
+    return ok({ sources });
   }
   const id = Number(raw);
   if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
@@ -63,30 +62,25 @@ export async function GET(req: Request) {
   // Novels: only Atsumaru's text chapters (the comic sites carry the manga adaptation, which a
   // title match would otherwise put on the novel's page).
   if (m.format === "NOVEL") {
-    const atsumaru = await scraped("atsumaru novel", getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null));
-    return ok(await remember(cacheKey, { sources: atsumaru.length ? { atsumaru } : {} }));
+    const atsumaru = await scraped("atsumaru-novel", id, () => getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null));
+    return ok({ sources: atsumaru.length ? { atsumaru } : {} });
   }
 
-  try {
-    const mdId = await findMangaDexId(m.id, m.title);
-    const [mangadex, asura, mangakatana, mangapill, mangabuddy, atsumaru, mangadot, mangafire, titles] = await Promise.all([
-      mdId ? getChapters(mdId) : [],
-      scraped("asura", getAsuraChapters(m.title)),
-      scraped("mangakatana", getMangaKatanaChapters(m.title)),
-      scraped("mangapill", getMangaPillChapters(m.title)),
-      scraped("mangabuddy", getMangaBuddyChapters(m.title)),
-      scraped("atsumaru", getAtsumaruChapters(m.title, m.startDate?.year ?? null)),
-      scraped("mangadot", getMangaDotChapters(m.title)),
-      scraped("mangafire", getMangaFireChapters(m.title)),
-      mdId ? getChapterTitles(mdId).catch(() => new Map<string, string>()) : new Map<string, string>(),
-    ]);
-    const sources: SourceChapters = {};
-    for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangabuddy, atsumaru, mangadot, mangafire }) as [keyof SourceChapters, Chapter[]][]) {
-      if (list.length) sources[key] = list.map((c) => (c.title ? c : { ...c, title: titles.get(String(parseFloat(c.number))) ?? null }));
-    }
-    return ok(await remember(cacheKey, { sources }));
-  } catch (e) {
-    console.error("[api/manga/chapters]", e);
-    return NextResponse.json({ error: "Couldn't load chapters" }, { status: 502 });
+  const mdId = await withTimeout(findMangaDexId(m.id, m.title), SOURCE_WAIT_MS, "mangadex id").catch(() => null);
+  const [mangadex, asura, mangakatana, mangapill, mangabuddy, atsumaru, mangadot, mangafire, titles] = await Promise.all([
+    mdId ? scraped("mangadex", id, () => getChapters(mdId)) : [],
+    scraped("asura", id, () => getAsuraChapters(m.title)),
+    scraped("mangakatana", id, () => getMangaKatanaChapters(m.title)),
+    scraped("mangapill", id, () => getMangaPillChapters(m.title)),
+    scraped("mangabuddy", id, () => getMangaBuddyChapters(m.title)),
+    scraped("atsumaru", id, () => getAtsumaruChapters(m.title, m.startDate?.year ?? null)),
+    scraped("mangadot", id, () => getMangaDotChapters(m.title)),
+    scraped("mangafire", id, () => getMangaFireChapters(m.title)),
+    mdId ? withTimeout(getChapterTitles(mdId), SOURCE_WAIT_MS, "mangadex titles").catch(() => new Map<string, string>()) : new Map<string, string>(),
+  ]);
+  const sources: SourceChapters = {};
+  for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangabuddy, atsumaru, mangadot, mangafire }) as [keyof SourceChapters, Chapter[]][]) {
+    if (list.length) sources[key] = list.map((c) => (c.title ? c : { ...c, title: titles.get(String(parseFloat(c.number))) ?? null }));
   }
+  return ok({ sources });
 }

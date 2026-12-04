@@ -37,5 +37,12 @@
 		// Enable image optimization
 		// see https://opennext.js.org/cloudflare/howtos/image
 		"binding": "IMAGES"
-	}
+	},
+	"kv_namespaces": [
+		{
+			// Next's page and data cache (open-next.config.ts)
+			"binding": "NEXT_INC_CACHE_KV",
+			"id": "012fb6f9581c4f6da0730b407def058e"
+		}
+	]
 }

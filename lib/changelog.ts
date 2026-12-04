@@ -7,7 +7,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
     items: [
       "If a server can't find an episode, takes too long, plays a placeholder or keeps buffering, the player moves to the next server down the list by itself until one works.",
       "Pages open much faster: the home page, show pages and episode lists are kept ready instead of being fetched again on every visit.",
-      "AnimeHeaven plays the real episodes again (it was showing a short placeholder clip).",
+      "Manga chapter lists no longer wait on slow sources: they show within a few seconds, and the rest join on your next visit.",
+      "AnimeHeaven is off for now: its videos no longer play on other sites.",
       "Fixed the player staying blank on some servers and on iPhone.",
     ],
   },

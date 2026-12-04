@@ -6,6 +6,9 @@
 // included) a short "Watch episode on AnimeHeaven.Me" placeholder instead of the episode,
 // but serve the real file to viewers' own connections whatever the Referer, so the browser
 // loads it directly. They only send CORS headers for animeheaven.me, hence `noCors`.
+// As of Dec 2026 they also answer 403 to any request a browser marks `Sec-Fetch-Site:
+// cross-site` (every <video> on another site), so the provider is unregistered in index.ts
+// until it can be played from here.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { ANIFLOW_BASE, decodeHtml, getText, titleScore, titlesOf } from "./util";

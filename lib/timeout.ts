@@ -23,3 +23,14 @@ export function orFallback<T>(p: Promise<T>, ms: number, fallback: T, label?: st
     );
   });
 }
+
+/** `promise`, or a rejection ("<label> timed out after <ms>ms") if it takes longer than `ms`. */
+export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    promise,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}

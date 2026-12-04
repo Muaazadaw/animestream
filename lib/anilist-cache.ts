@@ -42,7 +42,17 @@ async function cacheKey(payload: Payload): Promise<string> {
 export async function anilistQuery<T>(payload: Payload, opts: { ttl?: number; token?: string | null } = {}): Promise<T> {
   const ttl = opts.ttl ?? 3600;
   if (opts.token) return run<T>(payload, ttl, opts.token);
-  return cached(await cacheKey(payload), { fresh: ttl, keep: KEEP_SECONDS }, () => run<T>(payload, ttl));
+  return cached(await cacheKey(payload), { fresh: ttl, keep: KEEP_SECONDS }, async () => {
+    try {
+      return await run<T>(payload, ttl);
+    } catch (e) {
+      // Busy or unreachable for a moment (a burst of requests through the one proxy IP):
+      // one more try shortly before the page shows an error.
+      if (!(e instanceof AniListRateLimited)) throw e;
+      await new Promise((r) => setTimeout(r, 1500));
+      return run<T>(payload, ttl);
+    }
+  });
 }
 
 /** One request to AniList (through the proxy when set). */
