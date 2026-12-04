@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useChapters, type Chapter } from "@/lib/manga/client";
+import { sortChapters, useChapters, type Chapter } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { getLists, isFavorite, setListStatus, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
 import type { ListStatus, MediaId } from "@/lib/state";
@@ -193,9 +193,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
 
   const term = q.trim();
   const shown = useMemo(() => {
-    let list = [...(chapters ?? [])];
-    if (sort === "desc") list.reverse();
-    if (sort === "date") list.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    let list = sortChapters(chapters ?? [], sort);
     if (term) list = list.filter((c) => c.number.startsWith(term) || c.title?.toLowerCase().includes(term.toLowerCase()));
     return list;
   }, [chapters, sort, term]);
@@ -204,9 +202,15 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
   const current = Math.min(page, pages - 1);
   const visible = shown.slice(current * PER_PAGE, current * PER_PAGE + PER_PAGE);
 
-  // Open on the page with your next chapter (the lowest number above your progress).
+  // Open on the page with your next chapter (the lowest number above your progress). Picking
+  // another sort starts from the top of the new order instead.
+  const resorted = useRef(false);
+  const pickSort = (s: typeof sort) => {
+    resorted.current = true;
+    setSort(s);
+  };
   useEffect(() => {
-    if (term || !progress) return setPage(0);
+    if (term || !progress || resorted.current) return setPage(0);
     const next = shown
       .filter((c) => parseFloat(c.number) > progress)
       .reduce<Chapter | null>((m, c) => (!m || parseFloat(c.number) < parseFloat(m.number) ? c : m), null);
@@ -268,10 +272,10 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
           ) : null}
           <span className="clist__sort">
             <em>Sort</em>
-            <button className={sort !== "date" ? "is-active" : ""} onClick={() => setSort(sort === "desc" ? "asc" : "desc")}>
+            <button className={sort !== "date" ? "is-active" : ""} onClick={() => pickSort(sort === "desc" ? "asc" : "desc")}>
               Chapter {sort === "asc" ? "↑" : "↓"}
             </button>
-            <button className={sort === "date" ? "is-active" : ""} onClick={() => setSort("date")}>
+            <button className={sort === "date" ? "is-active" : ""} onClick={() => pickSort("date")}>
               Date
             </button>
           </span>

@@ -47,6 +47,18 @@ export function useChapters(id: MediaId) {
   return { chapters, sources, error };
 }
 
+/**
+ * A chapter list in the order picked: by number, highest ("desc") or lowest ("asc") first, or
+ * newest upload first ("date"; chapters with no date go last, highest number first).
+ */
+export function sortChapters(chapters: Chapter[], sort: "desc" | "asc" | "date"): Chapter[] {
+  const num = (c: Chapter) => parseFloat(c.number) || 0;
+  const when = (c: Chapter) => (c.publishedAt ? Date.parse(c.publishedAt) || 0 : 0);
+  return [...chapters].sort((a, b) =>
+    sort === "asc" ? num(a) - num(b) : sort === "desc" ? num(b) - num(a) : when(b) - when(a) || num(b) - num(a),
+  );
+}
+
 // How long each source took to show a chapter's first page, in ms (a running average).
 const SPEED_KEY = "as:manga-speed";
 

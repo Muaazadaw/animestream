@@ -9,6 +9,7 @@ import {
   getReaderPrefs,
   recordSourceSpeed,
   saveReaderPrefs,
+  sortChapters,
   useChapters,
   type Chapter,
   type ReaderPrefs,
@@ -802,20 +803,23 @@ function ChapterPanel({
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"desc" | "asc" | "date">("desc");
   const shown = useMemo(() => {
-    let list = [...chapters];
-    if (sort === "desc") list.reverse();
-    if (sort === "date") list.sort((a, b) => (b.publishedAt ?? "").localeCompare(a.publishedAt ?? ""));
+    let list = sortChapters(chapters, sort);
     const term = q.trim().toLowerCase();
     if (term) list = list.filter((c) => c.number.startsWith(term) || c.title?.toLowerCase().includes(term));
     return list;
   }, [chapters, sort, q]);
   const pages = Math.max(1, Math.ceil(shown.length / CHAPTERS_PER_PAGE));
 
-  // Open on the page with the chapter you're reading.
+  // Open on the page with the chapter you're reading; picking another sort starts from the top.
   const [page, setPage] = useState(0);
+  const resorted = useRef(false);
+  const pickSort = (s: typeof sort) => {
+    resorted.current = true;
+    setSort(s);
+  };
   useEffect(() => {
     const i = shown.findIndex((c) => c.id === currentId);
-    setPage(!q && i > 0 ? Math.floor(i / CHAPTERS_PER_PAGE) : 0);
+    setPage(!q && !resorted.current && i > 0 ? Math.floor(i / CHAPTERS_PER_PAGE) : 0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sort, q]);
   const cur = Math.min(page, pages - 1);
@@ -834,10 +838,10 @@ function ChapterPanel({
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chapter number or title" autoFocus />
       </label>
       <div className="rpanel__seg">
-        <button className={sort !== "date" ? "is-active" : ""} onClick={() => setSort(sort === "desc" ? "asc" : "desc")}>
+        <button className={sort !== "date" ? "is-active" : ""} onClick={() => pickSort(sort === "desc" ? "asc" : "desc")}>
           Chapter {sort === "asc" ? "↑" : "↓"}
         </button>
-        <button className={sort === "date" ? "is-active" : ""} onClick={() => setSort("date")}>
+        <button className={sort === "date" ? "is-active" : ""} onClick={() => pickSort("date")}>
           Date
         </button>
       </div>
