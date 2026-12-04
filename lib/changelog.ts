@@ -8,7 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "If a server can't find an episode, takes too long, plays a placeholder or keeps buffering, the player moves to the next server down the list by itself until one works.",
       "Pages open much faster, the manga home most of all: pages and episode lists are kept ready instead of being fetched again on every visit.",
       "Manga chapter lists no longer wait on slow sources: they show within a few seconds, and the rest join on your next visit.",
-      "AnimeHeaven and MangaFire are off for now: their videos and page images only load on their own sites.",
+      "MangaFire and MangaDot are gone (their page images only load on their own sites), and AnimeHeaven is off for now for the same reason.",
       "Fixed the player staying blank on some servers and on iPhone.",
       "The home page shows its layout straight away and fills in as each part loads, instead of a spinner then everything at once.",
       "Sharper home banners (full-size artwork) with English title logos; the banner dims behind the page as you scroll.",

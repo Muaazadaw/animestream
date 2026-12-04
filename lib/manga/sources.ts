@@ -10,8 +10,6 @@ export const MANGA_SOURCES = [
   { id: "mangapill", name: "MangaPill" },
   { id: "mangabuddy", name: "MangaBuddy" },
   { id: "atsumaru", name: "Atsumaru" },
-  { id: "mangadot", name: "MangaDot" },
-  { id: "mangafire", name: "MangaFire" },
 ] as const;
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
@@ -26,8 +24,6 @@ const PREFIXES: Record<string, MangaSourceId> = {
   bd: "mangabuddy",
   at: "atsumaru",
   an: "atsumaru",
-  md: "mangadot",
-  mf: "mangafire",
 };
 
 /** The source a chapter id belongs to (MangaDex ids are plain UUIDs). */

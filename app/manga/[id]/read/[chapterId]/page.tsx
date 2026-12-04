@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import NovelReader from "@/components/NovelReader";
 import Reader from "@/components/Reader";
 import { getManga, titleOf } from "@/lib/anilist";
@@ -7,8 +7,6 @@ import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
 import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import { CHAPTER_ID as MANGABUDDY_ID } from "@/lib/manga/mangabuddy";
-import { CHAPTER_ID as MANGADOT_ID } from "@/lib/manga/mangadot";
-import { CHAPTER_ID as MANGAFLARE_ID } from "@/lib/manga/mangafire";
 import { CHAPTER_ID as MANGAKATANA_ID } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID } from "@/lib/manga/mangapill";
 
@@ -70,7 +68,10 @@ export default async function ReadPage({ params }: Props) {
     );
   }
 
-  if (![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, ATSUMARU_ID, MANGADOT_ID, MANGAFLARE_ID].some((id) => id.test(chapterId))) notFound();
+  // Chapters from sources that were removed (MangaFire "mf-…", MangaDot "md-…"), e.g. in Continue
+  // reading: back to the manga's page to pick the chapter from another source.
+  if (/^(?:mf|md)-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
+  if (![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
   const m = await getManga(Number(id));
   if (!m) notFound();
   return (
