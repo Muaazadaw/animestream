@@ -8,7 +8,7 @@ import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@
 import { hlsBuffers, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
-import PlayerCover, { type CoverArt } from "./PlayerCover";
+import PlayerCover, { COVER_START, trackBuffering, type CoverArt } from "./PlayerCover";
 import { useSeekPreview } from "./useSeekPreview";
 
 // The same player features as Player.tsx (Plyr), built on ArtPlayer
@@ -59,7 +59,11 @@ export default function ArtPlayerView({
   const [skip, setSkip] = useState<"intro" | "outro" | null>(null);
   const [nextIn, setNextIn] = useState<number | null>(null);
   const [a4k, setA4k] = useState<{ on: boolean; error: string | null }>({ on: false, error: null });
-  // Whether this stream has started playing (the spoiler cover stays until then).
+  // The spoiler cover: whether enough is buffered to start at once, whether the viewer has asked
+  // to play, and whether frames are actually playing (the cover stays until then).
+  const [ready, setReady] = useState(false);
+  const [fill, setFill] = useState(COVER_START);
+  const [asked, setAsked] = useState(false);
   const [started, setStarted] = useState(false);
   const skipped = useRef({ intro: false, outro: false });
   const lastSaved = useRef(0);
@@ -81,6 +85,9 @@ export default function ArtPlayerView({
     setNextIn(null);
     setError(null);
     setLayer(null);
+    setReady(false);
+    setFill(COVER_START);
+    setAsked(false);
     setStarted(false);
 
     const src = stream.sources[0];
@@ -218,7 +225,10 @@ export default function ArtPlayerView({
         },
       });
       artRef.current = art;
-      art.video.addEventListener("play", () => setStarted(true));
+      const video = art.video;
+      video.preload = "auto";
+      trackBuffering(video, setFill, () => setReady(true));
+      video.addEventListener("playing", () => setStarted(true));
       // A plain video file that can't be fetched or decoded (HLS reports its own errors above).
       if (src.type === "mp4") art.video.addEventListener("error", () => setError("This video failed to load."), { once: true });
 
@@ -228,7 +238,6 @@ export default function ArtPlayerView({
       art.layers.add({ name: "mayoi", html: el, style: { position: "absolute", inset: "0", pointerEvents: "none", zIndex: "30" } });
       setLayer(el);
 
-      const video = art.video;
       art.on("ready", () => {
         if (startAt && startAt > 5 && (!video.duration || startAt < video.duration - 10)) video.currentTime = startAt;
         if (autoStart) void art?.play()?.catch?.(() => {});
@@ -345,7 +354,17 @@ export default function ArtPlayerView({
       <div className="player player--art">
         <div ref={hostRef} className="player__host" />
         {error ? <div className="player__error">{error}</div> : null}
-        {cover && !started && !error ? <PlayerCover art={cover} onPlay={() => void artRef.current?.video.play().catch(() => {})} /> : null}
+        {cover && !started && !error ? (
+          <PlayerCover
+            art={cover}
+            ready={ready && !asked}
+            progress={fill}
+            onPlay={() => {
+              setAsked(true);
+              void artRef.current?.video.play().catch(() => setAsked(false));
+            }}
+          />
+        ) : null}
       </div>
       {layer
         ? createPortal(

@@ -12,6 +12,8 @@ import SideMediaList, { type SideMedia } from "@/components/SideMediaList";
 import type { EpisodeMeta } from "@/lib/extras";
 import type { ProviderEpisodes } from "@/lib/sources";
 import type { EpisodeInfo, Stream } from "@/lib/sources/types";
+import LogoFill from "@/components/LogoFill";
+import { COVER_START } from "@/components/PlayerCover";
 import {
   getHistory,
   getLists,
@@ -98,6 +100,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   // With spoilers hidden, the player shows that cover instead of the episode's still and waits
   // for a click rather than starting by itself.
   const spoilerSafe = prefs.hideSpoilers;
+  // The loading screen's logo fill while a server looks up the stream: there's nothing to measure,
+  // so it eases towards where the cover's buffering fill takes over.
+  const [findFill, setFindFill] = useState(0);
   const [filter, setFilter] = useState("");
   const [chunk, setChunk] = useState(0);
   const [desc, setDesc] = useState(false);
@@ -323,6 +328,13 @@ export default function WatchClient({ anime, related, recommendations, providers
     };
   }, [mounted, anime.id, ep, sourceId, audio, current, attempt]);
 
+  useEffect(() => {
+    if (!loading) return;
+    setFindFill(0);
+    const t = setInterval(() => setFindFill((p) => p + (COVER_START - p) * 0.06), 200);
+    return () => clearInterval(t);
+  }, [loading]);
+
   function updatePrefs(p: Partial<typeof prefs>) {
     setPrefsState((s) => ({ ...s, ...p }));
     setPrefs(p);
@@ -461,12 +473,9 @@ export default function WatchClient({ anime, related, recommendations, providers
             )
           ) : (
             <div className="player player--placeholder" style={coverArt ? { backgroundImage: `url(${coverArt})` } : undefined}>
-              {/* While the stream is found: the show's backdrop and logo, like the cover. */}
-              {loading && art.logo ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img className="pcover__logo" src={art.logo} alt="" draggable={false} />
-              ) : null}
-              {loading ? <div className="spinner" /> : null}
+              {/* While the stream is found: the show's backdrop, and its logo filling up to where the
+                  player's cover carries on once the episode starts buffering. */}
+              {loading ? <LogoFill logo={art.logo} title={anime.title} progress={findFill} /> : null}
               {error ? (
                 <div className="player__error">
                   {error}

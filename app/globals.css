@@ -384,16 +384,18 @@ body { padding-left: var(--rail); }
   border: 1px solid var(--line); background-size: cover; background-position: center;
   grid-auto-flow: row; align-content: center; gap: 18px;
 }
-/* The show's backdrop behind the loading spinner, dimmed like the cover, with its title logo dead
-   centre and the spinner below it. */
+/* The show's backdrop behind the loading logo, dimmed like the cover. */
 .player--placeholder::before { content: ""; position: absolute; inset: 0; background: rgba(14, 16, 28, 0.66); }
 .player--placeholder > * { position: relative; }
-.player--placeholder > .pcover__logo {
-  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(52%, 480px); max-height: 42%; object-fit: contain; animation: pcover-in 0.4s ease-out;
-}
-.player--placeholder:has(> .pcover__logo) > .spinner { position: absolute; left: 50%; bottom: 13%; margin-left: -21px; }
 @keyframes pcover-in { from { opacity: 0; } }
+/* Loading logo: a faint grey copy with the full-colour one revealed from left to right. */
+.lfill { position: relative; display: grid; width: min(52%, 480px); animation: pcover-in 0.4s ease-out; }
+.lfill__base, .lfill__top { grid-area: 1 / 1; display: grid; place-items: center; }
+.lfill img { width: 100%; max-height: clamp(60px, 14vw, 170px); object-fit: contain; }
+.lfill__base { filter: grayscale(1) brightness(0.9); opacity: 0.35; }
+.lfill__top { transition: clip-path 0.35s ease-out; }
+.lfill__top img, .lfill__top .lfill__text { filter: drop-shadow(0 4px 20px rgba(0, 0, 0, 0.6)); }
+.lfill__text { font-size: clamp(22px, 3.4vw, 40px); font-weight: 800; line-height: 1.15; text-align: center; color: #fff; }
 /* Spoiler-safe cover: show backdrop, dimmed, with the title logo and a play button. */
 .pcover {
   position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; align-content: center; gap: 18px;
@@ -402,7 +404,8 @@ body { padding-left: var(--rail); }
 }
 .pcover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(14, 16, 28, 0.58), rgba(14, 16, 28, 0.72)); }
 .pcover > * { position: relative; }
-.pcover__logo { filter: drop-shadow(0 4px 20px rgba(0, 0, 0, 0.6)); }
+.pcover.is-loading { cursor: progress; }
+.pcover__play { animation: pcover-in 0.25s ease-out; }
 .pcover__play {
   display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; padding-left: 3px;
   background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.3);

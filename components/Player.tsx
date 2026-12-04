@@ -8,7 +8,7 @@ import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@
 import { hlsBuffers, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
-import PlayerCover, { type CoverArt } from "./PlayerCover";
+import PlayerCover, { COVER_START, trackBuffering, type CoverArt } from "./PlayerCover";
 import { useSeekPreview } from "./useSeekPreview";
 
 // Video player built on Plyr (controls, captions, settings, keyboard) with
@@ -164,7 +164,11 @@ export default function Player({
   const [subs, setSubs] = useState<SubtitleSettings>(DEFAULT_SUBTITLE_SETTINGS);
   const [showSubs, setShowSubs] = useState(false);
   const [a4k, setA4k] = useState<{ on: boolean; error: string | null }>({ on: false, error: null });
-  // Whether this stream has started playing (the spoiler cover stays until then).
+  // The spoiler cover: whether enough is buffered to start at once, whether the viewer has asked
+  // to play, and whether frames are actually playing (the cover stays until then).
+  const [ready, setReady] = useState(false);
+  const [fill, setFill] = useState(COVER_START);
+  const [asked, setAsked] = useState(false);
   const [started, setStarted] = useState(false);
   const upscaleRef = useRef(upscale);
   upscaleRef.current = upscale;
@@ -200,11 +204,17 @@ export default function Player({
     setNextIn(null);
     setError(null);
     setBuffering(true);
+    setReady(false);
+    setFill(COVER_START);
+    setAsked(false);
     setStarted(false);
 
     const video = document.createElement("video");
     video.setAttribute("playsinline", "");
-    video.addEventListener("play", () => setStarted(true));
+    // Buffer behind the cover, so pressing play starts straight away.
+    video.preload = "auto";
+    trackBuffering(video, setFill, () => setReady(true));
+    video.addEventListener("playing", () => setStarted(true));
     video.crossOrigin = "anonymous";
     if (poster) video.poster = poster;
     for (const t of stream.subtitles ?? []) {
@@ -531,7 +541,17 @@ export default function Player({
         ) : null}
 
         {buffering && !error && !(cover && !started) ? <div className="spinner player__spinner player__spinner--center" /> : null}
-        {cover && !started && !error ? <PlayerCover art={cover} onPlay={() => void videoRef.current?.play().catch(() => {})} /> : null}
+        {cover && !started && !error ? (
+          <PlayerCover
+            art={cover}
+            ready={ready && !asked}
+            progress={fill}
+            onPlay={() => {
+              setAsked(true);
+              void videoRef.current?.play().catch(() => setAsked(false));
+            }}
+          />
+        ) : null}
 
         {a4k.on ? <span className="player__a4k" title="Anime4K upscaling is on">Anime4K {upscale}</span> : null}
         {a4k.error ? <div className="player__a4k-error">{a4k.error}</div> : null}
