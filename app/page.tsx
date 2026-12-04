@@ -83,7 +83,7 @@ async function HomeRows() {
  * while the old slides are shown.
  */
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
-  return cached("home:hero:v7", { fresh: 1800, keep: 2 * 86400 }, async () => {
+  return cached("home:hero:v8", { fresh: 1800, keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     const art = await Promise.all(
       candidates.map((m) =>
@@ -94,9 +94,12 @@ function heroSlides(trending: Trending): Promise<HeroItem[]> {
         }).catch(() => ({ backdrop: null, logo: null })),
       ),
     );
+    // Parts of one show (two Steel Ball Run "STAGE" entries) can share TMDB's art: one slide per
+    // picture, the more popular part's.
+    const seen = new Set<string>();
     const picks = candidates
       .map((m, i) => ({ m, art: art[i], banner: art[i].backdrop ?? m.bannerImage }))
-      .filter((p): p is typeof p & { banner: string } => !!p.banner)
+      .filter((p): p is typeof p & { banner: string } => !!p.banner && !seen.has(p.banner) && !!seen.add(p.banner))
       .slice(0, 10);
     return picks.map(({ m, art, banner }) => {
       const eps = m.episodes ?? airedEpisodes(m);
