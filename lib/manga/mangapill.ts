@@ -44,7 +44,17 @@ export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
   const path = await findManga(title);
   if (!path) return [];
   const html = await page(`${BASE}/manga/${path}`, 600);
-  if (!html) return [];
+  return html ? parseChapters(html) : [];
+}
+
+/** A MangaPill title's chapters by its numeric id ("/manga/<id>" redirects to the full path). */
+export async function titleChapters(id: string): Promise<Chapter[]> {
+  if (!/^\d+$/.test(id)) return [];
+  const html = await page(`${BASE}/manga/${id}`, 600);
+  return html ? parseChapters(html) : [];
+}
+
+function parseChapters(html: string): Chapter[] {
   const chapters: Chapter[] = [];
   const seen = new Set<string>();
   for (const [, id, label] of html.matchAll(/<a [^>]*href="\/chapters\/(\d+-\d+)\/[^"]*"[^>]*>([^<]+)<\/a>/g)) {
@@ -58,16 +68,71 @@ export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
   return chapters.reverse();
 }
 
+/** MangaPill's covers want its Referer too, so they go through /api/manga/image. */
+const cover = (u: string | null | undefined) => (u && isImageUrl(u) ? `/api/manga/image?u=${encodeURIComponent(u)}` : null);
+
 /** Newest chapters from MangaPill's latest-chapters page (matched to AniList by matchLatest). */
 export async function getLatestItems(): Promise<LatestItem[]> {
   const html = await page(`${BASE}/chapters`, 300);
   if (!html) return [];
   const items: LatestItem[] = [];
   const cards = html.matchAll(
-    /<a href="\/chapters\/(\d+-\d+)\/[^"]*" class="relative block">[\s\S]*?>#([\d.]+)<\/div>[\s\S]*?line-clamp-2 text-sm font-bold">([^<]+)<\/div>[\s\S]*?datetime="([^"]+)"/g,
+    /<a href="\/chapters\/(\d+-\d+)\/[^"]*" class="relative block">[\s\S]*?data-src="([^"]*)"[\s\S]*?>#([\d.]+)<\/div>[\s\S]*?href="\/manga\/(\d+)\/[^"]*"[\s\S]*?line-clamp-2 text-sm font-bold">([^<]+)<\/div>[\s\S]*?datetime="([^"]+)"/g,
   );
-  for (const [, id, number, title, at] of cards) items.push({ names: [decode(title)], chapterId: `mp-${id}`, number, at });
+  for (const [, id, img, number, mangaId, title, at] of cards) {
+    items.push({ names: [decode(title)], chapterId: `mp-${id}`, number, at, cover: cover(img), key: `mp-${mangaId}` });
+  }
   return items;
+}
+
+/** A MangaPill title's details, read from its page ("/manga/<id>" redirects to the full path). */
+export async function getTitle(id: string): Promise<{
+  title: string;
+  altNames: string[];
+  cover: string | null;
+  description: string | null;
+  genres: string[];
+  status: string | null;
+  year: number | null;
+  type: string | null;
+} | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const html = await page(`${BASE}/manga/${id}`, 3600);
+  if (!html) return null;
+  const meta = (p: string) => html.match(new RegExp(`property="${p}" content="([^"]*)"`))?.[1] ?? null;
+  const title = decode(html.match(/<h1[^>]*>([^<]+)<\/h1>/)?.[1] ?? meta("og:title")?.replace(/\s+Manga - Mangapill$/i, "") ?? "");
+  if (!title) return null;
+  // The label/value pairs in the details box: "Type manga", "Status publishing", "Year 2021".
+  const field = (label: string) => html.match(new RegExp(`<label[^>]*>${label}</label>\\s*<div[^>]*>([^<]*)</div>`, "i"))?.[1]?.trim() || null;
+  const alt = html.match(/<div class="text-sm text-secondary">([^<]+)<\/div>/)?.[1];
+  const genres = [...html.matchAll(/href="\/search\?genre=[^"]*"[^>]*>([^<]+)</g)].map((m) => decode(m[1]).trim());
+  const desc = html.match(/<p class="text-sm text--secondary">([\s\S]*?)<\/p>/)?.[1]?.trim() || meta("og:description");
+  return {
+    title,
+    altNames: alt ? [decode(alt)] : [],
+    cover: cover(meta("og:image")),
+    description: desc ? decode(desc.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() || null : null,
+    genres,
+    status: field("Status"),
+    year: Number(field("Year")) || null,
+    type: field("Type"),
+  };
+}
+
+/** MangaPill search results: id, title and cover. */
+export async function searchTitles(q: string): Promise<{ id: string; title: string; cover: string | null }[]> {
+  const html = await page(`${BASE}/search?q=${encodeURIComponent(q)}`, 3600);
+  if (!html) return [];
+  const out: { id: string; title: string; cover: string | null }[] = [];
+  const seen = new Set<string>();
+  for (const [, id, img, name] of html.matchAll(
+    /<a href="\/manga\/(\d+)\/[^"]*" class="relative block">[\s\S]*?data-src="([^"]*)"[\s\S]*?<div class="mt-3 font-black leading-tight line-clamp-2">([^<]+)<\/div>/g,
+  )) {
+    if (seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, title: decode(name), cover: cover(img) });
+  }
+  return out;
 }
 
 /** True for a page image on MangaPill's CDN. */

@@ -4,6 +4,7 @@
 // the 2018 manhwa and an older entry). Server only.
 
 import type { MediaTitle } from "../anilist";
+import type { LatestItem } from "./latest";
 import type { Chapter } from "./mangadex";
 import { proxied } from "../sources/util";
 import { norm } from "./text";
@@ -205,4 +206,30 @@ export async function getTitle(id: string): Promise<AtTitle | null> {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
   const data = await get<{ mangaPage?: AtTitle }>(`/api/manga/page?id=${encodeURIComponent(id)}`, 86400);
   return data?.mangaPage ?? null;
+}
+
+/**
+ * Comics Atsumaru added most recently (with at least one chapter), as Latest Updates items: a new
+ * title rather than a new chapter, so the number is empty. Adult titles and fan works are left out.
+ */
+export async function recentlyAdded(): Promise<LatestItem[]> {
+  const data = await get<{ hits?: { document?: AtTitle & { dateAdded?: number } }[] }>(
+    `/collections/manga/documents/search?q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Comic && chapterCount:>0")}&per_page=30`,
+    600,
+  );
+  const items: LatestItem[] = [];
+  for (const d of (data?.hits ?? []).map((h) => h.document)) {
+    if (!d?.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || d.type === "Other" || !d.dateAdded) continue;
+    const type = /manhwa|manwha/i.test(d.type ?? "") ? "Manhwa" : /manhua/i.test(d.type ?? "") ? "Manhua" : "Manga";
+    items.push({
+      names: [d.englishTitle || d.title, d.title, ...(d.otherNames ?? [])].filter((n): n is string => !!n),
+      chapterId: `at-new-${d.id}`,
+      number: "",
+      at: new Date(d.dateAdded).toISOString(),
+      cover: posterUrl(d),
+      key: `at-${d.id}`,
+      type,
+    });
+  }
+  return items;
 }

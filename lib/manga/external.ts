@@ -1,18 +1,23 @@
 // Manga, manhwa and novels that aren't on AniList, read straight from a source. Such a title is
 // known by a key naming its source and the source's own id ("bd-PDmw1n8E", "md-<uuid>",
-// "at-CMmV", novels "an-CMmV"); it has its own page at /manga/<key> and is saved in the library
+// "at-CMmV", novels "an-CMmV", MangaPill "mp-723", MangaKatana "mk-24409", MangaBuddy UK
+// "mu-solo-leveling"); it has its own page at /manga/<key> and is saved in the library
 // under that key (see MediaId). Titles a source links to AniList go to their AniList page
 // instead. Server only.
 
 import * as atsumaru from "./atsumaru";
 import { catalogInfo, type KnownIds, type Site } from "./catalogs";
 import * as mangabuddy from "./mangabuddy";
+import * as mangabuddy1 from "./mangabuddy1";
 import * as mangadex from "./mangadex";
+import * as mangakatana from "./mangakatana";
+import * as mangapill from "./mangapill";
 import type { Chapter } from "./mangadex";
 import type { SourceChapters } from "./sources";
 import { norm } from "./text";
+import { withTimeout } from "../timeout";
 
-const KEY = /^(bd|md|at|an)-([A-Za-z0-9_-]{1,40})$/;
+const KEY = /^(bd|md|at|an|mp|mk|mu)-([A-Za-z0-9_-]{1,160})$/;
 
 export function isExternalKey(key: string): boolean {
   return KEY.test(key);
@@ -59,7 +64,17 @@ const yearOf = (v: string | number | null | undefined) => {
   const y = typeof v === "number" && v > 3000 ? new Date(v).getFullYear() : Number(String(v ?? "").slice(0, 4));
   return y > 1900 ? y : null;
 };
-const STATUS: Record<string, string> = { ongoing: "RELEASING", completed: "FINISHED", hiatus: "HIATUS", cancelled: "CANCELLED", dropped: "CANCELLED" };
+const STATUS: Record<string, string> = {
+  ongoing: "RELEASING",
+  publishing: "RELEASING",
+  completed: "FINISHED",
+  finished: "FINISHED",
+  hiatus: "HIATUS",
+  "on hiatus": "HIATUS",
+  cancelled: "CANCELLED",
+  dropped: "CANCELLED",
+  discontinued: "CANCELLED",
+};
 const status = (s: string | null | undefined) => (s ? (STATUS[s.toLowerCase()] ?? s.toUpperCase()) : null);
 
 type Base = Omit<ExternalManga, "authors" | "links"> & { adult: boolean; ids: KnownIds };
@@ -111,6 +126,7 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
       ids: { mangadex: t.id, mangaupdates: t.mangaUpdatesId, mal: t.malId },
     };
   }
+  if (prefix === "mp" || prefix === "mk" || prefix === "mu") return fromScraped(key, prefix, id);
   // Atsumaru: comics ("at") and novels ("an") share one catalogue.
   const t = await atsumaru.getTitle(id);
   if (!t || (t.medium === "Novel") !== (prefix === "an")) return null;
@@ -128,6 +144,57 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
     anilistId: Number(t.anilistId) || null,
     adult: !!t.isAdult,
     ids: { mangabaka: t.mangaBakaId ?? null, mangaupdates: t.mangaUpdatesId ?? null, mal: t.malId ?? null },
+  };
+}
+
+/** MangaPill, MangaKatana and MangaBuddy UK: what their title pages say (no database ids). */
+async function fromScraped(key: string, prefix: "mp" | "mk" | "mu", id: string): Promise<Base | null> {
+  const base = { key, anilistId: null, adult: false, ids: {} as KnownIds };
+  if (prefix === "mp") {
+    const t = await mangapill.getTitle(id);
+    if (!t) return null;
+    return {
+      ...base,
+      title: t.title,
+      altNames: t.altNames,
+      cover: t.cover,
+      description: t.description,
+      genres: t.genres,
+      status: status(t.status),
+      year: t.year,
+      ...formatOf(t.type),
+      sourceName: "MangaPill",
+    };
+  }
+  if (prefix === "mk") {
+    const t = await mangakatana.getTitle(id);
+    if (!t) return null;
+    return {
+      ...base,
+      title: t.title,
+      altNames: t.altNames,
+      cover: t.cover,
+      description: t.description,
+      genres: t.genres,
+      status: status(t.status),
+      year: null,
+      ...formatOf(t.genres.find((g) => /manhwa|manhua/i.test(g))),
+      sourceName: "MangaKatana",
+    };
+  }
+  const t = await mangabuddy1.getTitle(id);
+  if (!t) return null;
+  return {
+    ...base,
+    title: t.title,
+    altNames: [],
+    cover: t.cover,
+    description: t.description,
+    genres: [],
+    status: status(t.status),
+    year: null,
+    ...formatOf(t.kind),
+    sourceName: "MangaBuddy UK",
   };
 }
 
@@ -174,6 +241,18 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
     list = await mangadex.getChapters(id);
     return list.length ? { mangadex: list } : {};
   }
+  if (prefix === "mp") {
+    list = await mangapill.titleChapters(id);
+    return list.length ? { mangapill: list } : {};
+  }
+  if (prefix === "mk") {
+    list = await mangakatana.titleChapters(id);
+    return list.length ? { mangakatana: list } : {};
+  }
+  if (prefix === "mu") {
+    list = await mangabuddy1.titleChapters(id);
+    return list.length ? { mangabuddy1: list } : {};
+  }
   list = await atsumaru.chapterList(id, prefix === "an" ? "an" : "at");
   return list.length ? { atsumaru: list } : {};
 }
@@ -185,11 +264,15 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
  */
 export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>): Promise<ExternalHit[]> {
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
-  const settle = <T,>(p: Promise<T[]>) => p.catch(() => [] as T[]);
-  const [bd, md, at] = await Promise.all([
+  // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
+  const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
+  const [bd, md, at, mp, mk, mu] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
+    novel ? [] : settle(mangapill.searchTitles(q)),
+    novel ? [] : settle(mangakatana.searchTitles(q)),
+    novel ? [] : settle(mangabuddy1.searchTitles(q)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -223,6 +306,17 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
       format: formatOf(novel ? "novel" : t.type).format,
     });
   });
+  // The scraped sites don't say what's on AniList: anything going by one of AniList's names is.
+  for (const t of mp.slice(0, 8)) {
+    if (!known([t.title])) hits.push({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });
+  }
+  for (const t of mk.slice(0, 8)) {
+    if (!known([t.title])) hits.push({ key: `mk-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaKatana", format: "MANGA" });
+  }
+  for (const t of mu.slice(0, 8)) {
+    if (known([t.title])) continue;
+    hits.push({ key: `mu-${t.slug}`, title: t.title, cover: t.image ?? null, year: null, sourceName: "MangaBuddy UK", format: formatOf(t.kind).format });
+  }
   // One card per title: the first source to list it.
   const seen = new Set<string>();
   return hits.filter((h) => {

@@ -64,8 +64,18 @@ async function findManga(title: MediaTitle): Promise<{ id: string; html: string 
 /** Chapters MangaKatana has for an AniList manga, oldest first. */
 export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
   const manga = await findManga(title);
-  if (!manga) return [];
-  const table = manga.html.match(/<table class="uk-table[\s\S]*?<\/table>/)?.[0] ?? "";
+  return manga ? parseChapters(manga.html, manga.id) : [];
+}
+
+/** A MangaKatana title's chapters by its numeric id, oldest first. */
+export async function titleChapters(id: string): Promise<Chapter[]> {
+  if (!/^\d+$/.test(id)) return [];
+  const res = await page(`${BASE}/manga/m.${id}`, 600);
+  return res ? parseChapters(res.html, id) : [];
+}
+
+function parseChapters(html: string, id: string): Chapter[] {
+  const table = html.match(/<table class="uk-table[\s\S]*?<\/table>/)?.[0] ?? "";
   const rows = table.matchAll(
     /<div class="chapter"><a href="[^"]+\/(c[\w.-]+)">([^<]+)<\/a><\/div><\/td>\s*<td><div class="update_time">([^<]*)/g,
   );
@@ -73,7 +83,7 @@ export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
   for (const [, path, name, updated] of rows) {
     const date = new Date(`${updated.replace(/-/g, " ")} UTC`);
     chapters.push({
-      id: `mk-${manga.id}-${path}`,
+      id: `mk-${id}-${path}`,
       number: path.slice(1),
       title: decode(name).replace(/^Chapter\s+[\d.]+\s*:?\s*/i, "") || null,
       pages: 0,
@@ -107,7 +117,10 @@ export async function getLatestItems(pages = 10): Promise<LatestItem[]> {
       const title = item.match(/<h3 class="title">\s*<a [^>]*>([^<]+)<\/a>/)?.[1];
       const path = item.match(/<div class="chapter"><a href="[^"]+\/(c[\w.-]+)"/)?.[1];
       const at = updatedAt(item.match(/<div class="date">(?:<i[^>]*><\/i>)?([^<]+)/)?.[1] ?? "", now);
-      if (id && title && path && at) items.push({ names: [decode(title)], chapterId: `mk-${id}-${path}`, number: path.slice(1), at });
+      const cover = item.match(/<img src="(https:\/\/mangakatana\.com\/imgs\/[^"]+)"/)?.[1] ?? null;
+      if (id && title && path && at) {
+        items.push({ names: [decode(title)], chapterId: `mk-${id}-${path}`, number: path.slice(1), at, cover, key: `mk-${id}` });
+      }
     }
   }
   return items;
@@ -133,4 +146,46 @@ export async function getChapterPages(chapterId: string): Promise<{ pages: strin
   if (!list) return null;
   const pages = [...list.matchAll(/'(https?:\/\/[^']+)'/g)].map((p) => p[1]);
   return pages.length ? { pages, number: m[2].slice(1) } : null;
+}
+
+/** A MangaKatana title's details, read from its page. */
+export async function getTitle(id: string): Promise<{
+  title: string;
+  altNames: string[];
+  cover: string | null;
+  description: string | null;
+  genres: string[];
+  status: string | null;
+} | null> {
+  if (!/^\d+$/.test(id)) return null;
+  const res = await page(`${BASE}/manga/m.${id}`, 3600);
+  if (!res) return null;
+  const html = res.html;
+  const [title, ...altNames] = names(html);
+  if (!title) return null;
+  const meta = (p: string) => html.match(new RegExp(`property="${p}" content="([^"]*)"`))?.[1] ?? null;
+  const genres = [...html.matchAll(/href="https:\/\/mangakatana\.com\/genre\/[^"]+"[^>]*>([^<]+)</g)].map((m) => decode(m[1]).trim());
+  const status = html.match(/<div class="value status[^"]*">([^<]+)/)?.[1]?.trim() ?? null;
+  const description = decode(meta("og:description") ?? "").replace(/^Summary:\s*/i, "").trim() || null;
+  return { title, altNames, cover: meta("og:image"), description, genres, status };
+}
+
+/** MangaKatana search results: id, title and cover (a single hit redirects to its page). */
+export async function searchTitles(q: string): Promise<{ id: string; title: string; cover: string | null }[]> {
+  const res = await page(`${BASE}/?search=${encodeURIComponent(q)}&search_by=book_name`, 3600);
+  if (!res) return [];
+  const direct = res.url.match(MANGA_URL);
+  if (direct) {
+    const [title] = names(res.html);
+    const cover = res.html.match(/property="og:image" content="([^"]*)"/)?.[1] ?? null;
+    return title ? [{ id: direct[1], title, cover }] : [];
+  }
+  const list = res.html.match(/id="book_list"[\s\S]*?id="col_right"/)?.[0] ?? "";
+  const out: { id: string; title: string; cover: string | null }[] = [];
+  for (const item of list.split('<div class="item"').slice(1)) {
+    const id = item.match(/data-id="(\d+)"/)?.[1];
+    const title = item.match(/<h3 class="title">\s*<a [^>]*>([^<]+)<\/a>/)?.[1];
+    if (id && title) out.push({ id, title: decode(title), cover: item.match(/<img src="([^"]+)"/)?.[1] ?? null });
+  }
+  return out;
 }

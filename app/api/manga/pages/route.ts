@@ -4,6 +4,7 @@ import { getChapterPages } from "@/lib/manga/mangadex";
 import { CHAPTER_ID as ASURA_ID, getChapterPages as getAsuraPages } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getChapterPages as getAtsumaruPages } from "@/lib/manga/atsumaru";
 import { CHAPTER_ID as MANGABUDDY_ID, getChapterPages as getMangaBuddyPages } from "@/lib/manga/mangabuddy";
+import { CHAPTER_ID as MANGABUDDY_UK_ID, getChapterPages as getMangaBuddyUkPages } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as MANGAKATANA_ID, getChapterPages as getMangaKatanaPages } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID, getChapterPages as getMangaPillPages } from "@/lib/manga/mangapill";
 
@@ -14,6 +15,8 @@ const SCRAPED = [
   { id: MANGAKATANA_ID, pages: getMangaKatanaPages, proxy: true, group: null },
   { id: MANGAPILL_ID, pages: getMangaPillPages, proxy: true, group: null },
   { id: MANGABUDDY_ID, pages: getMangaBuddyPages, proxy: true, group: null },
+  // MangaBuddy UK's images load directly.
+  { id: MANGABUDDY_UK_ID, pages: getMangaBuddyUkPages, proxy: false, group: null },
   { id: ASURA_ID, pages: getAsuraPages, proxy: false, group: "Asura Scans" },
   // Atsumaru's CDN refuses many browsers' requests from other sites, so its images go through us.
   { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },
