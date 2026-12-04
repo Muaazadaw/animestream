@@ -5,11 +5,14 @@
 // a plain HLS link. Sub is hard-subbed (signs and songs included); dub is English audio.
 //
 // AniWaves and its player refuse Cloudflare's servers (403), so on the live site the requests go
-// through the AniFlow proxy; its HLS host only allows its own player's origin, so the video goes
-// through AniFlow's HLS proxy too.
+// through the AniFlow proxy. The video host only allows its own player's origin but is quick from
+// Cloudflare (~10ms a segment, against 2-3s through AniFlow's proxy on Vercel), so the video goes
+// through this Worker's own HLS route (app/api/hls).
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
-import { BROWSER_UA, proxied, proxiedHls, titleScore, titlesOf } from "./util";
+import { cached } from "../cache";
+import { hlsLink } from "../hls-link";
+import { BROWSER_UA, proxied, titleScore, titlesOf } from "./util";
 
 const BASE = "https://aniwaves.tv";
 const PLAYER_REFERER = "https://play.vhscdn.to/";
@@ -91,7 +94,20 @@ async function findShow(anime: AnimeRef): Promise<Show | null> {
 
 type Episode = EpisodeInfo & { ids: string };
 
-async function episodeList(anime: AnimeRef): Promise<{ show: Show; episodes: Episode[] } | null> {
+type Found = { show: Show; episodes: Episode[] } | null;
+
+/**
+ * The show and its episodes, kept for a while: the watch page asks for the list when it opens and
+ * again for each stream, and searching costs a second or two each time.
+ */
+const episodeList = (anime: AnimeRef) =>
+  cached<Found>(
+    `aniwaves:eps:${anime.id}`,
+    { fresh: 900, keep: 86_400, freshFor: (d) => (d?.episodes.length ? 900 : 60), persist: (d) => !!d?.episodes.length },
+    () => loadEpisodeList(anime),
+  );
+
+async function loadEpisodeList(anime: AnimeRef): Promise<Found> {
   const show = await findShow(anime);
   if (!show) return null;
   const html = await ajax(`ajax/episode/list/${show.id}`, `${BASE}/watch/${show.id}`, 600);
@@ -120,8 +136,8 @@ async function vidplay(show: Show, ep: Episode, audio: Audio) {
   } | null;
   const embed = source?.url;
   if (!embed || !/^https:\/\/play\.vhscdn\.to\//.test(embed)) return null;
-  const page = await get(embed, { Referer: `${BASE}/` });
-  const id = page?.match(/data-id="([^"]+)"/)?.[1];
+  // The player page's data-id is the last part of its address, so the page itself isn't needed.
+  const id = new URL(embed).pathname.split("/").pop();
   if (!id) return null;
   const json = await get(new URL(`getSources?id=${encodeURIComponent(id)}`, embed).href, { Referer: embed, Accept: "application/json" });
   let hls = "";
@@ -158,7 +174,7 @@ export const aniwavesProvider: SourceProvider = {
     const v = await vidplay(found.show, ep, audio);
     if (!v) return null;
     return {
-      sources: [{ url: proxiedHls(v.hls, PLAYER_REFERER), type: "hls", quality: "auto", hardSub: audio === "sub" }],
+      sources: [{ url: await hlsLink(v.hls, PLAYER_REFERER), type: "hls", quality: "auto", hardSub: audio === "sub" }],
       subtitles: [],
       ...(v.intro ? { intro: v.intro } : {}),
       ...(v.outro ? { outro: v.outro } : {}),

@@ -253,6 +253,17 @@ export default function WatchClient({ anime, related, recommendations, providers
     return true;
   }
 
+  // The chosen server doesn't list this episode (its list came back empty or short this time):
+  // move on to one that does, rather than wait for a stream that will never be asked for.
+  useEffect(() => {
+    if (!mounted || current) return;
+    if (!failOver("doesn't have this episode")) {
+      setLoading(false);
+      setError("No server has this episode yet.");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [mounted, current, sourceId, ep]);
+
   // Watch the player: no picture within 15 s, a player error, a clip far too short to be an
   // episode (some hosts answer with a few-second "watch it on our site" video), or 20 s of
   // buffering mid-play.
@@ -427,11 +438,18 @@ export default function WatchClient({ anime, related, recommendations, providers
             </button>
           ) : null}
           {stream ? (
-            (playing ?? stream).sources[0]?.type === "embed" ? (
+            (playing ?? stream).sources[0]?.type === "embed" || playerKind === "strmcx" ? (
+              // Sun's own pages, or any server's stream in strm.cx's player.
               <EmbedPlayer
-                src={(playing ?? stream).sources[0].url}
+                {...((playing ?? stream).sources[0]?.type === "embed"
+                  ? { src: (playing ?? stream).sources[0].url }
+                  : { stream: playing ?? stream })}
+                title={`${anime.title} · Episode ${ep}`}
+                cover={{ image: coverArt, logo: art.logo, title: anime.title }}
+                poster={spoilerSafe ? coverArt ?? undefined : currentMeta?.image ?? current?.thumbnail ?? coverArt ?? undefined}
                 startAt={startAt}
                 autoStart={spoilerSafe ? false : prefs.autoStart}
+                autoSkip={prefs.autoSkip}
                 hasNext={!!next}
                 autoplayNext={prefs.autoplay}
                 onNext={() => next && setEp(next.number)}
@@ -536,7 +554,7 @@ export default function WatchClient({ anime, related, recommendations, providers
             </button>
             <button
               className="watch__toggle"
-              onClick={() => setPlayerKind(playerKind === "plyr" ? "artplayer" : "plyr")}
+              onClick={() => setPlayerKind(PLAYERS[(PLAYERS.findIndex((p) => p.id === playerKind) + 1) % PLAYERS.length].id)}
               title="Switch player"
             >
               <Icon name="play" size={13} /> {PLAYERS.find((p) => p.id === playerKind)?.label}

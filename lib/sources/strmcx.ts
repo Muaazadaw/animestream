@@ -1,4 +1,5 @@
-// strm.cx (https://strm.cx): an anime player made to be embedded on other sites. A player URL
+// "Sun": strm.cx's own catalogue (https://strm.cx), an anime player made to be embedded on other
+// sites. (strm.cx is also one of the watch page's players, for any server's stream.) A player URL
 // picks the show by AniList id (/stream/anilist/<id>/<episode>/<track>), so there's no title
 // matching, and its availability API says which versions an episode has: "ssub" (soft subs),
 // "hsub" (hard subs) and "dub". The player runs in an iframe with its own controls and tells the
@@ -28,7 +29,7 @@ async function tracks(anime: AnimeRef, episode: number): Promise<Track[]> {
 
 export const strmcxProvider: SourceProvider = {
   id: "strmcx",
-  name: "strm.cx",
+  name: "Sun",
   audio: ["sub", "dub"],
   tags: ["s-sub", "embed"],
 

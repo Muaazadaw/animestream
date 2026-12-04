@@ -22,6 +22,7 @@ const OPEN = [
   /^\/settings\/anilist$/, // AniList sends people back here to finish signing in
   /^\/api\/(auth|gate|admin)$/,
   /^\/api\/health$/, // secret-free uptime/storage check
+  /^\/api\/hls$/, // signed video links (see lib/hls-link), loaded by the strm.cx player's iframe without the login
 ];
 
 export async function middleware(req: NextRequest) {
