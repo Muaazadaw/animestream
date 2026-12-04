@@ -22,20 +22,36 @@ type Resolved = {
 
 type EpisodesResponse = { ok?: boolean; episodes?: { number?: number; title?: string }[] };
 
-async function api<T>(path: string, revalidate = 0): Promise<T | null> {
+async function api<T>(path: string, revalidate = 0, timeout = 15_000): Promise<T | null> {
   const res = await fetch(`${PROXY}${path}`, {
     headers: { Accept: "application/json" },
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
-    signal: AbortSignal.timeout(15_000),
-  }).catch(() => null);
+    signal: AbortSignal.timeout(timeout),
+  }).catch((e) => {
+    console.warn(`[reanime] ${path} failed: ${String(e).slice(0, 120)}`);
+    return null;
+  });
+  if (res && !res.ok) console.warn(`[reanime] ${path} answered ${res.status}`);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
 
-const resolve = (anime: AnimeRef, episode: number, audio: Audio, server: string) =>
-  api<Resolved>(`/api/resolve/ani/${anime.id}/${episode}/${audio}?server=${encodeURIComponent(server)}`);
-
 /** The server the proxy actually used (it silently falls back to HD-1 when H-SUB is missing). */
 const serverOf = (d: Resolved | null) => (d?.server ?? "").toUpperCase();
+
+/**
+ * Where an episode's stream is. The proxy usually answers in well under a second, but now and
+ * then a request fails or hangs, or H-SUB comes back as HD-1 for an episode that has it; one
+ * retry gets past that. Two tries of 7s fit inside the stream route's 15s limit.
+ */
+async function resolve(anime: AnimeRef, episode: number, audio: Audio, server: string): Promise<Resolved | null> {
+  const path = `/api/resolve/ani/${anime.id}/${episode}/${audio}?server=${encodeURIComponent(server)}`;
+  const good = (d: Resolved | null) => !!d?.ok && !!d.streamUrl && (server !== "H-SUB" || serverOf(d) === "H-SUB");
+  const first = await api<Resolved>(path, 0, 7_000);
+  if (good(first)) return first;
+  await new Promise((r) => setTimeout(r, 400));
+  const second = await api<Resolved>(path, 0, 7_000);
+  return good(second) ? second : (second ?? first);
+}
 
 /** Episode numbers Re:ANIME has, and whether each one also has a dub. */
 async function episodeNumbers(anime: AnimeRef): Promise<EpisodeInfo[]> {

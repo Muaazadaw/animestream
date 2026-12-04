@@ -44,7 +44,29 @@ export function hlsBuffers(): { maxBufferLength: number; maxMaxBufferLength: num
   return { maxBufferLength: 30, maxMaxBufferLength: 120, backBufferLength: 90 };
 }
 
-export const DEVICE_SCRIPT = `(() => {
+/**
+ * hls.js loading limits, more patient than its defaults (10s to the first byte of a playlist or
+ * segment). Some servers, Reanime's restream proxy especially, take 7-12s to build a playlist,
+ * and giving up at 10s loses a stream that was about to play.
+ */
+export function hlsLoading() {
+  const policy = (firstByte: number, total: number, retries: number) => ({
+    default: {
+      maxTimeToFirstByteMs: firstByte,
+      maxLoadTimeMs: total,
+      timeoutRetry: { maxNumRetry: retries, retryDelayMs: 0, maxRetryDelayMs: 0 },
+      errorRetry: { maxNumRetry: retries, retryDelayMs: 1000, maxRetryDelayMs: 8000 },
+    },
+  });
+  return {
+    manifestLoadPolicy: policy(25_000, 30_000, 1),
+    playlistLoadPolicy: policy(25_000, 30_000, 2),
+    fragLoadPolicy: policy(20_000, 120_000, 4),
+    keyLoadPolicy: policy(20_000, 30_000, 2),
+  };
+}
+
+export const DEVICE_SCRIPT =`(() => {
   try {
     const n = navigator, c = n.connection || {}, m = n.deviceMemory, k = n.hardwareConcurrency || 8;
     let t = "high";

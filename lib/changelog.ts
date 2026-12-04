@@ -13,6 +13,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "MangaBuddy UK and WeebCentral added as manga sources (chapters, Latest Updates and search), and manga search finds MangaPill, MangaKatana, MangaBuddy UK and WeebCentral titles that aren't on AniList.",
       "Fixed missing covers on Atsumaru titles, and the dark shading along the sidebar is now one smooth fade.",
       "Moving between chapters is much faster: no page reload, and the next chapter is fetched ahead.",
+      "Reanime and Reanime H-Sub no longer get skipped for a slow start: they're given time to load, and a lookup that fails once is retried.",
       "The Watching / Reading button on anime and manga pages now opens the list editor, which has a colour-coded status menu and a proper calendar for start and end dates.",
       "Switching apps on your phone no longer sends you back to the top of a chapter: the reader picks up where you were.",
       "Fixed the player staying blank on some servers and on iPhone.",

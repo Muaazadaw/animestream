@@ -5,7 +5,7 @@ import type Plyr from "plyr";
 import "plyr/dist/plyr.css";
 import { useEffect, useRef, useState } from "react";
 import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@/lib/anime4k";
-import { hlsBuffers, perfTier } from "@/lib/device";
+import { hlsBuffers, hlsLoading, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
 import PlayerCover, { COVER_START, trackBuffering, type CoverArt } from "./PlayerCover";
@@ -259,6 +259,7 @@ export default function Player({
           startFragPrefetch: true,
           // Less video kept in memory on phones with little RAM.
           ...hlsBuffers(),
+          ...hlsLoading(),
           // Subtitles come from the provider as <track>s; ignore any the stream lists itself.
           enableWebVTT: false,
         });

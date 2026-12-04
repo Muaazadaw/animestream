@@ -54,6 +54,10 @@ type Props = {
 const CHUNK = 100;
 /** How long a server gets to find the stream before the next one is tried. */
 const STREAM_WAIT_MS = 16_000;
+/** How long a found stream gets to start loading before the next server is tried. */
+const START_WAIT_MS = 15_000;
+/** Servers that are slow to start but play fine once going (Reanime's proxy builds playlists slowly). */
+const SLOW_START_MS: Record<string, number> = { reanime: 35_000, "reanime-hsub": 35_000 };
 /** Anything shorter than this is a host's placeholder clip, not an episode. */
 const PLACEHOLDER_MAX_S = 30;
 
@@ -272,7 +276,7 @@ export default function WatchClient({ anime, related, recommendations, providers
         // Landed on a working server after a switch: start here next time.
         if (tried.current.size && !manual.current) setPrefs({ sourceFor: { ...getPrefs().sourceFor, [anime.id]: sourceId } });
       }
-      if (failed || (!ok && Date.now() - started > 15000)) {
+      if (failed || (!ok && Date.now() - started > (SLOW_START_MS[sourceId] ?? START_WAIT_MS))) {
         clearInterval(timer);
         failOver(failed ? "couldn't play this episode" : "wasn't loading");
         return;

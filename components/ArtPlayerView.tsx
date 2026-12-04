@@ -5,7 +5,7 @@ import Hls from "hls.js";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@/lib/anime4k";
-import { hlsBuffers, perfTier } from "@/lib/device";
+import { hlsBuffers, hlsLoading, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
 import PlayerCover, { COVER_START, trackBuffering, type CoverArt } from "./PlayerCover";
@@ -179,7 +179,7 @@ export default function ArtPlayerView({
             }
             hls?.destroy();
             // Subtitles come from the provider; ignore any the stream lists itself.
-            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, ...hlsBuffers(), enableWebVTT: false });
+            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, ...hlsBuffers(), ...hlsLoading(), enableWebVTT: false });
             keepAudioLanguage(hls, cb.current.stream.audioLang);
             let retries = 0;
             let recoveries = 0;
