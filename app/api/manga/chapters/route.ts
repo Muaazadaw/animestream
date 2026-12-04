@@ -15,12 +15,13 @@ import { withTimeout } from "@/lib/timeout";
  * (lib/cache.ts) and is included next time. */
 const SOURCE_WAIT_MS = 8000;
 
-/** A source's chapters, cached on their own: fresh for 10 minutes (empty ones for 15). A
- * source that fails, is blocked or is too slow just adds no chapters this time. */
+/** A source's chapters, cached on their own: fresh for 10 minutes. A source that fails, is
+ * blocked or is too slow just adds no chapters this time; an empty answer (often a passing block
+ * or timeout) is only kept in this Worker's memory for 2 minutes, never shared through Redis. */
 async function scraped(name: string, id: number | string, load: () => Promise<Chapter[]>): Promise<Chapter[]> {
   const job = cached(
     `manga:chapters:${name}:${id}`,
-    { fresh: 600, keep: 3 * 86400, freshFor: (c) => (c.length ? 600 : 900), persist: (c) => JSON.stringify(c).length < 150_000 },
+    { fresh: 600, keep: 3 * 86400, freshFor: (c) => (c.length ? 600 : 120), persist: (c) => c.length > 0 && JSON.stringify(c).length < 150_000 },
     load,
   );
   return withTimeout(job, SOURCE_WAIT_MS, name).catch((e) => {

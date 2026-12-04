@@ -72,8 +72,16 @@ function ago(iso: string | null) {
 }
 
 /** Full-screen chapter reader: single page, double page or long strip, with a chapter pill and side toolbar. */
-export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapterId: string }) {
+export default function Reader({ manga, chapterId: openedId }: { manga: SavedAnime; chapterId: string }) {
   const router = useRouter();
+  // The chapter on screen. Moving between chapters happens here, without loading a new page:
+  // the address bar follows along and the page list is usually fetched already.
+  const [chapterId, setChapterId] = useState(openedId);
+  useEffect(() => setChapterId(openedId), [openedId]);
+  const open = (id: string) => {
+    setChapterId(id);
+    window.history.replaceState(window.history.state, "", `/manga/${manga.id}/read/${id}`);
+  };
   const { chapters, sources } = useChapters(manga.id);
   const source = sourceOf(chapterId);
   const [data, setData] = useState<Pages | null>(null);
@@ -130,7 +138,7 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : null;
   // Chapter to chapter replaces the history entry, so Back leaves the reader instead of
   // stepping through every chapter read.
-  const go = (c: { id: string } | null) => c && router.replace(`/manga/${manga.id}/read/${c.id}`);
+  const go = (c: { id: string } | null) => c && open(c.id);
 
   // Time to the first page on screen, kept per source so a switch goes to the fastest one.
   const [shown, setShown] = useState(false);
@@ -165,12 +173,13 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
         const alt = alternatives(sources, numberForSwitch, gaveUp)[0];
         if (!alt) return;
         switchNote = `${sourceName(source)} was ${broken ? "unavailable" : "slow"}, so this chapter opened from ${sourceName(sourceOf(alt.id))}.`;
-        router.replace(`/manga/${manga.id}/read/${alt.id}`);
+        open(alt.id);
       },
       broken ? 0 : Math.max(0, SLOW_MS - (Date.now() - started.current)),
     );
     return () => clearTimeout(t);
-  }, [shown, broken, sources, numberForSwitch, chapterId, source, manga.id, router]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [shown, broken, sources, numberForSwitch, chapterId, source]);
 
   const images = data ? (prefs.saver && data.saver?.length ? data.saver : data.pages) : [];
   // The strip downloads pages in reading order, starting the next as each one finishes, so
@@ -221,7 +230,15 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
   // few past the one on screen, so jumping ahead gets what you're looking at first.
   const limit = Math.min(images.length, Math.max(done, seen) + parallel);
 
-  // Near the end of a chapter, fetch the next one's page list and first images.
+  // As soon as this chapter's pages are in, fetch the page lists of the chapters either side
+  // (small JSON), so moving to them doesn't wait on the source.
+  useEffect(() => {
+    if (!data) return;
+    for (const c of [next, prev]) if (c) loadPages(c.id).catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, next?.id, prev?.id]);
+
+  // Near the end of a chapter, also start the next one's first images.
   const prefetched = useRef<string | null>(null);
   useEffect(() => {
     if (!data || !next || prefetched.current === next.id) return;
@@ -631,6 +648,7 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
           chapters={list}
           currentId={current?.id ?? null}
           progress={progress}
+          onPick={open}
           onClose={() => setPanel(null)}
         />
       ) : null}
@@ -648,7 +666,7 @@ export default function Reader({ manga, chapterId }: { manga: SavedAnime; chapte
           currentId={chapterId}
           onPickSource={(c) => {
             setPanel(null);
-            router.replace(`/manga/${manga.id}/read/${c.id}`);
+            open(c.id);
           }}
         />
       ) : null}
@@ -674,12 +692,14 @@ function ChapterPanel({
   chapters,
   currentId,
   progress,
+  onPick,
   onClose,
 }: {
   mangaId: MediaId;
   chapters: Chapter[];
   currentId: string | null;
   progress: number;
+  onPick: (id: string) => void;
   onClose: () => void;
 }) {
   const [q, setQ] = useState("");
@@ -735,7 +755,13 @@ function ChapterPanel({
               href={`/manga/${mangaId}/read/${c.id}`}
               replace
               className={`rchap ${active ? "is-active" : ""}`}
-              onClick={onClose}
+              onClick={(e) => {
+                // A plain click opens it in this reader; a middle or modified click still gets a new tab.
+                if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
+                e.preventDefault();
+                onPick(c.id);
+                onClose();
+              }}
               ref={active ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
             >
               <span className="rchap__num">Ch. {c.number}</span>

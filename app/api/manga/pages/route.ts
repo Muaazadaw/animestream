@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { cached } from "@/lib/cache";
 import { getChapterPages } from "@/lib/manga/mangadex";
 import { CHAPTER_ID as ASURA_ID, getChapterPages as getAsuraPages } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getChapterPages as getAtsumaruPages } from "@/lib/manga/atsumaru";
@@ -24,7 +25,13 @@ export async function GET(req: Request) {
 
   const source = SCRAPED.find((s) => s.id.test(chapter));
   if (source) {
-    const res = await source.pages(chapter);
+    // A chapter's pages don't change: keep them an hour, so moving between chapters (and the
+    // next reader of this one) doesn't wait on the source. A miss isn't kept.
+    const res = await cached(`manga:pages:${chapter}`, { fresh: 3600, keep: 86400 }, async () => {
+      const r = await source.pages(chapter);
+      if (!r) throw new Error("no pages");
+      return r;
+    }).catch(() => null);
     if (!res) return NextResponse.json({ error: "Couldn't load this chapter" }, { status: 404 });
     const pages = source.proxy ? res.pages.map((p) => `/api/manga/image?u=${encodeURIComponent(p)}`) : res.pages;
     return NextResponse.json(
@@ -35,8 +42,12 @@ export async function GET(req: Request) {
 
   if (!/^[0-9a-f-]{36}$/i.test(chapter)) return NextResponse.json({ error: "Invalid chapter" }, { status: 400 });
 
-  const pages = await getChapterPages(chapter);
+  // MangaDex's image links expire after ~15 minutes, so they're kept for at most 10.
+  const pages = await cached(`manga:pages:${chapter}`, { fresh: 300, keep: 600 }, async () => {
+    const r = await getChapterPages(chapter);
+    if (!r || r.pages.length === 0) throw new Error("no pages");
+    return r;
+  }).catch(() => null);
   if (!pages || pages.pages.length === 0) return NextResponse.json({ error: "Couldn't load this chapter" }, { status: 404 });
-  // The image links expire after ~15 minutes, so only cache briefly.
   return NextResponse.json(pages, { headers: { "Cache-Control": "public, s-maxage=300" } });
 }

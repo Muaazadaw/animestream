@@ -100,14 +100,16 @@ export async function tracked<T>(id: string, work: Promise<T>): Promise<T> {
   }
 }
 
-/** One provider's episodes for one show: fresh for 10 minutes, empty answers for 15. */
+/** One provider's episodes for one show: fresh for 10 minutes. An empty answer (often a passing
+ * block or timeout) is only kept in this Worker's memory for 2 minutes, never shared through Redis. */
 function providerEpisodes(p: SourceProvider, anime: AnimeRef): Promise<EpisodeInfo[]> {
   return cached(
     `episodes:${p.id}:${anime.id}`,
     {
       fresh: 600,
       keep: 3 * 86400,
-      freshFor: (eps) => (eps.length ? 600 : 900),
+      freshFor: (eps) => (eps.length ? 600 : 120),
+      persist: (eps) => eps.length > 0,
       // A list missing an episode that has aired since is worth a short wait for the new one.
       mustRefresh: (eps) => eps.length > 0 && Math.max(...eps.map((e) => e.number)) < anime.airedEpisodes,
       waitMs: 4000,
