@@ -7,7 +7,7 @@ import ArtPlayerView from "@/components/ArtPlayerView";
 import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
-import ListStatusMenu from "@/components/ListStatusMenu";
+import ListStatusButton from "@/components/ListStatusButton";
 import SideMediaList, { type SideMedia } from "@/components/SideMediaList";
 import type { EpisodeMeta } from "@/lib/extras";
 import type { ProviderEpisodes } from "@/lib/sources";
@@ -702,7 +702,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                   </em>
                 </span>
               </Link>
-              <ListStatusMenu anime={{ id: anime.id, title: anime.title, cover: anime.cover, format: anime.format, episodes: anime.episodes }} />
+              <ListStatusButton item={{ id: anime.id, title: anime.title, cover: anime.cover, format: anime.format, episodes: anime.episodes }} />
             </div>
             {currentMeta?.overview && !isSpoiler(ep) ? (
               <>

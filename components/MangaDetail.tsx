@@ -4,19 +4,10 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { sortChapters, useChapters, type Chapter } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
-import { getLists, isFavorite, setListStatus, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
-import type { ListStatus, MediaId } from "@/lib/state";
-import { openListEditor } from "@/lib/list-editor";
-import Menu, { Icon, MenuItem } from "./Menu";
-
-const STATUSES: { id: ListStatus; label: string; icon: string }[] = [
-  { id: "CURRENT", label: "Reading", icon: "play" },
-  { id: "PLANNING", label: "Plan to read", icon: "bookmark" },
-  { id: "COMPLETED", label: "Completed", icon: "check" },
-  { id: "REPEATING", label: "Re-reading", icon: "rewatch" },
-  { id: "PAUSED", label: "On hold", icon: "pause" },
-  { id: "DROPPED", label: "Dropped", icon: "dropped" },
-];
+import { getLists, isFavorite, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
+import type { MediaId } from "@/lib/state";
+import ListStatusButton from "./ListStatusButton";
+import { Icon } from "./Menu";
 
 function useEntry(id: MediaId) {
   const [entry, setEntry] = useState<ListEntry | null>(null);
@@ -56,7 +47,6 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
   const { chapters } = useChapters(manga.id);
   const { entry, fav, setFav } = useEntry(manga.id);
   const saved: SavedAnime = { ...manga, type: "MANGA" };
-  const status = STATUSES.find((s) => s.id === entry?.status);
   const progress = entry?.progress ?? 0;
   const target = chapters?.length ? nextChapter(chapters, progress) : null;
   const label = !target
@@ -81,37 +71,7 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
       ) : (
         <span className="btn btn--disabled">Not available to read yet</span>
       )}
-      <Menu
-        className="mstatus"
-        label={
-          <>
-            <Icon name={status?.icon ?? "plus"} size={15} /> {status?.label ?? "Add to List"} <Icon name="chevron" size={14} />
-          </>
-        }
-      >
-        {(close) => (
-          <>
-            {STATUSES.map((s) => (
-              <MenuItem
-                key={s.id}
-                icon={<Icon name={s.icon} size={15} />}
-                active={entry?.status === s.id}
-                onClick={() => (setListStatus(saved, s.id), close())}
-              >
-                {s.label}
-              </MenuItem>
-            ))}
-            <MenuItem icon={<Icon name="list" size={15} />} onClick={() => (close(), openListEditor(saved))}>
-              Edit entry…
-            </MenuItem>
-            {entry ? (
-              <MenuItem icon={<Icon name="trash" size={15} />} onClick={() => (setListStatus(saved, null), close())}>
-                Remove from list
-              </MenuItem>
-            ) : null}
-          </>
-        )}
-      </Menu>
+      <ListStatusButton item={saved} className="lstatus--hero" />
       <button
         className={`btn btn--icon ${fav ? "btn--saved" : ""}`}
         aria-label={fav ? "Unfavourite" : "Favourite"}

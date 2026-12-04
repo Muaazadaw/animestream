@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { LIST_EDITOR_EVENT } from "@/lib/list-editor";
 import { isManga, type ListStatus, type SavedAnime } from "@/lib/state";
 import { getCustomLists, getLists, isFavorite, setListEntry, setListStatus, toggleFavorite, toggleInCustomList, type CustomList } from "@/lib/storage";
+import { DateField, StatusField } from "./ListEditorFields";
 import { Icon } from "./Menu";
 
 type Item = SavedAnime & { banner?: string | null };
@@ -64,14 +65,6 @@ export default function ListEditor() {
   const manga = isManga(item);
   const total = (manga ? item.chapters : item.episodes) ?? null;
   const unit = manga ? "Chapters" : "Eps";
-  const statuses: { id: ListStatus; label: string }[] = [
-    { id: "CURRENT", label: manga ? "Reading" : "Watching" },
-    { id: "PLANNING", label: manga ? "Plan to read" : "Planning" },
-    { id: "COMPLETED", label: "Completed" },
-    { id: "REPEATING", label: manga ? "Re-reading" : "Rewatching" },
-    { id: "PAUSED", label: "Paused" },
-    { id: "DROPPED", label: "Dropped" },
-  ];
   const close = () => setItem(null);
 
   function save() {
@@ -120,17 +113,10 @@ export default function ListEditor() {
           </div>
 
           <div className="ledit__grid">
-            <label>
+            <div className="ledit__field">
               <span>Status</span>
-              <select value={status} onChange={(e) => setStatus(e.target.value as ListStatus | "")} className={status ? "" : "is-unset"}>
-                <option value="">Not set</option>
-                {statuses.map((s) => (
-                  <option key={s.id} value={s.id}>
-                    {s.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              <StatusField value={status} onChange={setStatus} manga={manga} />
+            </div>
             <label>
               <span>
                 {unit} progress{total ? ` / ${total}` : ""}
@@ -141,14 +127,14 @@ export default function ListEditor() {
               <span>Score (0–10)</span>
               <input type="number" min={0} max={10} step={0.5} inputMode="decimal" placeholder="Not rated" value={score} onChange={(e) => setScore(e.target.value)} />
             </label>
-            <label>
+            <div className="ledit__field">
               <span>Start date</span>
-              <input type="date" value={start} onChange={(e) => setStart(e.target.value)} />
-            </label>
-            <label>
+              <DateField value={start} onChange={setStart} />
+            </div>
+            <div className="ledit__field">
               <span>End date</span>
-              <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} />
-            </label>
+              <DateField value={end} onChange={setEnd} />
+            </div>
             <label>
               <span>Total {manga ? "rereads" : "rewatches"}</span>
               <input type="number" min={0} inputMode="numeric" placeholder="0" value={repeat} onChange={(e) => setRepeat(e.target.value)} />

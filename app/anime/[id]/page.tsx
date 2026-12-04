@@ -9,7 +9,7 @@ import Countdown from "@/components/Countdown";
 import EpisodeStrip from "@/components/EpisodeStrip";
 import Row from "@/components/Row";
 import Trailer from "@/components/Trailer";
-import WatchlistButton from "@/components/WatchlistButton";
+import ListStatusButton from "@/components/ListStatusButton";
 import InfoLinks from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
@@ -143,8 +143,9 @@ export default async function AnimePage({ params }: Props) {
             ) : (
               <span className="btn btn--disabled">Not yet aired</span>
             )}
-            <WatchlistButton
-              anime={{ id: m.id, title, cover: m.coverImage.large, format: m.format, episodes: m.episodes }}
+            <ListStatusButton
+              item={{ id: m.id, title, cover: m.coverImage.large, format: m.format, episodes: m.episodes }}
+              className="lstatus--hero"
             />
           </div>
           <h3 className="detail__h">Synopsis</h3>
