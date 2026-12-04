@@ -18,7 +18,8 @@
 	"vars": {
 		"ANIFLOW_BASE_URL": "https://mayoi-aniflow-api.vercel.app",
 		"ANIVEXA_BASE_URL": "https://anivexa-api-three.vercel.app",
-		"SELF_HOSTED_BASE_URL": "https://animepahe.pw/",
+		// Empty: no self-hosted episodes (it pointed at animepahe.pw, which has none and answers 403).
+		"SELF_HOSTED_BASE_URL": "",
 		"ENABLE_DEMO_SOURCE": "false"
 	},
 	"assets": {

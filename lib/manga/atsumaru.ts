@@ -5,6 +5,7 @@
 
 import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
+import { proxied } from "../sources/util";
 import { norm } from "./text";
 
 const BASE = "https://atsu.moe";
@@ -21,14 +22,22 @@ const HEADERS = {
  */
 export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
+// Atsumaru refuses Cloudflare's servers (403), so on the live site its API goes through the
+// AniFlow proxy instead. Direct is tried first (it works from home connections); after one
+// refusal this Worker isolate uses the proxy from then on.
+let directBlocked = false;
+
 async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
-  const res = await fetch(`${BASE}${path}`, {
-    headers: referer ? { ...HEADERS, Referer: referer } : HEADERS,
-    next: { revalidate },
-    signal: AbortSignal.timeout(12_000),
-  }).catch(() => null);
-  if (!res?.ok || !res.headers.get("content-type")?.includes("json")) return null;
-  return (await res.json().catch(() => null)) as T | null;
+  const headers = referer ? { ...HEADERS, Referer: referer } : HEADERS;
+  const json = async (res: Response | null) =>
+    res?.ok && res.headers.get("content-type")?.includes("json") ? ((await res.json().catch(() => null)) as T | null) : null;
+  if (!directBlocked) {
+    const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
+    if (res?.status !== 403) return json(res);
+    directBlocked = true;
+  }
+  const res = await fetch(proxied(`${BASE}${path}`, headers), { next: { revalidate }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  return json(res);
 }
 
 type AtDoc = {

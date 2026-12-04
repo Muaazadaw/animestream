@@ -1,7 +1,6 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { background, cached } from "../cache";
 import { withTimeout } from "../timeout";
-import { aniflowProvider } from "./aniflow";
 import { animeAv1Provider } from "./animeav1";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
@@ -20,6 +19,8 @@ import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 // Off for now: Anivexa (lib/sources/anivexa.ts), whose API deployment was disabled (HTTP 402),
 // and AnimeHeaven (lib/sources/animeheaven.ts), whose MP4 hosts refuse cross-site requests from
 // browsers (Sec-Fetch-Site: cross-site → 403) and give datacenter proxies a placeholder clip.
+// Also off: the AniFlow server (lib/sources/aniflow.ts), which took 6 to 11 s on an episode nobody
+// had asked for yet (Dec 2026). AniFlow's proxy (/api/proxy) still carries most servers' video.
 const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
@@ -27,7 +28,6 @@ const PROVIDERS: SourceProvider[] = [
   // s-sub
   anipmProvider,
   animotvslashProvider,
-  aniflowProvider,
   kickassanimeProvider,
   reanimeProvider,
   // other languages

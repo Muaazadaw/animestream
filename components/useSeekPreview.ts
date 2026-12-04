@@ -3,9 +3,10 @@
 // Frame previews over a player's seek bar. None of our sources ship thumbnail sprites, so a
 // hidden second video loads the same stream at its lowest quality and jumps to whatever time
 // the pointer is over; that frame is drawn in a small box above the bar. One jump at a time,
-// always toward the latest position; frames are cached in 2-second steps, a frame every 30
-// seconds is fetched in the background, and the nearest cached frame shows while the exact
-// one loads. Off on low-end phones (it costs data and memory).
+// always toward the latest position; frames are cached in 2-second steps and the nearest
+// cached frame shows while the exact one loads. The hidden video is only created the first
+// time the pointer reaches the bar, and only fetches the frames asked for, so it never
+// competes with the episode itself. Off on low-end phones (it costs data and memory).
 
 import Hls from "hls.js";
 import { useEffect, type RefObject } from "react";
@@ -15,7 +16,6 @@ import type { StreamSource } from "@/lib/sources/types";
 
 const WIDTH = 176;
 const STEP = 2; // seconds per cached frame
-const PREFILL_EVERY = 30; // seconds between frames fetched in the background
 const MAX_CACHED = 240;
 
 /**
@@ -37,29 +37,37 @@ export function useSeekPreview(
     if (!url || perfTier() === "low") return;
     let cancelled = false;
 
-    // The hidden video. It has to be in the document for Media Source playback.
-    const video = document.createElement("video");
-    video.muted = true;
-    video.playsInline = true;
-    video.preload = "auto";
-    video.crossOrigin = "anonymous";
-    video.setAttribute("aria-hidden", "true");
-    Object.assign(video.style, { position: "fixed", left: "-9999px", top: "0", width: "2px", height: "2px", opacity: "0", pointerEvents: "none" });
-    document.body.appendChild(video);
-
+    // The hidden video, created on the first hover. It has to be in the document for Media
+    // Source playback.
+    let video: HTMLVideoElement | null = null;
     let hls: Hls | null = null;
-    if (type === "hls" && Hls.isSupported()) {
-      hls = new Hls({ startLevel: 0, capLevelToPlayerSize: false, maxBufferLength: 2, maxMaxBufferLength: 4, backBufferLength: 0, enableWorker: true });
-      // Lowest quality only: a preview doesn't need more.
-      hls.on(Hls.Events.MANIFEST_PARSED, () => {
-        if (hls) hls.currentLevel = 0;
-      });
-      keepAudioLanguage(hls, audioLang);
-      hls.loadSource(url);
-      hls.attachMedia(video);
-    } else {
-      video.src = url;
-    }
+    const ensureVideo = (): HTMLVideoElement => {
+      if (video) return video;
+      const v = document.createElement("video");
+      video = v;
+      v.muted = true;
+      v.playsInline = true;
+      v.preload = "metadata";
+      v.crossOrigin = "anonymous";
+      v.setAttribute("aria-hidden", "true");
+      Object.assign(v.style, { position: "fixed", left: "-9999px", top: "0", width: "2px", height: "2px", opacity: "0", pointerEvents: "none" });
+      document.body.appendChild(v);
+      if (type === "hls" && Hls.isSupported()) {
+        hls = new Hls({ startLevel: 0, capLevelToPlayerSize: false, maxBufferLength: 2, maxMaxBufferLength: 4, backBufferLength: 0, enableWorker: true });
+        // Lowest quality only: a preview doesn't need more.
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (hls) hls.currentLevel = 0;
+        });
+        keepAudioLanguage(hls, audioLang);
+        hls.loadSource(url);
+        hls.attachMedia(v);
+      } else {
+        v.src = url;
+      }
+      // The frame asked for while the stream was still opening.
+      v.addEventListener("loadedmetadata", () => !busy && jump(), { once: true });
+      return v;
+    };
 
     // The preview box: a canvas, positioned over the bar.
     const box = document.createElement("div");
@@ -74,9 +82,6 @@ export function useSeekPreview(
     let shownStep = -1;
     let wanted = -1;
     let busy = false;
-    // Background fill: a frame every PREFILL_EVERY seconds across the episode, so most
-    // hovers have something (the nearest frame) straight away.
-    let prefill: number[] = [];
 
     const draw = (bmp: CanvasImageSource) => ctx?.drawImage(bmp, 0, 0, canvas.width, canvas.height);
 
@@ -102,14 +107,10 @@ export function useSeekPreview(
     };
 
     const jump = () => {
+      const video = ensureVideo();
       if (cancelled || !video.duration) return;
-      // What the pointer is over comes first, then the background fill.
-      let step = wanted;
+      const step = wanted;
       wanted = -1;
-      if (step < 0) {
-        while (prefill.length && cache.has(prefill[0])) prefill.shift();
-        step = prefill.shift() ?? -1;
-      }
       if (step < 0) return;
       busy = true;
       let settled = false;
@@ -148,16 +149,6 @@ export function useSeekPreview(
       video.currentTime = Math.min(step * STEP + 0.5, video.duration - 0.5);
     };
 
-    video.addEventListener(
-      "loadedmetadata",
-      () => {
-        const last = Math.floor(video.duration / STEP);
-        const every = PREFILL_EVERY / STEP;
-        prefill = Array.from({ length: Math.floor(last / every) + 1 }, (_, i) => i * every);
-        if (!busy) jump();
-      },
-      { once: true },
-    );
 
     // The player builds its seek bar after mounting, so look for it for a while.
     let bar: HTMLElement | null = null;
@@ -165,7 +156,10 @@ export function useSeekPreview(
     // sticks out of them.
     const onMove = (e: PointerEvent) => {
       const root = host.current;
-      if (!bar || !root || !video.duration) return;
+      // The episode's own length, so a hover can place the box before the preview loads.
+      const duration = root?.querySelector<HTMLVideoElement>("video:not([aria-hidden])")?.duration || video?.duration;
+      if (!bar || !root || !duration) return;
+      ensureVideo();
       const r = bar.getBoundingClientRect();
       const h = root.getBoundingClientRect();
       const f = Math.min(1, Math.max(0, (e.clientX - r.left) / r.width));
@@ -174,7 +168,7 @@ export function useSeekPreview(
       box.style.left = `${Math.min(h.width - half, Math.max(half, x))}px`;
       box.style.top = `${r.top - h.top - box.offsetHeight - 34}px`;
       box.classList.add("is-on");
-      const step = Math.floor((f * video.duration) / STEP);
+      const step = Math.floor((f * duration) / STEP);
       if (step !== shownStep) show(step);
     };
     const onLeave = () => box.classList.remove("is-on");
@@ -203,9 +197,11 @@ export function useSeekPreview(
       box.remove();
       for (const bmp of cache.values()) bmp.close();
       hls?.destroy();
-      video.removeAttribute("src");
-      video.load();
-      video.remove();
+      if (video) {
+        video.removeAttribute("src");
+        video.load();
+        video.remove();
+      }
     };
   }, [host, url, type, barSelector, audioLang]);
 }

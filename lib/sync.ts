@@ -2,7 +2,7 @@
 
 // Keeps this browser's library in step with the signed-in account, so
 // "continue watching", positions and lists follow the viewer across devices.
-// Pulls on load, on focus and every minute; pushes shortly after local changes
+// Pulls on load, on focus and every 5 minutes; pushes shortly after local changes
 // (and right away when the tab is hidden or closed).
 
 import { useEffect, useState } from "react";
@@ -20,6 +20,8 @@ let status: SyncStatus = "idle";
 let lastSynced = 0;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
+/** Longest a visible tab goes without syncing when nothing changes locally. */
+const IDLE_SYNC_MS = 5 * 60_000;
 
 function emit() {
   window.dispatchEvent(new Event(AUTH_EVENT));
@@ -122,7 +124,9 @@ export function startSync() {
   window.addEventListener("online", () => syncNow());
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
   window.addEventListener("pagehide", flush);
-  setInterval(() => user && document.visibilityState === "visible" && syncNow(), 60_000);
+  // Changes here are pushed within 15 s and coming back to the tab pulls, so the timer is only a
+  // safety net for another device's changes on a tab left open: at most every 5 minutes.
+  setInterval(() => user && document.visibilityState === "visible" && Date.now() - lastSynced > IDLE_SYNC_MS && syncNow(), 60_000);
 }
 
 /** Create a local account (after an invite) or sign in to one. Returns an error, or null on success. */
