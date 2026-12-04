@@ -125,7 +125,7 @@ export default function Header() {
       </Suspense>
       <aside className="rail">
         <Link href="/" className="rail__logo" aria-label="Mayoi home">
-          <LogoMark size={40} />
+          <LogoMark size={40} tile={false} />
         </Link>
         <nav className="rail__nav">
           {nav.map((n) => (
