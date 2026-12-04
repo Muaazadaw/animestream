@@ -46,14 +46,15 @@ h1, h2, h3 { margin: 0; line-height: 1.2; }
 body { padding-left: var(--rail); }
 .rail {
   position: fixed; inset: 0 auto 0 0; width: var(--rail); z-index: 55; display: flex; flex-direction: column; align-items: center;
-  padding: 12px 0; gap: 18px; border-right: 1px solid rgba(255, 255, 255, 0.06);
-  /* Frosted glass: the home banner runs underneath it. */
-  background: rgba(9, 9, 13, 0.32); backdrop-filter: blur(18px) saturate(1.3); -webkit-backdrop-filter: blur(18px) saturate(1.3);
+  /* Fully transparent with no edge: the page (and the home banner, which runs underneath) shows
+     straight through. A soft shadow behind the icons keeps them readable over bright art. */
+  padding: 14px 0 18px; gap: 26px; background: transparent; border: 0;
+  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.45));
 }
 .rail__logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; transition: transform 0.2s; }
 .rail__logo:hover { transform: scale(1.06); }
 .rail__logo .logo-mark { width: 42px; height: 42px; }
-.rail__nav, .rail__bottom { display: flex; flex-direction: column; gap: 6px; align-items: center; }
+.rail__nav, .rail__bottom { display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .rail__bottom { margin-top: auto; }
 .rail__item {
   display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; color: var(--muted);
@@ -111,7 +112,7 @@ body { padding-left: var(--rail); }
   body { padding-left: 0; padding-bottom: 60px; }
   .rail {
     inset: auto 0 0 0; width: auto; height: 60px; flex-direction: row; justify-content: space-around; padding: 0 6px;
-    border-right: 0; border-top: 1px solid var(--line); background: rgba(11, 11, 16, 0.97);
+    border-right: 0; border-top: 1px solid var(--line); background: rgba(17, 17, 19, 0.97); filter: none; gap: 0;
   }
   .rail__logo, .rail__label { display: none; }
   .rail__nav, .rail__bottom { flex-direction: row; gap: 2px; margin: 0; }
