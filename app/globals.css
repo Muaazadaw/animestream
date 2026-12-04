@@ -1834,6 +1834,10 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .reader--single.fit-w:not(.fit-h) .reader__page, .reader--double.fit-w:not(.fit-h) .reader__page {
   height: 100dvh; overflow-y: auto; align-items: flex-start;
 }
+/* Fit width: a page shorter than the screen sits in the middle (auto margins, which drop to 0
+   when it's taller, so a long page still starts at its top and scrolls). */
+.reader--single.fit-w:not(.fit-h) .reader__page img:not(.reader__preload),
+.reader--double.fit-w:not(.fit-h) .reader__page img:not(.reader__preload) { margin-block: auto; }
 .reader--single.zoomed .reader__page img:not(.reader__preload),
 .reader--double.zoomed .reader__page img:not(.reader__preload) { height: calc(100dvh * var(--zoom)); }
 .reader__dim { position: fixed; inset: 0; z-index: 35; background: #000; pointer-events: none; }
