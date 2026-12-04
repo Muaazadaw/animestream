@@ -41,6 +41,8 @@ type Props = {
   recommendations: SideMedia[];
   providers: ProviderEpisodes[];
   meta: Record<number, EpisodeMeta>;
+  /** The show's wide backdrop and English title logo (TMDB / TVDB), for the loading screen and spoiler cover. */
+  art: { backdrop: string | null; logo: string | null };
   seasons: Season[];
   initialEp: number | null;
   initialSource: string | null;
@@ -61,7 +63,7 @@ function formatDate(d?: string) {
     : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export default function WatchClient({ anime, related, recommendations, providers, meta, seasons, initialEp, initialSource, initialAudio }: Props) {
+export default function WatchClient({ anime, related, recommendations, providers, meta, art, seasons, initialEp, initialSource, initialAudio }: Props) {
   const [synopsisOpen, setSynopsisOpen] = useState(false);
   const [upscale, setUpscale] = useState<UpscaleMode>("off");
   const [playerKind, setPlayerKindState] = useState<PlayerKind>("plyr");
@@ -91,6 +93,11 @@ export default function WatchClient({ anime, related, recommendations, providers
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [prefs, setPrefsState] = useState({ autoplay: true, autoStart: true, autoSkip: false, hideSpoilers: true });
+  // The show's backdrop (never an episode still) for the loading screen and the spoiler cover.
+  const coverArt = art.backdrop ?? anime.banner;
+  // With spoilers hidden, the player shows that cover instead of the episode's still and waits
+  // for a click rather than starting by itself.
+  const spoilerSafe = prefs.hideSpoilers;
   const [filter, setFilter] = useState("");
   const [chunk, setChunk] = useState(0);
   const [desc, setDesc] = useState(false);
@@ -203,8 +210,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   // Automatic server switching: a server that can't load this episode, takes too long to
   // answer, errors, never shows a picture, plays a placeholder clip, or sits buffering is
   // swapped for the next one below it on the Provider list (wrapping round to the top) that
-  // has the episode in this audio, and so on until one plays. Each server is tried once per
-  // episode. Where it lands becomes this show's server next time (unless one was picked by hand).
+  // has the episode in this audio, and so on until one plays (non-English servers last). Each
+  // server is tried once per episode. Where it lands becomes this show's server next time
+  // (unless one was picked by hand).
   const tried = useRef(new Set<string>());
   const manual = useRef(false);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
@@ -225,7 +233,10 @@ export default function WatchClient({ anime, related, recommendations, providers
     tried.current.add(sourceId);
     const at = providers.findIndex((p) => p.id === sourceId);
     const below = [...providers.slice(at + 1), ...providers.slice(0, Math.max(at, 0))];
-    const alt = below.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
+    // Servers in other languages ("AnimeAV1 (ESP)", "AnimeSaturn (ITA)") only once every English one has failed.
+    const foreign = (p: ProviderEpisodes) => /\((?:ESP|ITA)\)/.test(p.name);
+    const order = [...below.filter((p) => !foreign(p)), ...below.filter(foreign)];
+    const alt = order.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
     if (!alt) return false;
     setSwitchNote(`${provider.name} ${why}, so it switched to ${alt.name}.`);
     setSourceId(alt.id);
@@ -250,7 +261,8 @@ export default function WatchClient({ anime, related, recommendations, providers
         if (!failOver("played a placeholder instead of the episode")) setError("This server only has a placeholder for this episode.");
         return;
       }
-      if (!ok && video && video.readyState >= 2) {
+      // Metadata is enough to know the stream works: a player waiting behind its cover has no picture yet.
+      if (!ok && video && video.readyState >= 1) {
         ok = true;
         // Landed on a working server after a switch: start here next time.
         if (tried.current.size && !manual.current) setPrefs({ sourceFor: { ...getPrefs().sourceFor, [anime.id]: sourceId } });
@@ -399,11 +411,12 @@ export default function WatchClient({ anime, related, recommendations, providers
             playerKind === "artplayer" ? (
               <ArtPlayerView
                 stream={playing ?? stream}
-                poster={currentMeta?.image ?? current?.thumbnail ?? anime.banner ?? undefined}
+                poster={spoilerSafe ? coverArt ?? undefined : currentMeta?.image ?? current?.thumbnail ?? coverArt ?? undefined}
                 startAt={startAt}
                 autoSkip={prefs.autoSkip}
                 autoplayNext={prefs.autoplay}
-                autoStart={prefs.autoStart}
+                autoStart={spoilerSafe ? false : prefs.autoStart}
+                cover={spoilerSafe ? { image: coverArt, logo: art.logo, title: anime.title } : null}
                 hasNext={!!next}
                 onNext={() => next && setEp(next.number)}
                 upscale={upscale}
@@ -423,11 +436,12 @@ export default function WatchClient({ anime, related, recommendations, providers
             ) : (
               <Player
                 stream={playing ?? stream}
-                poster={currentMeta?.image ?? current?.thumbnail ?? anime.banner ?? undefined}
+                poster={spoilerSafe ? coverArt ?? undefined : currentMeta?.image ?? current?.thumbnail ?? coverArt ?? undefined}
                 startAt={startAt}
                 autoSkip={prefs.autoSkip}
                 autoplayNext={prefs.autoplay}
-                autoStart={prefs.autoStart}
+                autoStart={spoilerSafe ? false : prefs.autoStart}
+                cover={spoilerSafe ? { image: coverArt, logo: art.logo, title: anime.title } : null}
                 hasNext={!!next}
                 onNext={() => next && setEp(next.number)}
                 upscale={upscale}
@@ -446,7 +460,12 @@ export default function WatchClient({ anime, related, recommendations, providers
               />
             )
           ) : (
-            <div className="player player--placeholder">
+            <div className="player player--placeholder" style={coverArt ? { backgroundImage: `url(${coverArt})` } : undefined}>
+              {/* While the stream is found: the show's backdrop and logo, like the cover. */}
+              {loading && art.logo ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="pcover__logo" src={art.logo} alt="" draggable={false} />
+              ) : null}
               {loading ? <div className="spinner" /> : null}
               {error ? (
                 <div className="player__error">

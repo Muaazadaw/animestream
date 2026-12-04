@@ -13,6 +13,9 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The home page shows its layout straight away and fills in as each part loads, instead of a spinner then everything at once.",
       "Sharper home banners (full-size artwork) with English title logos; the banner dims behind the page as you scroll.",
       "See-through sidebar and top bar, and a slim scrollbar.",
+      "New anime page layout: big title, synopsis, an episode strip, and About next to the characters.",
+      "Spoiler-safe: unwatched episodes' stills and titles are hidden, and the player shows the show's art and waits for you to press play.",
+      "The player's loading screen shows the show's logo over its artwork.",
     ],
   },
   {

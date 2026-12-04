@@ -247,9 +247,39 @@ body { padding-left: var(--rail); }
 .detail__main {
   position: relative; margin-top: -160px; display: grid; grid-template-columns: 220px 1fr 260px; gap: 32px; align-items: start;
 }
+/* Anime pages: cover and info only; the facts sit lower down, beside the cast. */
+.detail__main--wide { grid-template-columns: 210px minmax(0, 1fr); gap: 36px; }
 .detail__cover { width: 100%; border-radius: var(--radius); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6); }
 .detail__info { display: flex; flex-direction: column; gap: 12px; padding-top: 70px; }
-.detail__info h1 { font-size: clamp(26px, 3.5vw, 40px); }
+.detail__info h1 { font-size: clamp(30px, 4.4vw, 54px); font-weight: 800; letter-spacing: -0.02em; line-height: 1.05; }
+.detail__h { font-size: 16px; font-weight: 700; margin: 6px 0 -4px; }
+/* "Airing · TV · Fall 2026 · 24 min · ★ 7.8" */
+.dmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; color: var(--muted); font-size: 14px; font-weight: 600; }
+.dmeta span { display: inline-flex; align-items: center; gap: 6px; }
+.dmeta__status { color: var(--text); }
+.dmeta__status--releasing { color: #4ade80; }
+.dmeta__status--not_yet_released { color: #60a5fa; }
+/* About this anime beside the cast. */
+.dabout { display: grid; grid-template-columns: minmax(260px, 340px) minmax(0, 1fr); gap: 36px; align-items: start; margin: 36px 0; }
+.dabout__facts h2 { font-size: 20px; margin-bottom: 14px; }
+.dabout__facts .facts { margin-top: 0; }
+.dabout__facts .detail__h { margin: 18px 0 10px; }
+.dabout__cast > .row { margin: 0; }
+/* Episode strip: 16:9 stills with glass badges. */
+.epcard .card__img { position: relative; display: block; }
+.epcard .card__img::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(0, 0, 0, 0.45), transparent 45%); pointer-events: none; }
+.epcard__blank { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 800; color: var(--muted); background: var(--bg-3); }
+.epcard__pill {
+  position: absolute; z-index: 2; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 800; color: #fff;
+  background: rgba(10, 10, 12, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.epcard__pill--ep { top: 8px; left: 8px; }
+.epcard__pill--len { bottom: 8px; right: 8px; }
+.epcard .card__meta { font-size: 12px; }
+/* Spoilers (episodes past the viewer's progress): blurred still, "Hidden spoiler" over it. */
+.epcard .card__img.is-hidden img { filter: blur(14px) brightness(0.55); transform: scale(1.15); }
+.epcard .card__img.is-hidden .epc__spoiler { z-index: 1; }
+.row__tools .icon-btn.is-on { color: var(--text); background: var(--bg-3); }
 .detail__native { color: var(--muted); }
 .detail__desc { white-space: pre-line; color: #cfcfdc; margin: 4px 0; max-width: 820px; }
 .airing { color: var(--accent); font-weight: 600; }
@@ -261,8 +291,9 @@ body { padding-left: var(--rail); }
 .facts span { color: var(--muted); }
 .facts strong { text-align: right; font-weight: 600; }
 @media (max-width: 1000px) {
-  .detail__main { grid-template-columns: 160px 1fr; }
+  .detail__main, .detail__main--wide { grid-template-columns: 160px minmax(0, 1fr); }
   .facts { grid-column: 1 / -1; margin-top: 0; }
+  .dabout { grid-template-columns: 1fr; }
 }
 @media (max-width: 640px) {
   .detail__banner { height: 240px; }
@@ -282,7 +313,7 @@ body { padding-left: var(--rail); }
 .char img { width: 56px; height: 76px; object-fit: cover; }
 .char div { display: flex; flex-direction: column; font-size: 14px; }
 .char span { color: var(--muted); font-size: 12px; }
-.trailer { aspect-ratio: 16 / 9; max-width: 880px; border-radius: var(--radius); overflow: hidden; background: #000; }
+.trailer { aspect-ratio: 16 / 9; max-width: 560px; border-radius: var(--radius); overflow: hidden; background: #000; }
 .trailer iframe { width: 100%; height: 100%; border: 0; }
 .trailer__poster { width: 100%; height: 100%; border: 0; background-size: cover; background-position: center; cursor: pointer; display: grid; place-items: center; }
 .trailer__play {
@@ -342,7 +373,35 @@ body { padding-left: var(--rail); }
 }
 .player:fullscreen { border-radius: 0; aspect-ratio: auto; }
 .player video { width: 100%; height: 100%; background: #000; }
-.player--placeholder { border: 1px solid var(--line); }
+.player--placeholder {
+  border: 1px solid var(--line); background-size: cover; background-position: center;
+  grid-auto-flow: row; align-content: center; gap: 18px;
+}
+/* The show's backdrop behind the loading spinner, dimmed like the cover, with its title logo dead
+   centre and the spinner below it. */
+.player--placeholder::before { content: ""; position: absolute; inset: 0; background: rgba(14, 16, 28, 0.66); }
+.player--placeholder > * { position: relative; }
+.player--placeholder > .pcover__logo {
+  position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+  width: min(52%, 480px); max-height: 42%; object-fit: contain; animation: pcover-in 0.4s ease-out;
+}
+.player--placeholder:has(> .pcover__logo) > .spinner { position: absolute; left: 50%; bottom: 13%; margin-left: -21px; }
+@keyframes pcover-in { from { opacity: 0; } }
+/* Spoiler-safe cover: show backdrop, dimmed, with the title logo and a play button. */
+.pcover {
+  position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; align-content: center; gap: 18px;
+  padding: 0; border: 0; cursor: pointer; pointer-events: auto; color: #fff;
+  background: #000 center / cover no-repeat;
+}
+.pcover::before { content: ""; position: absolute; inset: 0; background: linear-gradient(rgba(14, 16, 28, 0.58), rgba(14, 16, 28, 0.72)); }
+.pcover > * { position: relative; }
+.pcover__logo { filter: drop-shadow(0 4px 20px rgba(0, 0, 0, 0.6)); }
+.pcover__play {
+  display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; padding-left: 3px;
+  background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.3);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform 0.2s, background 0.2s;
+}
+.pcover:hover .pcover__play { transform: scale(1.08); background: rgba(255, 255, 255, 0.24); }
 /* Watch: quick toggles under the player (Autoplay, Auto Skip, Auto Next, Shortcuts, Lights, player). */
 .watch__toggles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); width: fit-content; max-width: 100%; }
 .watch__toggle {
@@ -963,12 +1022,11 @@ video::cue {
 
 
 /* Home: hero */
-/* The hero is about two thirds of the screen. On desktop the pinned banner fills the whole window,
-   so the art carries on, softly dimmed, behind the first rows instead of ending in solid black. */
+/* The hero is about two thirds of the screen; the pinned banner is the same size and fades into
+   the page at its bottom edge, so bright art never sits behind the rows. */
 :root { --hero-h: 70svh; --hero-min: 480px; }
-.hero { height: var(--hero-h); min-height: var(--hero-min); }
-.hero__banner { height: 100svh; min-height: var(--hero-min); }
-.hero__banner::after { background: linear-gradient(to bottom, transparent 45%, rgba(17, 17, 19, 0.4) 72%, rgba(17, 17, 19, 0.72) 100%); }
+.hero, .hero__banner { height: var(--hero-h); min-height: var(--hero-min); }
+.hero__banner::after { background: linear-gradient(to bottom, transparent 55%, rgba(17, 17, 19, 0.6) 82%, var(--bg) 100%); }
 /* Keep the art bright: only a narrow strip on the left and the band behind the text are darkened. */
 .hero__shade {
   background: linear-gradient(90deg, rgba(11, 11, 16, 0.7), transparent 9rem),
@@ -1008,9 +1066,6 @@ video::cue {
 }
 @media (max-width: 760px) {
   :root { --hero-h: 68svh; --hero-min: 440px; }
-  /* Phones: the banner is the hero's size and fades into the page under the text. */
-  .hero__banner { height: var(--hero-h); }
-  .hero__banner::after { background: linear-gradient(to bottom, transparent 50%, var(--bg)); }
   .hero__content { bottom: 56px; }
   .hero__logo { max-height: 110px; }
   .hero__chips span { font-size: 12px; padding: 3px 10px; }

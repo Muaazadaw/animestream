@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getAnime, getSeasonChain, prettyEnum, titleOf, type MediaCard } from "@/lib/anilist";
 import type { SideMedia } from "@/components/SideMediaList";
-import { getEpisodeMeta } from "@/lib/extras";
+import { getEpisodeMeta, getShowArt } from "@/lib/extras";
 import { episodesFor, toAnimeRef, withTimeout } from "@/lib/sources";
 import WatchClient, { type Season } from "./WatchClient";
 
@@ -26,9 +26,11 @@ export default async function WatchPage({ params, searchParams }: Props) {
 
   const title = titleOf(m.title);
   // Episode titles/stills are nice to have: don't wait more than a few seconds for them.
-  const [providers, meta] = await Promise.all([
+  const [providers, meta, art] = await Promise.all([
     episodesFor(toAnimeRef(m)),
     withTimeout(getEpisodeMeta(m), 4000, "episode details").catch(() => ({})),
+    // The show's backdrop and logo: the player's loading screen and spoiler-safe cover.
+    withTimeout(getShowArt(m), 4000, "show art").catch(() => ({ backdrop: null, logo: null })),
   ]);
 
   // The whole franchise through prequels and sequels, in release order.
@@ -98,6 +100,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
       recommendations={recommendations}
       providers={providers}
       meta={meta}
+      art={art}
       seasons={seasons}
       initialAudio={sp.audio === "dub" ? "dub" : sp.audio === "sub" ? "sub" : null}
       initialEp={Number(sp.ep) || null}

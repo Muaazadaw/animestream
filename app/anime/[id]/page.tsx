@@ -1,16 +1,20 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
 import Artwork from "@/components/Artwork";
 import Characters from "@/components/Characters";
 import Countdown from "@/components/Countdown";
+import EpisodeStrip from "@/components/EpisodeStrip";
 import Row from "@/components/Row";
 import Trailer from "@/components/Trailer";
 import WatchlistButton from "@/components/WatchlistButton";
 import InfoLinks from "@/components/InfoLinks";
-import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds } from "@/lib/extras";
+import { ReadMore } from "@/components/MangaDetail";
+import { Icon } from "@/components/Menu";
+import { RowSkeleton } from "@/components/Skeletons";
+import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds, type EpisodeMeta } from "@/lib/extras";
 import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 
 type Props = { params: Promise<{ id: string }> };
@@ -30,8 +34,33 @@ async function AnimeCharacters({ id }: { id: number }) {
   return characters.length > 0 ? <Characters characters={characters} /> : null;
 }
 
+// Episode titles and stills (ani.zip), shared by the episode strip and the artwork.
+const episodeMeta = cache((m: MediaDetail) => getEpisodeMeta(m).catch(() => ({}) as Record<number, EpisodeMeta>));
+
+/** The aired episodes, newest first, as thumbnails that open the player. */
+async function AnimeEpisodes({ m }: { m: MediaDetail }) {
+  const aired = airedEpisodes(m);
+  if (aired < 1) return null;
+  const meta = await episodeMeta(m);
+  const numbers = Array.from({ length: Math.min(aired, 30) }, (_, i) => aired - i);
+  const date = (d?: string) =>
+    d ? new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : null;
+  return (
+    <EpisodeStrip
+      animeId={m.id}
+      duration={m.duration ?? null}
+      episodes={numbers.map((n) => ({
+        number: n,
+        title: meta[n]?.title ?? null,
+        image: meta[n]?.image ?? null,
+        date: date(meta[n]?.airDate),
+      }))}
+    />
+  );
+}
+
 async function AnimeArtwork({ m }: { m: MediaDetail }) {
-  const artwork = await getEpisodeMeta(m)
+  const artwork = await episodeMeta(m)
     .then((eps) => getArtwork(m, eps))
     .catch(() => null);
   return artwork ? <Artwork images={artwork} /> : null;
@@ -68,6 +97,8 @@ export default async function AnimePage({ params }: Props) {
     ["Popularity", m.popularity?.toLocaleString() ?? null],
   ];
 
+  const status = m.status === "RELEASING" ? "Airing" : m.status === "NOT_YET_RELEASED" ? "Upcoming" : prettyEnum(m.status);
+
   return (
     <div className="detail">
       <div
@@ -77,26 +108,27 @@ export default async function AnimePage({ params }: Props) {
           backgroundColor: m.coverImage.color ?? undefined,
         }}
       />
-      <div className="container detail__main">
+      <div className="container detail__main detail__main--wide">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="detail__cover" src={m.coverImage.extraLarge ?? m.coverImage.large ?? undefined} alt={title} />
         <div className="detail__info">
-          {/* Format, year, status, score and season, tinted with the cover's colour. */}
-          <div className="dchips" style={{ "--chip": m.coverImage.color ?? "#c8935a" } as React.CSSProperties}>
-            {m.format ? <span>{prettyEnum(m.format)}</span> : null}
-            {m.seasonYear ?? m.startDate.year ? <span>{m.seasonYear ?? m.startDate.year}</span> : null}
-            {m.status ? <span>{m.status === "RELEASING" ? "Airing" : m.status === "NOT_YET_RELEASED" ? "Upcoming" : prettyEnum(m.status)}</span> : null}
-            {m.averageScore ? <span>{m.averageScore}%</span> : null}
-            {m.season ? <span>{prettyEnum(m.season)}</span> : null}
-          </div>
           <h1>{title}</h1>
           {m.title.native ? <div className="detail__native">{m.title.native}</div> : null}
-          <div className="hero__genres">
-            {m.genres.map((g) => (
-              <Link key={g} className="chip" href={`/search?genres=${encodeURIComponent(g)}`}>
-                {g}
-              </Link>
-            ))}
+          {/* Status, format, season, length and score on one line. */}
+          <div className="dmeta">
+            {status ? <span className={`dmeta__status dmeta__status--${m.status?.toLowerCase()}`}>{status}</span> : null}
+            {m.format ? (
+              <span>
+                <Icon name="monitor" size={14} /> {prettyEnum(m.format)}
+              </span>
+            ) : null}
+            {m.season || m.seasonYear ? (
+              <span>
+                <Icon name="calendar" size={14} /> {[prettyEnum(m.season), m.seasonYear].filter(Boolean).join(" ")}
+              </span>
+            ) : null}
+            {m.duration ? <span>{m.duration} min</span> : null}
+            {m.averageScore ? <span>★ {(m.averageScore / 10).toFixed(1)}</span> : null}
           </div>
           {m.nextAiringEpisode ? (
             <div className="airing">
@@ -105,8 +137,8 @@ export default async function AnimePage({ params }: Props) {
           ) : null}
           <div className="hero__actions">
             {aired > 0 ? (
-              <Link href={`/watch/${m.id}`} className="btn btn--primary">
-                ▶ Watch now
+              <Link href={`/watch/${m.id}`} className="hbtn hbtn--white">
+                <Icon name="play" size={16} /> Watch Now
               </Link>
             ) : (
               <span className="btn btn--disabled">Not yet aired</span>
@@ -115,30 +147,55 @@ export default async function AnimePage({ params }: Props) {
               anime={{ id: m.id, title, cover: m.coverImage.large, format: m.format, episodes: m.episodes }}
             />
           </div>
-          <p className="detail__desc">{plainText(m.description)}</p>
+          <h3 className="detail__h">Synopsis</h3>
+          <ReadMore text={plainText(m.description)} />
           {/* The page shows straight away; the slower lookups stream in. */}
           <Suspense fallback={<InfoLinks kind="anime" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
             <AnimeLinks id={m.id} idMal={m.idMal ?? null} title={title} />
           </Suspense>
         </div>
-        <aside className="facts">
-          {facts
-            .filter(([, v]) => v !== null && v !== "")
-            .map(([k, v]) => (
-              <div key={k}>
-                <span>{k}</span>
-                <strong>{v}</strong>
-              </div>
-            ))}
-        </aside>
       </div>
 
       <div className="container">
-        {m.trailer?.site === "youtube" ? <Trailer youtubeId={m.trailer.id} title={title} /> : null}
-
-        <Suspense fallback={null}>
-          <AnimeCharacters id={m.id} />
+        <Suspense fallback={<RowSkeleton />}>
+          <AnimeEpisodes m={m} />
         </Suspense>
+
+        {/* About on the left, the cast beside it. */}
+        <div className="dabout">
+          <section className="dabout__facts">
+            <h2>About this anime</h2>
+            <div className="facts">
+              {facts
+                .filter(([, v]) => v !== null && v !== "")
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <span>{k}</span>
+                    <strong>{v}</strong>
+                  </div>
+                ))}
+            </div>
+            {m.genres.length ? (
+              <>
+                <h3 className="detail__h">Genres</h3>
+                <div className="hero__genres">
+                  {m.genres.map((g) => (
+                    <Link key={g} className="chip" href={`/search?genres=${encodeURIComponent(g)}`}>
+                      {g}
+                    </Link>
+                  ))}
+                </div>
+              </>
+            ) : null}
+          </section>
+          <div className="dabout__cast">
+            <Suspense fallback={null}>
+              <AnimeCharacters id={m.id} />
+            </Suspense>
+          </div>
+        </div>
+
+        {m.trailer?.site === "youtube" ? <Trailer youtubeId={m.trailer.id} title={title} /> : null}
 
         <Suspense fallback={null}>
           <AnimeArtwork m={m} />

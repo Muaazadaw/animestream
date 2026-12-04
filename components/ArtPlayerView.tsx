@@ -8,6 +8,7 @@ import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@
 import { hlsBuffers, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
+import PlayerCover, { type CoverArt } from "./PlayerCover";
 import { useSeekPreview } from "./useSeekPreview";
 
 // The same player features as Player.tsx (Plyr), built on ArtPlayer
@@ -26,6 +27,8 @@ type Props = {
   onNext: () => void;
   onProgress: (time: number, duration: number) => void;
   upscale?: UpscaleMode;
+  /** Spoiler-safe cover (show backdrop + logo) shown until the video starts; null for none. */
+  cover?: CoverArt | null;
 };
 
 // Fansub look, like the Plyr captions: bold white text with a black outline.
@@ -47,6 +50,7 @@ export default function ArtPlayerView({
   onNext,
   onProgress,
   upscale = "off",
+  cover = null,
 }: Props) {
   const hostRef = useRef<HTMLDivElement>(null);
   const artRef = useRef<Artplayer | null>(null);
@@ -55,6 +59,8 @@ export default function ArtPlayerView({
   const [skip, setSkip] = useState<"intro" | "outro" | null>(null);
   const [nextIn, setNextIn] = useState<number | null>(null);
   const [a4k, setA4k] = useState<{ on: boolean; error: string | null }>({ on: false, error: null });
+  // Whether this stream has started playing (the spoiler cover stays until then).
+  const [started, setStarted] = useState(false);
   const skipped = useRef({ intro: false, outro: false });
   const lastSaved = useRef(0);
   const cb = useRef({ onProgress, onNext, autoSkip, autoplayNext, hasNext, stream, upscale });
@@ -75,6 +81,7 @@ export default function ArtPlayerView({
     setNextIn(null);
     setError(null);
     setLayer(null);
+    setStarted(false);
 
     const src = stream.sources[0];
     if (!src) {
@@ -211,6 +218,7 @@ export default function ArtPlayerView({
         },
       });
       artRef.current = art;
+      art.video.addEventListener("play", () => setStarted(true));
       // A plain video file that can't be fetched or decoded (HLS reports its own errors above).
       if (src.type === "mp4") art.video.addEventListener("error", () => setError("This video failed to load."), { once: true });
 
@@ -337,6 +345,7 @@ export default function ArtPlayerView({
       <div className="player player--art">
         <div ref={hostRef} className="player__host" />
         {error ? <div className="player__error">{error}</div> : null}
+        {cover && !started && !error ? <PlayerCover art={cover} onPlay={() => void artRef.current?.video.play().catch(() => {})} /> : null}
       </div>
       {layer
         ? createPortal(
