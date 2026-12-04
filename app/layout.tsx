@@ -49,8 +49,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <footer className="footer">
           <FooterLinks />
           <p>
-            Mayoi · Anime data from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a>.
-            This site does not host any files on its servers unless configured by the site owner.
+            Mayoi · Anime data from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a>, title logos from{" "}
+            <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">TMDB</a> (this product uses the TMDB API but is
+            not endorsed or certified by TMDB). This site does not host any files on its servers unless configured by the site owner.
           </p>
           <p className="footer__ver" title={`Last updated ${UPDATED}`}>
             <span>v{VERSION}</span> · {UPDATES.toLocaleString()} updates
