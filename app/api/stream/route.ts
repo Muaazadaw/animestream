@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { hlsLink } from "@/lib/hls-link";
+import { hlsLink, subsLink } from "@/lib/hls-link";
 import { animeRef, findProvider, tracked, withTimeout } from "@/lib/sources";
 import type { Stream } from "@/lib/sources/types";
 
@@ -21,7 +21,11 @@ async function withBest(stream: Stream): Promise<Stream> {
       return { ...s, best: await hlsLink(s.url, "", { best: true, direct: true }) };
     }),
   ).catch(() => stream.sources);
-  return { ...stream, sources };
+  // Subtitles through the subtitle route, which drops ASS drawing commands left in as text.
+  const subtitles = await Promise.all(
+    (stream.subtitles ?? []).map(async (t) => (/^https:\/\//.test(t.url) ? { ...t, url: await subsLink(t.url) } : t)),
+  ).catch(() => stream.subtitles);
+  return { ...stream, sources, ...(subtitles ? { subtitles } : {}) };
 }
 
 // GET /api/stream?id=<anilistId>&ep=<number>&source=<providerId>&audio=<sub|dub>

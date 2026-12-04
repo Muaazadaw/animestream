@@ -23,6 +23,7 @@ const OPEN = [
   /^\/api\/(auth|gate|admin)$/,
   /^\/api\/health$/, // secret-free uptime/storage check
   /^\/api\/hls$/, // signed video links (see lib/hls-link), loaded by the strm.cx player's iframe without the login
+  /^\/api\/subs$/, // signed subtitle links, also loaded by the strm.cx player
 ];
 
 export async function middleware(req: NextRequest) {
