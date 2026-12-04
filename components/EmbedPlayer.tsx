@@ -56,7 +56,12 @@ function sessionFor(stream: Stream, p: Props, plain = false) {
       type: source.type === "mp4" ? "video/mp4" : "application/x-mpegurl",
       initialTime: p.startAt && p.startAt > 5 ? p.startAt : 0,
     },
-    media: { title: (p.title ?? "Episode").slice(0, 500), ...(p.poster ? { poster: absolute(p.poster) } : {}) },
+    media: {
+      title: (p.title ?? "Episode").slice(0, 500),
+      ...(p.poster ? { poster: absolute(p.poster) } : {}),
+      // Timeline preview pictures, when the server has them.
+      ...(stream.thumbnails ? { thumbnails: absolute(stream.thumbnails) } : {}),
+    },
     tracks: subs.slice(0, 100).map((t) => ({
       src: absolute(t.url),
       label: t.label.slice(0, 250),

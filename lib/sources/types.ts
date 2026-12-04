@@ -60,6 +60,8 @@ export type Stream = {
   /** Start with subtitles off (dubs); the tracks stay available in the player. Set by the watch page. */
   captionsOff?: boolean;
   subtitles?: SubtitleTrack[];
+  /** A WebVTT file of timeline preview pictures (sprite sheet), when the source has one. */
+  thumbnails?: string;
   intro?: TimeRange;
   outro?: TimeRange;
 };

@@ -141,15 +141,19 @@ async function vidplay(show: Show, ep: Episode, audio: Audio) {
   if (!id) return null;
   const json = await get(new URL(`getSources?id=${encodeURIComponent(id)}`, embed).href, { Referer: embed, Accept: "application/json" });
   let hls = "";
+  let thumbnails: string | undefined;
   try {
-    const s = (JSON.parse(json ?? "") as { sources?: unknown }).sources;
+    const data = JSON.parse(json ?? "") as { sources?: unknown; tracks?: { file?: string; kind?: string }[] };
+    const s = data.sources;
     hls = typeof s === "string" ? s : Array.isArray(s) ? String((s[0] as { file?: string })?.file ?? s[0] ?? "") : "";
+    // Its timeline preview pictures (a sprite sheet, open to any site).
+    thumbnails = data.tracks?.find((t) => t.kind === "thumbnails" && /^https:\/\//.test(t.file ?? ""))?.file;
   } catch {
     return null;
   }
   if (!/^https:\/\//.test(hls)) return null;
   const range = (r?: number[]) => (r && r[1] > r[0] ? { start: r[0], end: r[1] } : undefined);
-  return { hls, intro: range(source?.skip_data?.intro), outro: range(source?.skip_data?.outro) };
+  return { hls, thumbnails, intro: range(source?.skip_data?.intro), outro: range(source?.skip_data?.outro) };
 }
 
 export const aniwavesProvider: SourceProvider = {
@@ -176,6 +180,7 @@ export const aniwavesProvider: SourceProvider = {
     return {
       sources: [{ url: await hlsLink(v.hls, PLAYER_REFERER), type: "hls", quality: "auto", hardSub: audio === "sub" }],
       subtitles: [],
+      ...(v.thumbnails ? { thumbnails: v.thumbnails } : {}),
       ...(v.intro ? { intro: v.intro } : {}),
       ...(v.outro ? { outro: v.outro } : {}),
     };
