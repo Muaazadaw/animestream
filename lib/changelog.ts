@@ -10,6 +10,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "Manga chapter lists no longer wait on slow sources: they show within a few seconds, and the rest join on your next visit.",
       "AnimeHeaven is off for now: its videos no longer play on other sites.",
       "Fixed the player staying blank on some servers and on iPhone.",
+      "The home page shows its layout straight away and fills in as each part loads, instead of a spinner then everything at once.",
+      "Home banners use AniList's own wide banners.",
     ],
   },
   {

@@ -1,0 +1,57 @@
+// Placeholders in the shape of the real page, shown while a section is still loading, so a
+// page appears at once and fills in piece by piece instead of sitting behind a spinner.
+
+/** The home page's banner carousel. */
+export function HeroSkeleton() {
+  return (
+    <section className="hero" aria-busy="true" aria-label="Loading">
+      <div className="hero__banner skel" style={{ borderRadius: 0 }} />
+    </section>
+  );
+}
+
+/** A row of poster cards, like components/Row with AnimeCards. */
+export function RowSkeleton({ cards = 8 }: { cards?: number }) {
+  return (
+    <section className="row" aria-busy="true">
+      <div className="row__head">
+        <div className="skel skel--line" style={{ width: 200, height: 20 }} />
+      </div>
+      <div className="row__track">
+        {Array.from({ length: cards }, (_, i) => (
+          <div key={i} className="card">
+            <div className="card__img skel" />
+            <div className="skel skel--line" style={{ width: "80%" }} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** A side list such as Top Airing (components/SideList). */
+export function SideListSkeleton({ items = 5 }: { items?: number }) {
+  return (
+    <section className="slist" aria-busy="true">
+      <div className="skel skel--line" style={{ width: 140, height: 18 }} />
+      {Array.from({ length: items }, (_, i) => (
+        <div key={i} className="skel" style={{ height: 64, borderRadius: 10 }} />
+      ))}
+    </section>
+  );
+}
+
+/** Everything below the home banner. */
+export function HomeRowsSkeleton() {
+  return (
+    <>
+      <RowSkeleton />
+      <div className="home__lists">
+        <SideListSkeleton />
+        <SideListSkeleton />
+      </div>
+      <RowSkeleton />
+      <RowSkeleton />
+    </>
+  );
+}
