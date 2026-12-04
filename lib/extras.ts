@@ -125,20 +125,48 @@ async function tmdbArt(tmdbId: string, movie: boolean): Promise<{ logo: string |
 const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
 
 /**
- * A show's TMDB id by title, for new shows ani.zip hasn't mapped yet: an exact title match
- * (English or romaji) of an animated show from about the right year.
+ * The title without a season label: "The Ramparts of Ice Season 2", "Koori no Jouheki 2nd
+ * Season", "… Part 2", "… Cour 2", "… II" → the show's own title. TMDB keeps every season under
+ * one show, so a later season's AniList title finds nothing there. Null when there's no label.
+ */
+function withoutSeason(name: string): string | null {
+  const base = name
+    .replace(/[\s:,-]*(?:(?:season|part|cour)\s*\d+|\d+(?:st|nd|rd|th)\s+(?:season|part|cour)|(?:the\s+)?(?:final|last)\s+season|ii+)\s*$/i, "")
+    .trim();
+  return base && base !== name.trim() ? base : null;
+}
+
+type TmdbResult = { id: number; name?: string; title?: string; original_name?: string; original_title?: string; first_air_date?: string; release_date?: string; genre_ids?: number[] };
+
+/**
+ * A show's TMDB id by title, for shows ani.zip hasn't mapped: an exact title match (English or
+ * romaji) of an animated show from about the right year. For a later season the title without its
+ * season label, or before a colon, is tried next, matching a show that started that year or before.
  */
 async function findTmdb(names: string[], year: number | null, movie: boolean): Promise<string | null> {
-  const wanted = new Set(names.map(plain));
-  for (const name of names) {
-    const data = await tmdb<{ results?: { id: number; name?: string; title?: string; original_name?: string; original_title?: string; first_air_date?: string; release_date?: string; genre_ids?: number[] }[] }>(
-      `/search/${movie ? "movie" : "tv"}?query=${encodeURIComponent(name)}`,
-    );
-    const hit = (data?.results ?? []).find((r) => {
+  const search = async (wanted: Set<string>, query: string, yearOk: (y: number | null) => boolean) => {
+    const data = await tmdb<{ results?: TmdbResult[] }>(`/search/${movie ? "movie" : "tv"}?query=${encodeURIComponent(query)}`);
+    return (data?.results ?? []).find((r) => {
       const titles = [r.name, r.title, r.original_name, r.original_title].filter((t): t is string => !!t);
       const y = Number((r.first_air_date ?? r.release_date ?? "").slice(0, 4)) || null;
-      return titles.some((t) => wanted.has(plain(t))) && (r.genre_ids ?? []).includes(16) && (!year || !y || Math.abs(y - year) <= 1);
+      return titles.some((t) => wanted.has(plain(t))) && (r.genre_ids ?? []).includes(16) && yearOk(y);
     });
+  };
+  const exact = new Set(names.map(plain));
+  for (const name of names) {
+    const hit = await search(exact, name, (y) => !year || !y || Math.abs(y - year) <= 1);
+    if (hit) return String(hit.id);
+  }
+  if (movie) return null;
+  // Then the title before a colon, for arcs and later parts filed under the show ("TOUGEN ANKI:
+  // Nikko Kegon Falls Arc" is TMDB's "Tougen Anki").
+  const beforeColon = (n: string) => (/:\s/.test(n) ? n.split(/:\s/)[0].trim() : null);
+  const bases = [
+    ...new Set([...names.map(withoutSeason), ...names.map(beforeColon)].filter((b): b is string => !!b && b.length >= 3)),
+  ];
+  const wanted = new Set(bases.map(plain));
+  for (const base of bases) {
+    const hit = await search(wanted, base, (y) => !year || !y || (y <= year && year - y <= 15));
     if (hit) return String(hit.id);
   }
   return null;
@@ -173,7 +201,7 @@ export async function getHeroArt(
 
 /** A show's wide backdrop and English title logo (see getHeroArt), cached for a day. */
 export function getShowArt(m: MediaDetail): Promise<{ backdrop: string | null; logo: string | null }> {
-  return cached(`showart:${m.id}`, { fresh: 86400, keep: 7 * 86400 }, () =>
+  return cached(`showart:v5:${m.id}`, { fresh: 86400, keep: 7 * 86400 }, () =>
     getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
       year: m.seasonYear ?? null,

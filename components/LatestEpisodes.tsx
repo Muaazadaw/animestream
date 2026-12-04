@@ -10,7 +10,11 @@ import {
 } from "@/lib/anilist";
 import { openListEditor } from "@/lib/list-editor";
 import { getLists, STORAGE_EVENT } from "@/lib/storage";
+import type { ListStatus } from "@/lib/state";
+import { listStatuses } from "./ListStatusButton";
 import { Icon } from "./Menu";
+
+const STATUS = listStatuses(false);
 
 const PER_PAGE = 21;
 
@@ -27,9 +31,10 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
-  const [listed, setListed] = useState<Set<number>>(new Set());
+  // Each listed show's status, for the card's corner (a clock for Planning, a tick for Completed…).
+  const [listed, setListed] = useState<Map<number, ListStatus>>(new Map());
   useEffect(() => {
-    const sync = () => setListed(new Set(Object.keys(getLists()).map(Number)));
+    const sync = () => setListed(new Map(Object.values(getLists()).map((e) => [Number(e.id), e.status] as const)));
     sync();
     window.addEventListener(STORAGE_EVENT, sync);
     return () => window.removeEventListener(STORAGE_EVENT, sync);
@@ -66,7 +71,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
       </div>
       <div className="latest__grid">
         {shown.map(({ media: m, episode, airingAt }) => {
-          const inList = listed.has(m.id);
+          const status = STATUS.find((st) => st.id === listed.get(m.id));
           return (
             <Link
               key={m.id}
@@ -87,9 +92,9 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
                 {/* Inside the card's link: the click mustn't also open the episode. */}
                 <button
                   type="button"
-                  className={`pcard__add ${inList ? "is-on" : ""}`}
-                  aria-label={inList ? "Edit list entry" : "Add to My List"}
-                  title={inList ? "In My List: edit" : "Add to My List"}
+                  className={`pcard__add ${status ? `is-on lst--${status.id.toLowerCase()}` : ""}`}
+                  aria-label={status ? `${status.label}: edit list entry` : "Add to My List"}
+                  title={status ? `${status.label}: edit` : "Add to My List"}
                   onClick={(e) => {
                     e.preventDefault();
                     e.stopPropagation();
@@ -104,7 +109,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
                     });
                   }}
                 >
-                  <Icon name={inList ? "check" : "plus"} size={15} />
+                  <Icon name={status?.icon ?? "plus"} size={15} />
                 </button>
                 <span className="pcard__ep">EP {episode}</span>
                 <span className="pcard__ago">

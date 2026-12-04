@@ -13,6 +13,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "MangaBuddy UK and WeebCentral added as manga sources (chapters, Latest Updates and search), and manga search finds MangaPill, MangaKatana, MangaBuddy UK and WeebCentral titles that aren't on AniList.",
       "Fixed missing covers on Atsumaru titles, and the dark shading along the sidebar is now one smooth fade.",
       "Moving between chapters is much faster: no page reload, and the next chapter is fetched ahead.",
+      "Later seasons (\"Season 2\", \"2nd Season\", \"…Arc\") now get their show's sharp backdrop and English logo on the home banner and the player.",
+      "Home: Latest Episodes with Top Airing and Upcoming beside it, Continue Watching shows each show's wide banner, and episode cards show your list status (a clock for Planning).",
       "New servers: AniWaves (hard sub and dub) and Sun. AniWaves' video now streams through Mayoi itself, so it starts much faster.",
       "strm.cx is a new player choice (next to Plyr and ArtPlayer) that plays any server, with the show's logo loading screen and Mayoi's own play button.",
       "If a server doesn't have the episode you open, the next server that does is tried instead of the page waiting forever.",

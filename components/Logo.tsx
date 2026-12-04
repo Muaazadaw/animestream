@@ -22,11 +22,11 @@ export function LogoMark({ size = 32, tile = true }: { size?: number; tile?: boo
   );
 }
 
-/** Mark + "Mayoi" wordmark. */
-export default function Logo() {
+/** Mark + "Mayoi" wordmark (the top bar shows the word only). */
+export default function Logo({ mark = true }: { mark?: boolean }) {
   return (
     <span className="logo">
-      <LogoMark size={28} tile={false} />
+      {mark ? <LogoMark size={28} tile={false} /> : null}
       <span className="logo__word">Mayoi</span>
     </span>
   );

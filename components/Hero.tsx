@@ -228,16 +228,6 @@ export default function Hero({ items }: { items: HeroItem[] }) {
         );
       })}
 
-      {count > 1 ? (
-        <>
-          <button className="hero__arrow hero__arrow--prev" onClick={() => go(i - 1)} aria-label="Previous">
-            <Icon name="prev" size={22} />
-          </button>
-          <button className="hero__arrow hero__arrow--next" onClick={() => go(i + 1)} aria-label="Next">
-            <Icon name="next" size={22} />
-          </button>
-        </>
-      ) : null}
 
       <div className="hero__dots">
         {items.map((it, n) => (

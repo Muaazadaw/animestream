@@ -44,10 +44,13 @@ async function HomeRows() {
   const home = await homeData();
   return (
     <>
-      <LatestEpisodes items={home.latest} />
-      <div className="home__lists">
-        <SideList title="Top Airing" items={home.topAiring} />
-        <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
+      {/* Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones). */}
+      <div className="home__split">
+        <LatestEpisodes items={home.latest} />
+        <aside className="home__lists">
+          <SideList title="Top Airing" items={home.topAiring} />
+          <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
+        </aside>
       </div>
 
       <Row title={`Popular this season · ${home.seasonLabel}`} href="/trending">
@@ -80,7 +83,7 @@ async function HomeRows() {
  * while the old slides are shown.
  */
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
-  return cached("home:hero:v3", { fresh: 1800, keep: 2 * 86400 }, async () => {
+  return cached("home:hero:v6", { fresh: 1800, keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     const art = await Promise.all(
       candidates.map((m) =>

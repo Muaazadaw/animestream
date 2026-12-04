@@ -167,7 +167,7 @@ export default function Header() {
             </button>
           ) : null}
           <Link href={manga ? "/manga" : "/"} className="topbar__logo" aria-label="Mayoi home">
-            <Logo />
+            <Logo mark={false} />
           </Link>
           <nav className="mode" aria-label="Anime or manga">
             <Link href="/" className={!manga ? "is-active" : ""} onClick={() => setMode("anime")}>

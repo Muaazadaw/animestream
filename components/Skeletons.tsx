@@ -45,10 +45,14 @@ export function SideListSkeleton({ items = 5 }: { items?: number }) {
 export function HomeRowsSkeleton() {
   return (
     <>
-      <RowSkeleton />
-      <div className="home__lists">
-        <SideListSkeleton />
-        <SideListSkeleton />
+      <div className="home__split">
+        <section className="latest">
+          <RowSkeleton />
+        </section>
+        <aside className="home__lists">
+          <SideListSkeleton />
+          <SideListSkeleton />
+        </aside>
       </div>
       <RowSkeleton />
       <RowSkeleton />

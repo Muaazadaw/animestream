@@ -10,7 +10,7 @@ import { Icon } from "./Menu";
 export function listStatuses(manga: boolean): { id: ListStatus; label: string; icon: string }[] {
   return [
     { id: "CURRENT", label: manga ? "Reading" : "Watching", icon: manga ? "book" : "eye" },
-    { id: "PLANNING", label: manga ? "Plan to read" : "Planning", icon: "calendar" },
+    { id: "PLANNING", label: manga ? "Plan to read" : "Planning", icon: "clock" },
     { id: "COMPLETED", label: "Completed", icon: "check" },
     { id: "REPEATING", label: manga ? "Re-reading" : "Rewatching", icon: "rewatch" },
     { id: "PAUSED", label: "Paused", icon: "pause" },

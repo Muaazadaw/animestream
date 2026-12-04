@@ -1109,6 +1109,14 @@ video::cue {
 /* Home: latest episodes + side column */
 .latest { margin: 36px 0; }
 .home__lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 20px; align-items: start; margin: 36px 0; }
+/* Wide screens: the episode grid with the lists in a column beside it; its columns fit the width left. */
+@media (min-width: 1200px) {
+  .home__split { display: grid; grid-template-columns: minmax(0, 1fr) clamp(300px, 22vw, 360px); gap: 28px; align-items: start; margin: 36px 0; }
+  .home__split > .latest { margin: 0; }
+  .home__split > .home__lists { display: flex; flex-direction: column; gap: 20px; margin: 0; padding-top: 46px; }
+  .home__split .latest__grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); }
+  html[data-cards="large"] .home__split .latest__grid { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+}
 .latest .row__head h2 { font-size: 20px; }
 .latest__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 26px 16px; }
 @media (max-width: 1300px) { .latest__grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
@@ -1132,7 +1140,7 @@ video::cue {
   opacity: 0; transition: opacity 0.2s, background 0.2s;
 }
 .pcard__add:hover { background: var(--accent); }
-.pcard__add.is-on { opacity: 1; color: var(--accent); }
+.pcard__add.is-on { opacity: 1; color: var(--lst, var(--accent)); }
 .pcard__add.is-on:hover { color: #fff; }
 .pcard:hover .pcard__play, .pcard:hover .pcard__add, .pcard__add:focus-visible { opacity: 1; }
 /* Touch screens have no hover: keep the button showing. */
@@ -1211,17 +1219,6 @@ video::cue {
 /* Cards rise in on load, like the hero text. */
 .row__track > *, .latest__grid > * { animation: hero-rise 0.5s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
 .hero__logo, .hero__content img { -webkit-user-drag: none; }
-
-.hero__arrow {
-  position: absolute; top: 50%; z-index: 3; width: 46px; height: 46px; margin-top: -23px; border-radius: 50%;
-  display: grid; place-items: center; cursor: pointer; color: #fff; opacity: 0; transition: opacity 0.25s, background 0.2s, transform 0.2s;
-  background: rgba(10, 10, 14, 0.6); border: 1px solid rgba(255, 255, 255, 0.15);
-}
-.hero__arrow--prev { left: 18px; }
-.hero__arrow--next { right: 18px; }
-.hero:hover .hero__arrow { opacity: 1; }
-.hero__arrow:hover { background: rgba(10, 10, 14, 0.75); transform: scale(1.06); }
-@media (hover: none) { .hero__arrow { display: none; } }
 
 .hero__dots button { position: relative; overflow: hidden; transition: width 0.4s cubic-bezier(0.2, 0.7, 0.2, 1), background 0.3s; }
 .hero__dots button.is-active { width: 34px; background: rgba(255, 255, 255, 0.3); }

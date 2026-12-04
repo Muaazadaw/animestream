@@ -11,6 +11,8 @@ export type SavedAnime = {
   id: MediaId;
   title: string;
   cover: string | null;
+  /** AniList's wide banner, for wide cards (Continue Watching). */
+  banner?: string | null;
   format?: string | null;
   episodes?: number | null;
   /** "MANGA" for manga (progress counts chapters); anime when missing. */

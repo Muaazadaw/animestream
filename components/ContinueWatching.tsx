@@ -17,19 +17,67 @@ export function useHistory() {
   return items;
 }
 
+// AniList banners for shows watched before banners were saved with progress, looked up once
+// and remembered in this browser.
+const BANNERS_KEY = "as:banners";
+
+function savedBanners(): Record<string, string | null> {
+  try {
+    return JSON.parse(localStorage.getItem(BANNERS_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function useBanners(items: HistoryEntry[]) {
+  const [banners, setBanners] = useState<Record<string, string | null>>({});
+  const missing = items
+    .filter((h) => h.banner === undefined && typeof h.id === "number")
+    .map((h) => h.id as number)
+    .slice(0, 50);
+  const key = missing.join(",");
+  useEffect(() => {
+    const known = savedBanners();
+    setBanners(known);
+    const ask = missing.filter((id) => !(id in known));
+    if (!ask.length) return;
+    let live = true;
+    fetch("/api/anime-info", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids: ask }) })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d: { media?: Record<string, { bannerImage?: string | null }> } | null) => {
+        if (!d?.media) return;
+        const next = { ...savedBanners() };
+        for (const id of ask) next[id] = d.media[id]?.bannerImage ?? null;
+        try {
+          localStorage.setItem(BANNERS_KEY, JSON.stringify(next));
+        } catch {
+          /* storage unavailable */
+        }
+        if (live) setBanners(next);
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [key]);
+  return banners;
+}
+
 function clock(s: number) {
   const m = Math.floor(s / 60);
   return `${m}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
 }
 
-export function HistoryCard({ h }: { h: HistoryEntry }) {
+export function HistoryCard({ h, banner }: { h: HistoryEntry; banner?: string | null }) {
   const pct = h.duration ? Math.min(100, (h.time / h.duration) * 100) : 0;
   return (
     <div className="card card--wide cw">
       <div className="cw__frame">
         <Link href={`/watch/${h.id}?ep=${h.episode}`} className="card__img card__img--wide" aria-label={`Continue ${h.title}, episode ${h.episode}`} prefetch={false}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={h.cover ?? undefined} alt="" loading="lazy" />
+          {/* The wide AniList banner fits the card; the cover only when the show has none. */}
+          <img src={h.banner ?? banner ?? h.cover ?? undefined} alt="" loading="lazy" />
           <span className="cw__play" aria-hidden>
             <svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
               <path d="M8 5.5v13l10.5-6.5z" />
@@ -62,12 +110,13 @@ export function HistoryCard({ h }: { h: HistoryEntry }) {
 
 export default function ContinueWatching() {
   const items = useHistory();
+  const banners = useBanners(items);
   const show = usePrefs()?.homeHistory ?? true;
   if (items.length === 0 || !show) return null;
   return (
     <Row title="Continue Watching" href="/library">
       {items.slice(0, 15).map((h) => (
-        <HistoryCard key={h.id} h={h} />
+        <HistoryCard key={h.id} h={h} banner={banners[h.id]} />
       ))}
     </Row>
   );
