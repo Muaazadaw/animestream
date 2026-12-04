@@ -1,3 +1,4 @@
+import { unstable_noStore as noStore } from "next/cache";
 import { cache, Suspense } from "react";
 import AnimeCard from "@/components/AnimeCard";
 import ContinueWatching from "@/components/ContinueWatching";
@@ -35,13 +36,29 @@ export default function HomePage() {
   );
 }
 
+/**
+ * The home data, or null when AniList can't be reached (rate limits mostly). Then this render
+ * isn't kept, so the next visit tries again instead of the page staying empty for 15 minutes.
+ */
+async function homeOrNull() {
+  try {
+    return await homeData();
+  } catch (e) {
+    console.warn("[home] AniList unavailable:", String(e).slice(0, 120));
+    noStore();
+    return null;
+  }
+}
+
 async function HomeHero() {
-  const home = await homeData();
-  return <Hero items={await heroSlides(home.trending)} />;
+  const home = await homeOrNull();
+  if (!home) return null;
+  return <Hero items={await heroSlides(home.trending).catch(() => [])} />;
 }
 
 async function HomeRows() {
-  const home = await homeData();
+  const home = await homeOrNull();
+  if (!home) return <p className="empty home__offline">Couldn&apos;t load the latest shows right now. Refresh in a moment.</p>;
   return (
     <>
       {/* Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones). */}
