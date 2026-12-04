@@ -74,13 +74,13 @@ async function HomeRows() {
 }
 
 /**
- * The hero slides: the trending shows with a wide banner, each with AniList's own banner
- * (1900×400 originals; TVDB's backdrop only when AniList has none) and an English title logo
- * from TMDB where there is one. Cached: fresh for 30 minutes, then refreshed in the background
+ * The hero slides: the trending shows with a wide picture, each with the sharpest one there is
+ * (TMDB's or TVDB's full-size backdrop; AniList's 400 px-tall banner only when neither has
+ * one) and an English title logo from TMDB where there is one. Cached: fresh for 30 minutes, then refreshed in the background
  * while the old slides are shown.
  */
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
-  return cached("home:hero:v2", { fresh: 1800, keep: 2 * 86400 }, async () => {
+  return cached("home:hero:v3", { fresh: 1800, keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     const art = await Promise.all(
       candidates.map((m) =>
@@ -92,7 +92,7 @@ function heroSlides(trending: Trending): Promise<HeroItem[]> {
       ),
     );
     const picks = candidates
-      .map((m, i) => ({ m, art: art[i], banner: m.bannerImage ?? art[i].backdrop }))
+      .map((m, i) => ({ m, art: art[i], banner: art[i].backdrop ?? m.bannerImage }))
       .filter((p): p is typeof p & { banner: string } => !!p.banner)
       .slice(0, 10);
     return picks.map(({ m, art, banner }) => {

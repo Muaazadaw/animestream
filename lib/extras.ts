@@ -100,15 +100,26 @@ async function tmdb<T>(path: string): Promise<T | null> {
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
 
-/** The show's title logo from TMDB: English first, else one with no language (usually the same art), or null. */
-async function englishLogo(tmdbId: string, movie: boolean): Promise<string | null> {
-  const data = await tmdb<{ logos?: { file_path: string; iso_639_1: string | null }[] }>(
+type TmdbImage = { file_path: string; iso_639_1: string | null; width: number; vote_average?: number };
+
+/**
+ * The show's art from TMDB in one request: its title logo (English first, else one with no
+ * language, usually the same art) and its best wide backdrop without text, at full size
+ * (1920–3840 px, far sharper than AniList's 400 px-tall banners). Either may be null.
+ */
+async function tmdbArt(tmdbId: string, movie: boolean): Promise<{ logo: string | null; backdrop: string | null }> {
+  const data = await tmdb<{ logos?: TmdbImage[]; backdrops?: TmdbImage[] }>(
     `/${movie ? "movie" : "tv"}/${tmdbId}/images?include_image_language=en,null`,
   );
-  // TMDB lists the best-voted logo first.
+  // TMDB lists the best-voted images first.
   const usable = (data?.logos ?? []).filter((l) => /\.(png|svg)$/i.test(l.file_path));
   const logo = usable.find((l) => l.iso_639_1 === "en") ?? usable.find((l) => !l.iso_639_1);
-  return logo ? `https://image.tmdb.org/t/p/w500${logo.file_path.replace(/\.svg$/i, ".png")}` : null;
+  const backdrops = (data?.backdrops ?? []).filter((b) => !b.iso_639_1 && b.width >= 1280);
+  const backdrop = backdrops.find((b) => b.width >= 1920) ?? backdrops[0];
+  return {
+    logo: logo ? `https://image.tmdb.org/t/p/w500${logo.file_path.replace(/\.svg$/i, ".png")}` : null,
+    backdrop: backdrop ? `https://image.tmdb.org/t/p/original${backdrop.file_path}` : null,
+  };
 }
 
 const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
@@ -134,11 +145,11 @@ async function findTmdb(names: string[], year: number | null, movie: boolean): P
 }
 
 /**
- * Hero art: TVDB's top-rated 1080p background (sharper and better framed than AniList's banner
- * strip) and a transparent title logo from TMDB. ani.zip maps most shows to TMDB; new ones are
- * looked up there by title. TVDB's logo doesn't say its language and is often Japanese, so it's
- * only used for shows with no English title (the others show their title as text when TMDB has
- * no logo). Either may be null.
+ * Hero art: a wide, sharp background, TMDB's best textless backdrop or else TVDB's top-rated
+ * 1080p one (both far sharper than AniList's banner strip), and a transparent title logo from
+ * TMDB. ani.zip maps most shows to TMDB; new ones are looked up there by title. TVDB's logo
+ * doesn't say its language and is often Japanese, so it's only used for shows with no English
+ * title (the others show their title as text when TMDB has no logo). Either may be null.
  */
 export async function getHeroArt(
   id: number,
@@ -153,11 +164,11 @@ export async function getHeroArt(
     : lookup
       ? await findTmdb(lookup.names, lookup.year, movie)
       : null;
-  const english = tmdbId ? await englishLogo(tmdbId, movie) : null;
+  const tmdbImages = tmdbId ? await tmdbArt(tmdbId, movie) : { logo: null, backdrop: null };
   const tvdb = find("clearlogo");
   // Some "clearlogos" are old JPEG icons with a solid background; only PNGs are see-through.
   const fallback = !hasEnglishTitle && tvdb && /\.png$/i.test(tvdb) ? tvdb : null;
-  return { backdrop: find("fanart"), logo: english ?? fallback };
+  return { backdrop: tmdbImages.backdrop ?? find("fanart"), logo: tmdbImages.logo ?? fallback };
 }
 
 /** Episode titles, synopses, stills and air dates, keyed by episode number. */

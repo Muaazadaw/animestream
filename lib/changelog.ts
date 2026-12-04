@@ -11,7 +11,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "AnimeHeaven is off for now: its videos no longer play on other sites.",
       "Fixed the player staying blank on some servers and on iPhone.",
       "The home page shows its layout straight away and fills in as each part loads, instead of a spinner then everything at once.",
-      "Home banners use AniList's own wide banners.",
+      "Sharper home banners (full-size artwork) with English title logos; the banner dims behind the page as you scroll.",
+      "See-through sidebar and top bar, and a slim scrollbar.",
     ],
   },
   {

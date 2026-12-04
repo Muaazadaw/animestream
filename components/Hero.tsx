@@ -23,8 +23,16 @@ const INTERVAL_MS = 7000;
 /** Drag distance (px) or flick speed (px/ms) that counts as a swipe. */
 const SWIPE_PX = 60;
 const SWIPE_SPEED = 0.45;
-/** Scroll distance over which the pinned banner fades out. */
-const FADE_PX = 460;
+/** Scroll distance over which the pinned banner dims, and how far: it stays faintly visible
+ * behind the rows as a backdrop instead of disappearing. */
+const FADE_PX = 620;
+const DIM_TO = 0.3;
+
+/** For a full-size TMDB backdrop, a 1280 px version for phones and small windows. */
+function tmdbSizes(url: string): string | undefined {
+  if (!url.includes("image.tmdb.org/t/p/original/")) return undefined;
+  return `${url.replace("/t/p/original/", "/t/p/w1280/")} 1280w, ${url} 3840w`;
+}
 
 export default function Hero({ items }: { items: HeroItem[] }) {
   const [i, setI] = useState(0);
@@ -62,12 +70,12 @@ export default function Hero({ items }: { items: HeroItem[] }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [i, paused, count]);
 
-  // The banner is pinned behind the page and fades out as you scroll past it.
+  // The banner is pinned behind the page and dims as you scroll past it.
   useEffect(() => {
     let frame = 0;
     const update = () => {
       frame = 0;
-      if (bannerRef.current) bannerRef.current.style.opacity = String(Math.max(0, 1 - window.scrollY / FADE_PX));
+      if (bannerRef.current) bannerRef.current.style.opacity = String(1 - (1 - DIM_TO) * Math.min(1, window.scrollY / FADE_PX));
     };
     const onScroll = () => {
       if (!frame) frame = requestAnimationFrame(update);
@@ -164,7 +172,15 @@ export default function Hero({ items }: { items: HeroItem[] }) {
           <div key={it.id} className={`hero__bg ${n === i ? "is-active" : ""}`}>
             {seen.has(n) ? (
               // eslint-disable-next-line @next/next/no-img-element
-              <img src={it.banner} alt="" decoding="async" fetchPriority={n === 0 ? "high" : "low"} draggable={false} />
+              <img
+                src={it.banner}
+                srcSet={tmdbSizes(it.banner)}
+                sizes="100vw"
+                alt=""
+                decoding="async"
+                fetchPriority={n === 0 ? "high" : "low"}
+                draggable={false}
+              />
             ) : null}
           </div>
         ))}
