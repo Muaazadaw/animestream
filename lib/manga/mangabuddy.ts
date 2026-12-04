@@ -17,7 +17,7 @@ export const REFERER = `${BASE}/`;
 export const CHAPTER_ID = /^bd-([a-z0-9-]{1,160})\.([a-z0-9-]{1,60})$/i;
 
 async function api<T>(url: string, revalidate: number): Promise<T | null> {
-  const res = await fetch(url, { headers: HEADERS, next: { revalidate } }).catch(() => null);
+  const res = await fetch(url, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   const body = res?.ok ? ((await res.json().catch(() => null)) as { success?: boolean; data?: T } | null) : null;
   return body?.success ? (body.data ?? null) : null;
 }
@@ -140,7 +140,7 @@ export function isImageUrl(url: string): boolean {
 export async function getChapterPages(chapterId: string): Promise<{ pages: string[]; number: string } | null> {
   const m = chapterId.match(CHAPTER_ID);
   if (!m) return null;
-  const res = await fetch(`${BASE}/${m[1]}/${m[2]}`, { headers: { "User-Agent": UA, Accept: "text/html", Referer: `${BASE}/` }, next: { revalidate: 300 } }).catch(
+  const res = await fetch(`${BASE}/${m[1]}/${m[2]}`, { headers: { "User-Agent": UA, Accept: "text/html", Referer: `${BASE}/` }, next: { revalidate: 300 }, signal: AbortSignal.timeout(12_000) }).catch(
     () => null,
   );
   const html = res?.ok ? await res.text() : "";

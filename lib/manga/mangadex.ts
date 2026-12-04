@@ -23,7 +23,7 @@ export type Chapter = {
 
 async function get<T>(path: string, params: [string, string][], revalidate: number): Promise<T | null> {
   const qs = new URLSearchParams(params);
-  const res = await fetch(`${API}${path}?${qs}`, { headers: HEADERS, next: { revalidate } }).catch(() => null);
+  const res = await fetch(`${API}${path}?${qs}`, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   return res?.ok ? ((await res.json()) as T) : null;
 }
 
@@ -130,7 +130,7 @@ export async function getChapterPages(
   chapterId: string,
 ): Promise<{ pages: string[]; saver: string[]; number: string | null; group: string | null } | null> {
   const [res, info] = await Promise.all([
-    fetch(`${API}/at-home/server/${chapterId}`, { headers: HEADERS, cache: "no-store" }).catch(() => null),
+    fetch(`${API}/at-home/server/${chapterId}`, { headers: HEADERS, cache: "no-store", signal: AbortSignal.timeout(12_000) }).catch(() => null),
     get<{ data: MdChapter }>(`/chapter/${chapterId}`, [["includes[]", "scanlation_group"]], 3600),
   ]);
   if (!res?.ok) return null;

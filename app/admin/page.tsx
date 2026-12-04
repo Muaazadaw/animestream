@@ -7,7 +7,7 @@ import type { InviteSummary } from "@/lib/invites";
 
 const KEY = "as:admin-pass";
 
-/** The owner's invite page. Protected by ADMIN_PASSWORD (set only in Vercel). */
+/** The owner's invite page. Protected by ADMIN_PASSWORD (a Cloudflare Worker secret). */
 export default function AdminPage() {
   const [pass, setPass] = useState("");
   const [authed, setAuthed] = useState(false);

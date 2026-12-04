@@ -64,6 +64,7 @@ export const aniflowProvider: SourceProvider = {
 
     const response = await fetch(url, {
       cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
     });
 
     if (!response.ok) {

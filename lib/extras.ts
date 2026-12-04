@@ -5,6 +5,7 @@
 
 import { plainText, type MediaDetail } from "./anilist";
 import { anilistQuery } from "./anilist-cache";
+import { cached } from "./cache";
 
 export type EpisodeMeta = {
   number: number;
@@ -45,13 +46,21 @@ type AniZip = {
 /** The same show or manga's id on other database sites, where known. */
 export type SiteIds = { mal?: number | null; kitsu?: number | null; anidb?: number | null; animeplanet?: string | null };
 
-async function aniZip(id: number): Promise<AniZip | null> {
-  try {
-    const res = await fetch(`https://api.ani.zip/mappings?anilist_id=${id}`, { next: { revalidate: 21600 } });
-    return res.ok ? ((await res.json()) as AniZip) : null;
-  } catch {
-    return null;
-  }
+/** ani.zip's mappings, episode details and artwork for a show. Fresh for 6 hours; a long
+ * series' answer (hundreds of KB) is kept in memory only, not in Redis. */
+function aniZip(id: number): Promise<AniZip | null> {
+  return cached(
+    `anizip:${id}`,
+    { fresh: 21600, keep: 3 * 86400, freshFor: (z) => (z ? 21600 : 600), persist: (z) => !!z && JSON.stringify(z).length < 150_000 },
+    async () => {
+      try {
+        const res = await fetch(`https://api.ani.zip/mappings?anilist_id=${id}`, { next: { revalidate: 21600 }, signal: AbortSignal.timeout(8_000) });
+        return res.ok ? ((await res.json()) as AniZip) : null;
+      } catch {
+        return null;
+      }
+    },
+  );
 }
 
 /** Anime ids on MyAnimeList, Kitsu, AniDB and Anime-Planet (from ani.zip's mappings). */
@@ -70,7 +79,7 @@ export async function getMangaSiteIds(idMal?: number | null): Promise<SiteIds> {
   if (!idMal) return {};
   const res = await fetch(
     `https://kitsu.io/api/edge/mappings?filter[externalSite]=myanimelist/manga&filter[externalId]=${idMal}&include=item`,
-    { headers: { Accept: "application/vnd.api+json" }, next: { revalidate: 86400 } },
+    { headers: { Accept: "application/vnd.api+json" }, next: { revalidate: 86400 }, signal: AbortSignal.timeout(8_000) },
   ).catch(() => null);
   const data = res?.ok ? ((await res.json().catch(() => null)) as { included?: { type: string; id: string }[] } | null) : null;
   const kitsu = Number(data?.included?.find((i) => i.type === "manga")?.id) || null;
@@ -86,6 +95,7 @@ async function tmdb<T>(path: string): Promise<T | null> {
   const res = await fetch(url, {
     headers: v4 ? { Authorization: `Bearer ${key}`, Accept: "application/json" } : { Accept: "application/json" },
     next: { revalidate: 86400 },
+    signal: AbortSignal.timeout(8_000),
   }).catch(() => null);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
@@ -156,7 +166,7 @@ export async function getHeroArt(
  */
 export async function imageSize(url: string): Promise<{ w: number; h: number } | null> {
   try {
-    const res = await fetch(url, { headers: { Range: "bytes=0-65535" }, next: { revalidate: 86400 } });
+    const res = await fetch(url, { headers: { Range: "bytes=0-65535" }, next: { revalidate: 86400 }, signal: AbortSignal.timeout(6_000) });
     if (!res.ok) return null;
     const b = new Uint8Array(await res.arrayBuffer());
     const u16 = (i: number) => (b[i] << 8) | b[i + 1];

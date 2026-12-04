@@ -26,7 +26,7 @@ type Beta = {
 };
 
 async function beta(anilistId: number): Promise<Beta | null> {
-  const res = await fetch(`${BASE}/api/anime/beta-server/${anilistId}`, { headers: HEADERS, next: { revalidate: 600 } }).catch(() => null);
+  const res = await fetch(`${BASE}/api/anime/beta-server/${anilistId}`, { headers: HEADERS, next: { revalidate: 600 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
   const b = res?.ok ? ((await res.json().catch(() => null)) as Beta | null) : null;
   return b?.available && b.origin && /^https:\/\/[\w.-]+$/.test(b.origin) && b.path ? b : null;
 }
@@ -59,7 +59,7 @@ async function englishSubtitles(master: string, playlist: string): Promise<Subti
   for (const a of entries) {
     // Each one is a one-segment playlist whose segment is the .vtt file.
     const index = new URL(a.URI, master).href;
-    const res = await fetch(index, { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }).catch(() => null);
+    const res = await fetch(index, { headers: { "User-Agent": UA }, next: { revalidate: 3600 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
     const vtt = res?.ok ? (await res.text()).split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() : undefined;
     if (!vtt) continue;
     tracks.push({
@@ -99,7 +99,7 @@ export const anipmProvider: SourceProvider = {
     if (langs.length && !langs.includes(AUDIO_CODE[audio])) return null;
     const master = masterUrl(b, episode);
     if (!master) return null;
-    const res = await fetch(master, { headers: { "User-Agent": UA }, next: { revalidate: 3600 } }).catch(() => null);
+    const res = await fetch(master, { headers: { "User-Agent": UA }, next: { revalidate: 3600 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
     const playlist = res?.ok ? await res.text() : "";
     if (!playlist.startsWith("#EXTM3U")) return null;
     // The headers its own player page would send.

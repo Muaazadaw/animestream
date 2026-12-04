@@ -48,6 +48,10 @@ type Props = {
 };
 
 const CHUNK = 100;
+/** How long a server gets to find the stream before the next one is tried. */
+const STREAM_WAIT_MS = 16_000;
+/** Anything shorter than this is a host's placeholder clip, not an episode. */
+const PLACEHOLDER_MAX_S = 30;
 
 function formatDate(d?: string) {
   if (!d) return "";
@@ -196,35 +200,41 @@ export default function WatchClient({ anime, related, recommendations, providers
     return { episode: nextAir.episode, left, when };
   })();
 
-  // Automatic server switching: a server that can't load this episode, errors, never shows a
-  // picture, or sits buffering is swapped for the next one that has the episode in this audio.
-  // Each server is tried once per episode; one picked by hand is left alone. Where it lands
-  // becomes this show's server next time.
+  // Automatic server switching: a server that can't load this episode, takes too long to
+  // answer, errors, never shows a picture, plays a placeholder clip, or sits buffering is
+  // swapped for the next one below it on the Provider list (wrapping round to the top) that
+  // has the episode in this audio, and so on until one plays. Each server is tried once per
+  // episode. Where it lands becomes this show's server next time (unless one was picked by hand).
   const tried = useRef(new Set<string>());
   const manual = useRef(false);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
+  // Bumped by "Try again" once every server has failed.
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     tried.current = new Set();
     manual.current = false;
-  }, [ep, audio]);
+  }, [ep, audio, attempt]);
   useEffect(() => {
     if (!switchNote) return;
     const t = setTimeout(() => setSwitchNote(null), 8000);
     return () => clearTimeout(t);
   }, [switchNote]);
 
-  /** Moves to the next untried server for this episode. False if there's none left (or the viewer chose this one). */
+  /** Moves to the next untried server below this one for this episode. False if there's none left. */
   function failOver(why: string): boolean {
-    if (manual.current) return false;
     tried.current.add(sourceId);
-    const alt = providers.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
+    const at = providers.findIndex((p) => p.id === sourceId);
+    const below = [...providers.slice(at + 1), ...providers.slice(0, Math.max(at, 0))];
+    const alt = below.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
     if (!alt) return false;
     setSwitchNote(`${provider.name} ${why}, so it switched to ${alt.name}.`);
     setSourceId(alt.id);
     return true;
   }
 
-  // Watch the player: no picture within 15 s, a player error, or 20 s of buffering mid-play.
+  // Watch the player: no picture within 15 s, a player error, a clip far too short to be an
+  // episode (some hosts answer with a few-second "watch it on our site" video), or 20 s of
+  // buffering mid-play.
   useEffect(() => {
     if (!stream) return;
     const started = Date.now();
@@ -233,6 +243,13 @@ export default function WatchClient({ anime, related, recommendations, providers
     const timer = setInterval(() => {
       const video = document.querySelector<HTMLVideoElement>(".watch__main .player__host video");
       const failed = !!document.querySelector(".watch__main .player__error");
+      const duration = video?.duration ?? NaN;
+      if (Number.isFinite(duration) && duration > 0 && duration < PLACEHOLDER_MAX_S && anime.format !== "TV_SHORT") {
+        clearInterval(timer);
+        video?.pause();
+        if (!failOver("played a placeholder instead of the episode")) setError("This server only has a placeholder for this episode.");
+        return;
+      }
       if (!ok && video && video.readyState >= 2) {
         ok = true;
         // Landed on a working server after a switch: start here next time.
@@ -262,6 +279,8 @@ export default function WatchClient({ anime, related, recommendations, providers
     window.history.replaceState(window.history.state, "", url);
 
     const ctrl = new AbortController();
+    let slow = false;
+    const timer = setTimeout(() => ((slow = true), ctrl.abort()), STREAM_WAIT_MS);
     setLoading(true);
     setError(null);
     setStream(null);
@@ -270,18 +289,27 @@ export default function WatchClient({ anime, related, recommendations, providers
       signal: ctrl.signal,
     })
       .then(async (r) => {
-        const data = await r.json();
+        const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error ?? "Could not load stream");
         setStream({ ...(data as Stream), captionsOff: audio === "dub" });
       })
       .catch((e: Error) => {
-        if (e.name !== "AbortError" && !failOver("couldn't load this episode")) setError(e.message);
+        if (e.name === "AbortError" && !slow) return; // left this episode or server
+        const message = slow ? "This server took too long to answer" : e.name === "TypeError" ? "Couldn't reach the server" : e.message;
+        if (!failOver(slow ? "took too long" : "couldn't load this episode")) {
+          setError(`${message}. Every server for this episode has been tried.`);
+          setLoading(false);
+        }
       })
-      .finally(() => {
+      .then(() => {
+        clearTimeout(timer);
         if (!ctrl.signal.aborted) setLoading(false);
       });
-    return () => ctrl.abort();
-  }, [mounted, anime.id, ep, sourceId, audio, current]);
+    return () => {
+      clearTimeout(timer);
+      ctrl.abort();
+    };
+  }, [mounted, anime.id, ep, sourceId, audio, current, attempt]);
 
   function updatePrefs(p: Partial<typeof prefs>) {
     setPrefsState((s) => ({ ...s, ...p }));
@@ -353,9 +381,6 @@ export default function WatchClient({ anime, related, recommendations, providers
 
   const currentMeta = meta[ep];
   const epTitle = currentMeta?.title ?? (current?.title && current.title !== `Episode ${ep}` ? current.title : null);
-  const otherServers = providers.filter(
-    (p) => p.id !== sourceId && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep),
-  );
 
   return (
     <div className={`watch container ${lightsOff ? "is-lights-off" : ""}`}>
@@ -426,13 +451,11 @@ export default function WatchClient({ anime, related, recommendations, providers
               {error ? (
                 <div className="player__error">
                   {error}
-                  {otherServers.length ? (
-                    <div>
-                      <button className="btn btn--sm" onClick={() => pickSource(otherServers[0].id)}>
-                        Try {otherServers[0].name}
-                      </button>
-                    </div>
-                  ) : null}
+                  <div>
+                    <button className="btn btn--sm" onClick={() => setAttempt((n) => n + 1)}>
+                      Try again
+                    </button>
+                  </div>
                 </div>
               ) : null}
             </div>

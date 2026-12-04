@@ -2,14 +2,15 @@
 // English-subbed anime as plain MP4 files. The site finds shows by name, so each call
 // searches by the AniList titles. AnimeHeaven blocks datacenter IPs ("Overflow Search
 // Results"), so its pages are read through Jina Reader on AniFlow (/api/reader), which
-// also replays the gate.php Cookie. The MP4 host only answers with AnimeHeaven's Referer,
-// which a browser can't send, so the file goes through the AniFlow proxy.
+// also replays the gate.php Cookie. The MP4 hosts hand datacenter IPs (the AniFlow proxy
+// included) a short "Watch episode on AnimeHeaven.Me" placeholder instead of the episode,
+// but serve the real file to viewers' own connections whatever the Referer, so the browser
+// loads it directly. They only send CORS headers for animeheaven.me, hence `noCors`.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
-import { ANIFLOW_BASE, decodeHtml, getText, proxied, titleScore, titlesOf } from "./util";
+import { ANIFLOW_BASE, decodeHtml, getText, titleScore, titlesOf } from "./util";
 
 const BASE = "https://animeheaven.me";
-const REFERER = `${BASE}/`;
 const READER = `${ANIFLOW_BASE}/api/reader`;
 
 type Hit = { path: string; title: string };
@@ -79,22 +80,21 @@ function parseEpisodes(html: string): EpisodeInfo[] {
   return [...byNumber.values()].sort((a, b) => a.number - b.number);
 }
 
-/** The MP4 from a gate.php page: this episode's own link (some ads share the page).
- * The gate lists the same file on several hosts; it marks the slower ones with `&error`,
- * but rk.* still serves them, and rt.* is currently dead, so prefer rk/ck. */
+/** The MP4 from a gate.php page: this episode's own link (some ads share the page), on the
+ * best host. The gate lists the same file on several hosts and marks the slower ones with
+ * `&error`, though they still serve it. ax.* is the gate's main host (Dec 2026); rt.* has
+ * been dead. An unknown new host is tried before rt.*. */
 function videoUrl(html: string, key: string): string | null {
-  const links = [...html.matchAll(/https:\/\/[a-z]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&]+/gi)].map((m) => m[0]);
-  const mine = [...new Set(links.filter((u) => u.includes(key)).map((u) => u.replace(/&error\d*$/i, "")))];
+  const links = [...html.matchAll(/https:\/\/[a-z]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;]+/gi)].map((m) =>
+    m[0].replace(/&amp;/gi, "&"),
+  );
+  const order = ["ax", "ck", "ct", "rk"];
   const rank = (u: string) => {
-    const host = new URL(u).hostname;
-    if (host.startsWith("rk.")) return 0;
-    if (host.startsWith("ck.")) return 1;
-    if (host.startsWith("ct.")) return 2;
-    if (host.startsWith("rt.")) return 3;
-    return 4;
+    const i = order.indexOf(new URL(u).hostname.split(".")[0]);
+    return (i < 0 ? order.length : i) + (/&error\d*$/i.test(u) ? 0.5 : 0);
   };
-  const url = mine.sort((a, b) => rank(a) - rank(b))[0] ?? links[0];
-  return url ? url.replace(/&amp;/gi, "&") : null;
+  const url = links.filter((u) => u.includes(key)).sort((a, b) => rank(a) - rank(b))[0] ?? links[0];
+  return url ? url.replace(/&error\d*$/i, "") : null;
 }
 
 export const animeHeavenProvider: SourceProvider = {
@@ -123,9 +123,6 @@ export const animeHeavenProvider: SourceProvider = {
     const gate = await page("gate.php", 0, `key=${key}`);
     const url = gate ? videoUrl(gate, key) : null;
     if (!url) return null;
-    return {
-      sources: [{ url: proxied(url, { Referer: REFERER, Origin: BASE }), type: "mp4", quality: "auto" }],
-      subtitles: [],
-    };
+    return { sources: [{ url, type: "mp4", quality: "auto", noCors: true }], subtitles: [] };
   },
 };

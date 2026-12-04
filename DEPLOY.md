@@ -64,25 +64,27 @@ Limits: 100 MB per file, ~1 GB per site.
 
 Check it works: open `<base URL>/12345/episodes.json` in a browser.
 
-## 3. Put the site online (Vercel, free)
+## 3. Put the site online (Cloudflare Workers)
 
-1. Create a GitHub repo and push this folder:
+The site runs as a Cloudflare Worker (`animestream`, see [wrangler.jsonc](wrangler.jsonc)),
+built with OpenNext.
+
+1. Sign in once: `npx wrangler login`.
+2. Public settings (`ANIFLOW_BASE_URL`, `SELF_HOSTED_BASE_URL`, …) live under `vars` in
+   `wrangler.jsonc`. Secrets are set once per Worker and survive deploys:
    ```bash
-   git init
-   git add .
-   git commit -m "AnimeStream"
-   git branch -M main
-   git remote add origin https://github.com/<you>/animestream.git
-   git push -u origin main
+   npx wrangler secret put AUTH_SECRET
+   npx wrangler secret put ADMIN_USER
+   npx wrangler secret put ADMIN_PASSWORD
+   npx wrangler secret put UPSTASH_REDIS_REST_URL
+   npx wrangler secret put UPSTASH_REDIS_REST_TOKEN
+   npx wrangler secret put ANILIST_PROXY_URL
+   npx wrangler secret put ANILIST_PROXY_KEY
    ```
-2. [vercel.com](https://vercel.com) → **Add New → Project** → import the repo → Framework: Next.js (auto).
-3. **Environment Variables**:
-   | Name | Value |
-   | --- | --- |
-   | `SELF_HOSTED_BASE_URL` | your storage base URL from step 2 |
-   | `ENABLE_DEMO_SOURCE` | `false` |
-4. **Deploy.** Add your domain under **Settings → Domains** if you have one.
-5. Put the final site URL into your storage CORS settings (step 2) and you're done.
+   Redis (Upstash) is required on Workers: there's no disk for the file fallback in `lib/db.ts`.
+   AniList blocks Workers' IPs, so its requests go through `anilist-proxy/` (hosted on Vercel).
+3. Deploy: `npm run deploy`. Live logs: `npm run logs`. Check storage and AniList: `/api/health`.
+4. Put the site URL into your storage CORS settings (step 2) and you're done.
 
 Shows that have an `episodes.json` get a **Main server** button on the watch page; everything else
 shows its official streaming links.

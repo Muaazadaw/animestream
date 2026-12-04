@@ -18,7 +18,7 @@ export const CHAPTER_ID = /^as-([a-z0-9-]+)-(\d+(?:\.\d+)?)$/;
 
 // A Cloudflare challenge comes back as HTML, so anything that isn't JSON counts as a miss.
 async function get<T>(path: string, revalidate: number): Promise<T | null> {
-  const res = await fetch(`${API}${path}`, { headers: HEADERS, next: { revalidate } }).catch(() => null);
+  const res = await fetch(`${API}${path}`, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   if (!res?.ok || !res.headers.get("content-type")?.includes("json")) return null;
   return (await res.json().catch(() => null)) as T | null;
 }

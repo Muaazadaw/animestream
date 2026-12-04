@@ -19,7 +19,7 @@ export const CHAPTER_ID = /^mk-(\d+)-(c[\w.-]+)$/;
 // The page's own address comes from its canonical link: responses served from
 // Next's fetch cache don't keep the URL a redirect landed on.
 async function page(url: string, revalidate: number): Promise<{ html: string; url: string } | null> {
-  const res = await fetch(url, { headers: HEADERS, next: { revalidate } }).catch(() => null);
+  const res = await fetch(url, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   if (!res?.ok) return null;
   const html = await res.text();
   return { html, url: html.match(/<link rel="canonical" href="([^"]+)"/)?.[1] ?? url };

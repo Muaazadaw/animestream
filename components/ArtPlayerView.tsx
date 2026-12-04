@@ -114,7 +114,7 @@ export default function ArtPlayerView({
         gesture: true,
         miniProgressBar: true,
         subtitleOffset: true,
-        moreVideoAttr: { crossOrigin: "anonymous" },
+        moreVideoAttr: src.noCors ? {} : { crossOrigin: "anonymous" },
         quality:
           src.type === "mp4" && stream.sources.length > 1
             ? stream.sources.map((s, i) => ({ html: s.quality ?? `Source ${i + 1}`, url: s.url, default: i === 0 }))
@@ -211,6 +211,8 @@ export default function ArtPlayerView({
         },
       });
       artRef.current = art;
+      // A plain video file that can't be fetched or decoded (HLS reports its own errors above).
+      if (src.type === "mp4") art.video.addEventListener("error", () => setError("This video failed to load."), { once: true });
 
       // Our overlays (skip, next episode, Anime4K) live in a layer so fullscreen keeps them.
       const el = document.createElement("div");
@@ -266,6 +268,10 @@ export default function ArtPlayerView({
     let stop: (() => void) | null = null;
     let cancelled = false;
     const report = (error: string) => !cancelled && setA4k({ on: false, error });
+    if (stream.sources[0]?.noCors) {
+      report("Upscaling isn't available on this server.");
+      return;
+    }
     startAnime4K(video, upscale, report)
       .then((s) => (cancelled ? s() : ((stop = s), setA4k({ on: true, error: null }))))
       .catch((e: Error) => report(e.message));

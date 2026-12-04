@@ -12,7 +12,7 @@ import {
 // Without one, pages go to /gate (invite + sign-in) and APIs get 401.
 // A login renews itself on use, so people stay signed in until they log out.
 
-/** The site's own address. The production *.vercel.app address forwards here, so there's one login. */
+/** The site's own address. www, *.workers.dev and old *.vercel.app addresses forward here, so there's one login. */
 const CANONICAL_HOST = process.env.CANONICAL_HOST ?? "mayoi.co";
 
 /** Reachable without an account: the sign-in screen and what it needs, and the owner's invite page. */
@@ -34,8 +34,10 @@ export async function middleware(req: NextRequest) {
   // anyone arriving on www, the *.workers.dev address or an old Vercel preview
   // is moved to the canonical domain (the hash used by AniList sign-in is
   // preserved across this redirect by browsers).
+  // Local development (next dev, wrangler preview) stays where it is.
+  const local = bareHost === "localhost" || bareHost === "127.0.0.1" || bareHost === "[::1]" || bareHost.endsWith(".localhost");
   const alias = bareHost === `www.${CANONICAL_HOST}` || bareHost.endsWith(".workers.dev") || bareHost.endsWith(".vercel.app");
-  if (proto === "http" || alias) {
+  if (!local && (proto === "http" || alias)) {
     const url = req.nextUrl.clone();
     url.protocol = "https:";
     url.host = CANONICAL_HOST;

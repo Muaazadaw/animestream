@@ -32,9 +32,11 @@ export function useSeekPreview(
 ) {
   const url = source?.url ?? "";
   const type = source?.type ?? "hls";
+  const noCors = !!source?.noCors;
 
   useEffect(() => {
-    if (!url || perfTier() === "low") return;
+    // A host without CORS for this site can't have its frames drawn (see StreamSource.noCors).
+    if (!url || noCors || perfTier() === "low") return;
     let cancelled = false;
 
     // The hidden video. It has to be in the document for Media Source playback.
@@ -207,5 +209,5 @@ export function useSeekPreview(
       video.load();
       video.remove();
     };
-  }, [host, url, type, barSelector, audioLang]);
+  }, [host, url, type, noCors, barSelector, audioLang]);
 }

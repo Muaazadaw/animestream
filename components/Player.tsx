@@ -197,7 +197,7 @@ export default function Player({
 
     const video = document.createElement("video");
     video.setAttribute("playsinline", "");
-    video.crossOrigin = "anonymous";
+    if (!stream.sources[0]?.noCors) video.crossOrigin = "anonymous";
     if (poster) video.poster = poster;
     for (const t of stream.subtitles ?? []) {
       const track = document.createElement("track");
@@ -281,6 +281,8 @@ export default function Player({
         setError("Your browser can't play this stream.");
         return;
       } else {
+        // A plain video file that can't be fetched or decoded (HLS reports its own errors above).
+        video.addEventListener("error", () => !cancelled && setError("This video failed to load."), { once: true });
         video.src = src.url;
         if (src.type === "mp4" && stream.sources.length > 1) {
           qualityOptions = stream.sources.map((s, i) => parseInt(s.quality ?? "") || i + 1);
@@ -305,25 +307,29 @@ export default function Player({
         // Fullscreen the wrapper so the skip / next-episode overlays stay visible.
         fullscreen: { enabled: true, fallback: true, iosNative: true, container: ".player--plyr" },
         i18n: { qualityLabel: { 0: "Auto" } },
-        quality: qualityOptions.length
+        // Only with options: `quality: undefined` replaces Plyr's defaults and its menu then
+        // crashes ("reading 'forced'"), which left single-file and native-HLS players blank.
+        ...(qualityOptions.length
           ? {
-              default: qualityOptions[0],
-              options: qualityOptions,
-              forced: true,
-              onChange: (q: number) => {
-                if (hls) hls.currentLevel = q === 0 ? -1 : levelByHeight.get(q) ?? -1;
-                else {
-                  const i = qualityOptions.indexOf(q);
-                  const s = stream.sources[i];
-                  if (s && video.src !== s.url) {
-                    const t = video.currentTime;
-                    video.src = s.url;
-                    video.addEventListener("loadedmetadata", () => ((video.currentTime = t), video.play().catch(() => {})), { once: true });
+              quality: {
+                default: qualityOptions[0],
+                options: qualityOptions,
+                forced: true,
+                onChange: (q: number) => {
+                  if (hls) hls.currentLevel = q === 0 ? -1 : levelByHeight.get(q) ?? -1;
+                  else {
+                    const i = qualityOptions.indexOf(q);
+                    const s = stream.sources[i];
+                    if (s && video.src !== s.url) {
+                      const t = video.currentTime;
+                      video.src = s.url;
+                      video.addEventListener("loadedmetadata", () => ((video.currentTime = t), video.play().catch(() => {})), { once: true });
+                    }
                   }
-                }
+                },
               },
             }
-          : undefined,
+          : {}),
       });
       plyrRef.current = plyr;
       const root = video.closest<HTMLElement>(".plyr");
@@ -395,6 +401,10 @@ export default function Player({
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const report = (error: string) => !cancelled && setA4k({ on: false, error });
+    if (stream.sources[0]?.noCors) {
+      report("Upscaling isn't available on this server.");
+      return;
+    }
     const begin = (tries = 0) => {
       if (cancelled) return;
       // Plyr is set up asynchronously; wait until it has wrapped the video.

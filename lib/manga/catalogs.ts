@@ -8,7 +8,7 @@ import { norm } from "./text";
 const HEADERS = { "User-Agent": "Mayoi/1.0 (+https://mayoi.co)", Accept: "application/json" };
 
 async function json<T>(url: string, init: RequestInit = {}): Promise<T | null> {
-  const res = await fetch(url, { ...init, headers: { ...HEADERS, ...init.headers }, next: { revalidate: 86400 } }).catch(() => null);
+  const res = await fetch(url, { ...init, headers: { ...HEADERS, ...init.headers }, next: { revalidate: 86400 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
 

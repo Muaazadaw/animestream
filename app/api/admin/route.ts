@@ -4,7 +4,7 @@ import { ADMIN_ACCOUNT, deleteAccount, listAccounts, resetPassword, startSession
 import { createInvite, listInvites, revokeInvite } from "@/lib/invites";
 
 // Invites and accounts, for the site owner. Every request needs the
-// x-admin-password header to match ADMIN_PASSWORD (set only in Vercel).
+// x-admin-password header to match ADMIN_PASSWORD (a Cloudflare Worker secret).
 //
 // GET                                         → { invites, accounts }
 // POST   { note?, maxUses? }                  → { invite, password }

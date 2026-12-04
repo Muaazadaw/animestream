@@ -26,6 +26,7 @@ async function api<T>(path: string, revalidate = 0): Promise<T | null> {
   const res = await fetch(`${PROXY}${path}`, {
     headers: { Accept: "application/json" },
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
+    signal: AbortSignal.timeout(15_000),
   }).catch(() => null);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }

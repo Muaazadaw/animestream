@@ -18,7 +18,7 @@ export const REFERER = `${BASE}/`;
 export const CHAPTER_ID = /^mp-(\d+-\d+)$/;
 
 async function page(url: string, revalidate: number): Promise<string | null> {
-  const res = await fetch(url, { headers: HEADERS, next: { revalidate } }).catch(() => null);
+  const res = await fetch(url, { headers: HEADERS, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   return res?.ok ? res.text() : null;
 }
 

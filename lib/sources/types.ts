@@ -38,6 +38,11 @@ export type StreamSource = {
   label?: string;
   /** Subtitles burned into the video: the separate subtitle tracks are hidden for it. */
   hardSub?: boolean;
+  /**
+   * The host doesn't send CORS headers for this site, so the player loads it as a plain
+   * <video> (no crossorigin). Upscaling and seek previews, which read the pixels, are off.
+   */
+  noCors?: boolean;
 };
 
 export type SubtitleTrack = {

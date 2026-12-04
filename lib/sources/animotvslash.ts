@@ -40,7 +40,7 @@ const range = (r: Range) =>
 
 /** Whether a master playlist has an English audio track (the dub). */
 async function hasEnglishAudio(master: string): Promise<boolean> {
-  const res = await fetch(master, { headers: HEADERS, cache: "no-store" }).catch(() => null);
+  const res = await fetch(master, { headers: HEADERS, cache: "no-store", signal: AbortSignal.timeout(10_000) }).catch(() => null);
   const body = res?.ok ? await res.text() : "";
   return /#EXT-X-MEDIA:TYPE=AUDIO[^\n]*LANGUAGE="(?:en|eng|en-[a-z]+)"/i.test(body);
 }
@@ -49,7 +49,7 @@ async function hasEnglishAudio(master: string): Promise<boolean> {
 async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, hardSub: boolean): Promise<Stream | null> {
   const res = await fetch(
     `${API}/api/stream/sources/koto?anilistId=${encodeURIComponent(anime.id)}&episode=${encodeURIComponent(episode)}&lang=${audio}`,
-    { headers: HEADERS, cache: "no-store" },
+    { headers: HEADERS, cache: "no-store", signal: AbortSignal.timeout(12_000) },
   ).catch(() => null);
   if (!res?.ok) return null;
   const data = (await res.json().catch(() => null)) as AnimoResponse | null;

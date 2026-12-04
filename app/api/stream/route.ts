@@ -1,5 +1,8 @@
 import { NextResponse } from "next/server";
-import { animeRef, findProvider } from "@/lib/sources";
+import { animeRef, findProvider, tracked, withTimeout } from "@/lib/sources";
+
+/** A server that hasn't found the stream by now is treated as down; the watch page moves on. */
+const STREAM_TIMEOUT_MS = 15_000;
 
 // GET /api/stream?id=<anilistId>&ep=<number>&source=<providerId>&audio=<sub|dub>
 export async function GET(req: Request) {
@@ -21,11 +24,15 @@ export async function GET(req: Request) {
   try {
     const anime = await animeRef(id);
     if (!anime) return NextResponse.json({ error: "Anime not found" }, { status: 404 });
-    const stream = await provider.getStream(anime, ep, audio);
+    const stream = await withTimeout(tracked(provider.id, provider.getStream(anime, ep, audio)), STREAM_TIMEOUT_MS, source);
     if (!stream) return NextResponse.json({ error: "Episode not available on this server" }, { status: 404 });
     return NextResponse.json(stream);
   } catch (e) {
-    console.error(`[api/stream] ${source} failed`, e);
-    return NextResponse.json({ error: "Could not load stream" }, { status: 502 });
+    console.error(`[api/stream] ${source} failed`, String(e).slice(0, 200));
+    const slow = String(e).includes("timed out");
+    return NextResponse.json(
+      { error: slow ? "This server took too long to answer" : "Could not load stream" },
+      { status: slow ? 504 : 502 },
+    );
   }
 }

@@ -20,6 +20,7 @@ async function api<T>(path: string, init: RequestInit = {}, revalidate = 600): P
     ...init,
     headers: { "User-Agent": UA, Accept: "application/json", Referer: `${BASE}/`, ...init.headers },
     next: { revalidate },
+    signal: AbortSignal.timeout(10_000),
   }).catch(() => null);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
@@ -163,6 +164,7 @@ export const kickassanimeProvider: SourceProvider = {
       const res = await fetch(server.src!.replace("/cat-player/vast?", "/cat-player/player?"), {
         headers: { "User-Agent": UA, Referer: `${BASE}/` },
         cache: "no-store",
+        signal: AbortSignal.timeout(10_000),
       }).catch(() => null);
       const player = res?.ok ? parsePlayer(await res.text()) : null;
       if (!player) continue;

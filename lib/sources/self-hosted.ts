@@ -33,7 +33,7 @@ async function loadManifest(anilistId: number): Promise<Manifest | null> {
   const root = base();
   if (!root) return null;
   const url = `${root}/${anilistId}/episodes.json`;
-  const res = await fetch(url, { next: { revalidate: 300 } }).catch(() => null);
+  const res = await fetch(url, { next: { revalidate: 300 }, signal: AbortSignal.timeout(6_000) }).catch(() => null);
   if (!res || !res.ok) return null;
   const data = (await res.json().catch(() => null)) as Manifest | null;
   if (!data || !Array.isArray(data.episodes)) return null;

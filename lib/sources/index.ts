@@ -1,12 +1,11 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
-import { hasRedis, redisClient } from "../redis";
+import { background, cached } from "../cache";
 import { aniflowProvider } from "./aniflow";
 import { animeAv1Provider } from "./animeav1";
 import { animeHeavenProvider } from "./animeheaven";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
-import { anivexaHardSubProvider, anivexaProvider } from "./anivexa";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
 import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
@@ -14,23 +13,25 @@ import { selfHostedProvider } from "./self-hosted";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
 // Register providers here. Order = order on the server picker; the first one
-// with episodes is selected by default. Hard-sub (h-sub) providers come first, then the
-// soft-sub (s-sub) ones, then the rest.
+// with episodes is selected by default, and when a server fails the watch page moves
+// on to the next one down. Hard-sub (h-sub) providers come first, then the soft-sub
+// (s-sub) ones, fastest and most reliable first, then the non-English ones (only
+// reached when every English server has failed), then the rest.
+// Anivexa (lib/sources/anivexa.ts) is off: its API's deployment was disabled (HTTP 402).
 const PROVIDERS: SourceProvider[] = [
   // h-sub
-  anivexaHardSubProvider,
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
+  // s-sub
+  anipmProvider,
+  animotvslashProvider,
+  aniflowProvider,
+  kickassanimeProvider,
+  animeHeavenProvider,
+  reanimeProvider,
+  // other languages
   animeAv1Provider,
   animeSaturnProvider,
-  // s-sub
-  aniflowProvider,
-  anivexaProvider,
-  kickassanimeProvider,
-  animotvslashProvider,
-  reanimeProvider,
-  anipmProvider,
-  animeHeavenProvider,
   // other
   selfHostedProvider,
   demoProvider,
@@ -59,52 +60,93 @@ export type ProviderEpisodes = { id: string; name: string; audio: Audio[]; tags:
 /** How long the watch page waits for one provider's episode list. */
 const EPISODES_TIMEOUT_MS = 6000;
 
-/** Episode lists change at most a few times an hour; keep them for 10 minutes. */
-const EPISODES_CACHE_SECONDS = 600;
-
 export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
   return Promise.race([
     promise,
-    new Promise<never>((_, reject) => setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms)),
-  ]);
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`${label} timed out after ${ms}ms`)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+// A provider that keeps failing (site down, blocked, changed) is left out for a while
+// instead of costing every page view its full timeout. Per Worker isolate.
+const FAILS_BEFORE_PAUSE = 3;
+const PAUSE_MS = 3 * 60 * 1000;
+const health = new Map<string, { fails: number; pausedUntil: number }>();
+
+function paused(id: string) {
+  return (health.get(id)?.pausedUntil ?? 0) > Date.now();
+}
+
+function report(id: string, ok: boolean) {
+  if (ok) {
+    health.delete(id);
+    return;
+  }
+  const h = health.get(id) ?? { fails: 0, pausedUntil: 0 };
+  h.fails++;
+  if (h.fails >= FAILS_BEFORE_PAUSE) {
+    h.pausedUntil = Date.now() + PAUSE_MS;
+    h.fails = 0;
+    console.warn(`[sources] ${id} paused for ${PAUSE_MS / 60000} min after repeated failures`);
+  }
+  health.set(id, h);
+}
+
+/** Run a provider call, recording whether it worked for the pause above. */
+export async function tracked<T>(id: string, work: Promise<T>): Promise<T> {
+  try {
+    const value = await work;
+    report(id, true);
+    return value;
+  } catch (e) {
+    report(id, false);
+    throw e;
+  }
+}
+
+/** One provider's episodes for one show: fresh for 10 minutes, empty answers for 15. */
+function providerEpisodes(p: SourceProvider, anime: AnimeRef): Promise<EpisodeInfo[]> {
+  return cached(
+    `episodes:${p.id}:${anime.id}`,
+    {
+      fresh: 600,
+      keep: 3 * 86400,
+      freshFor: (eps) => (eps.length ? 600 : 900),
+      // A list missing an episode that has aired since is worth a short wait for the new one.
+      mustRefresh: (eps) => eps.length > 0 && Math.max(...eps.map((e) => e.number)) < anime.airedEpisodes,
+      waitMs: 4000,
+    },
+    () => tracked(p.id, p.getEpisodes(anime)),
+  );
 }
 
 /**
- * Episode lists from every enabled provider. A failing or slow provider (e.g.
- * an API waking from a cold start) is skipped rather than holding up the page.
+ * Episode lists from every enabled provider. Each list is cached on its own, so a slow
+ * provider (an API waking from a cold start) never holds up the page: it's skipped after
+ * a few seconds, keeps loading in the background, and shows up on the next visit.
  */
 export async function episodesFor(anime: AnimeRef): Promise<ProviderEpisodes[]> {
-  // Episode lists are the slowest part of a watch page: cache the merged result
-  // so a second visit (or a shared link) renders immediately.
-  const key = `episodes:${anime.id}:${anime.airedEpisodes ?? 0}`;
-  if (hasRedis()) {
-    const hit = await redisClient()
-      .get<ProviderEpisodes[]>(key)
-      .catch(() => null);
-    if (hit && hit.length > 0) return hit;
-  }
-
   const results = await Promise.all(
     enabledProviders().map(async (p) => {
       const base = { id: p.id, name: p.name, audio: p.audio ?? (["sub"] as Audio[]), tags: p.tags ?? [] };
+      if (paused(p.id)) return { ...base, episodes: [] };
+      const job = providerEpisodes(p, anime);
+      background(job);
       try {
-        const episodes = await withTimeout(p.getEpisodes(anime), EPISODES_TIMEOUT_MS, p.id);
+        const episodes = await withTimeout(job, EPISODES_TIMEOUT_MS, p.id);
         // A provider that can dub but marks every episode of this show undubbed has no dub for it.
         const noDub = base.audio.includes("dub") && episodes.length > 0 && episodes.every((e) => e.dub === false);
         return { ...base, audio: noDub ? base.audio.filter((a) => a !== "dub") : base.audio, episodes };
       } catch (e) {
-        console.error(`[sources] ${p.id} getEpisodes failed`, e);
+        console.error(`[sources] ${p.id} getEpisodes failed`, String(e).slice(0, 200));
         return { ...base, episodes: [] };
       }
     }),
   );
-  const found = results.filter((r) => r.episodes.length > 0);
-  if (hasRedis() && found.length > 0) {
-    await redisClient()
-      .set(key, found, { ex: EPISODES_CACHE_SECONDS })
-      .catch(() => {});
-  }
-  return found;
+  return results.filter((r) => r.episodes.length > 0);
 }
 
 export type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";

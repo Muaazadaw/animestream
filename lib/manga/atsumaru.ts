@@ -25,6 +25,7 @@ async function get<T>(path: string, revalidate: number, referer?: string): Promi
   const res = await fetch(`${BASE}${path}`, {
     headers: referer ? { ...HEADERS, Referer: referer } : HEADERS,
     next: { revalidate },
+    signal: AbortSignal.timeout(12_000),
   }).catch(() => null);
   if (!res?.ok || !res.headers.get("content-type")?.includes("json")) return null;
   return (await res.json().catch(() => null)) as T | null;

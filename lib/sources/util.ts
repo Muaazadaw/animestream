@@ -1,5 +1,5 @@
 // Helpers shared by the scraped streaming providers: title matching (they all find
-// shows by name rather than by AniList id) and the AniFlow proxy on Vercel, which
+// shows by name rather than by AniList id) and the AniFlow proxy (our own API, hosted on Vercel), which
 // carries the Referer headers and unscrambles the HLS these sites hand out.
 
 import type { AnimeRef } from "./types";
@@ -79,6 +79,9 @@ export function proxiedHls(url: string, referer: string): string {
   return `${ANIFLOW_BASE}/api/proxy/m3u8?${params}`;
 }
 
+/** A source site that hasn't answered by now isn't going to: give up and free the connection. */
+const FETCH_TIMEOUT_MS = 12_000;
+
 /** GET a page as text. `revalidate` > 0 keeps it in Next's data cache for that many seconds. */
 export async function getText(
   url: string,
@@ -88,6 +91,7 @@ export async function getText(
   const res = await fetch(url, {
     headers: { "User-Agent": BROWSER_UA, ...headers },
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   }).catch(() => null);
   return res?.ok ? res.text().catch(() => null) : null;
 }
@@ -101,6 +105,7 @@ export async function getJson<T>(
   const res = await fetch(url, {
     headers: { "User-Agent": BROWSER_UA, ...headers },
     ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
+    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
   }).catch(() => null);
   return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
 }
