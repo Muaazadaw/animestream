@@ -26,7 +26,7 @@ const SWIPE_SPEED = 0.45;
 /** Scroll distance over which the pinned banner dims, and how far: it stays faintly visible
  * behind the rows as a backdrop instead of disappearing. */
 const FADE_PX = 620;
-const DIM_TO = 0.3;
+const DIM_TO = 0.45;
 
 /** For a full-size TMDB backdrop, a 1280 px version for phones and small windows. */
 function tmdbSizes(url: string): string | undefined {

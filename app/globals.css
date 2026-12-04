@@ -960,14 +960,16 @@ video::cue {
 
 
 /* Home: hero */
-/* About two thirds of the screen at any size. The pinned banner uses the same size, so its fade to
-   the page colour ends exactly where the hero's shade does. */
+/* The hero is about two thirds of the screen. On desktop the pinned banner fills the whole window,
+   so the art carries on, softly dimmed, behind the first rows instead of ending in solid black. */
 :root { --hero-h: 64svh; --hero-min: 480px; }
-.hero, .hero__banner { height: var(--hero-h); min-height: var(--hero-min); }
-/* Keep the art bright: only a narrow strip on the left and the bottom (behind the text) are darkened. */
+.hero { height: var(--hero-h); min-height: var(--hero-min); }
+.hero__banner { height: 100svh; min-height: var(--hero-min); }
+.hero__banner::after { background: linear-gradient(to bottom, transparent 42%, rgba(9, 9, 13, 0.45) 70%, rgba(9, 9, 13, 0.78) 100%); }
+/* Keep the art bright: only a narrow strip on the left and the band behind the text are darkened. */
 .hero__shade {
   background: linear-gradient(90deg, rgba(11, 11, 16, 0.7), transparent 9rem),
-    linear-gradient(0deg, var(--bg) 3%, rgba(11, 11, 16, 0.8) 30%, rgba(11, 11, 16, 0.45) 49%, transparent 76%);
+    linear-gradient(0deg, rgba(11, 11, 16, 0.3) 0%, rgba(11, 11, 16, 0.72) 36%, rgba(11, 11, 16, 0.4) 54%, transparent 76%);
 }
 .hero__content { bottom: clamp(40px, 7%, 64px); max-width: 640px; gap: 12px; }
 .hero__logo { max-width: min(400px, 100%); max-height: clamp(96px, 14svh, 144px); object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 24px rgba(0, 0, 0, 0.5)); }
@@ -1000,6 +1002,9 @@ video::cue {
 }
 @media (max-width: 760px) {
   :root { --hero-h: 68svh; --hero-min: 440px; }
+  /* Phones: the banner is the hero's size and fades into the page under the text. */
+  .hero__banner { height: var(--hero-h); }
+  .hero__banner::after { background: linear-gradient(to bottom, transparent 50%, var(--bg)); }
   .hero__content { bottom: 56px; }
   .hero__logo { max-height: 110px; }
   .hero__chips span { font-size: 12px; padding: 3px 10px; }
