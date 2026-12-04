@@ -33,15 +33,19 @@ export type CacheOptions<T> = {
   persist?: boolean | ((data: T) => boolean);
 };
 
-const MEMORY_LIMIT = 400;
-const memory = new Map<string, Entry<unknown> & { until: number }>();
+// A Worker isolate has 128 MB in all, so memory holds at most ~24 MB of answers (sizes are
+// estimated from their JSON) and skips any single answer over 2 MB.
+const MEMORY_BUDGET = 24_000_000;
+const MEMORY_ITEM_MAX = 2_000_000;
+const memory = new Map<string, Entry<unknown> & { until: number; size: number }>();
+let memoryUsed = 0;
 const inflight = new Map<string, Promise<unknown>>();
 
 function fromMemory<T>(key: string): Entry<T> | null {
   const e = memory.get(key);
   if (!e) return null;
   if (e.until < Date.now()) {
-    memory.delete(key);
+    forget(key);
     return null;
   }
   // Re-insert so the Map's order doubles as least-recently-used.
@@ -50,9 +54,21 @@ function fromMemory<T>(key: string): Entry<T> | null {
   return e as Entry<T>;
 }
 
+function forget(key: string) {
+  const e = memory.get(key);
+  if (!e) return;
+  memoryUsed -= e.size;
+  memory.delete(key);
+}
+
 function toMemory(key: string, entry: Entry<unknown>, keep: number) {
-  memory.set(key, { ...entry, until: Date.now() + keep * 1000 });
-  while (memory.size > MEMORY_LIMIT) memory.delete(memory.keys().next().value!);
+  forget(key);
+  const size = (JSON.stringify(entry.data) ?? "").length;
+  if (size > MEMORY_ITEM_MAX) return;
+  memory.set(key, { ...entry, until: Date.now() + keep * 1000, size });
+  memoryUsed += size;
+  // Least recently used first (see fromMemory).
+  while (memoryUsed > MEMORY_BUDGET && memory.size) forget(memory.keys().next().value!);
 }
 
 /**

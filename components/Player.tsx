@@ -197,7 +197,7 @@ export default function Player({
 
     const video = document.createElement("video");
     video.setAttribute("playsinline", "");
-    if (!stream.sources[0]?.noCors) video.crossOrigin = "anonymous";
+    video.crossOrigin = "anonymous";
     if (poster) video.poster = poster;
     for (const t of stream.subtitles ?? []) {
       const track = document.createElement("track");
@@ -401,10 +401,6 @@ export default function Player({
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const report = (error: string) => !cancelled && setA4k({ on: false, error });
-    if (stream.sources[0]?.noCors) {
-      report("Upscaling isn't available on this server.");
-      return;
-    }
     const begin = (tries = 0) => {
       if (cancelled) return;
       // Plyr is set up asynchronously; wait until it has wrapped the video.

@@ -2,13 +2,10 @@
 // English-subbed anime as plain MP4 files. The site finds shows by name, so each call
 // searches by the AniList titles. AnimeHeaven blocks datacenter IPs ("Overflow Search
 // Results"), so its pages are read through Jina Reader on AniFlow (/api/reader), which
-// also replays the gate.php Cookie. The MP4 hosts hand datacenter IPs (the AniFlow proxy
-// included) a short "Watch episode on AnimeHeaven.Me" placeholder instead of the episode,
-// but serve the real file to viewers' own connections whatever the Referer, so the browser
-// loads it directly. They only send CORS headers for animeheaven.me, hence `noCors`.
-// As of Dec 2026 they also answer 403 to any request a browser marks `Sec-Fetch-Site:
-// cross-site` (every <video> on another site), so the provider is unregistered in index.ts
-// until it can be played from here.
+// also replays the gate.php Cookie. Not registered (see lib/sources/index.ts): as of Dec 2026
+// the MP4 hosts refuse any request a browser marks `Sec-Fetch-Site: cross-site` (every
+// <video> on another site), and give datacenter IPs, Cloudflare Workers and AniFlow included,
+// a short "Watch episode on AnimeHeaven.Me" placeholder clip instead of the episode.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { ANIFLOW_BASE, decodeHtml, getText, titleScore, titlesOf } from "./util";
@@ -126,6 +123,6 @@ export const animeHeavenProvider: SourceProvider = {
     const gate = await page("gate.php", 0, `key=${key}`);
     const url = gate ? videoUrl(gate, key) : null;
     if (!url) return null;
-    return { sources: [{ url, type: "mp4", quality: "auto", noCors: true }], subtitles: [] };
+    return { sources: [{ url, type: "mp4", quality: "auto" }], subtitles: [] };
   },
 };

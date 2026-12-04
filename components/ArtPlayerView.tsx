@@ -114,7 +114,7 @@ export default function ArtPlayerView({
         gesture: true,
         miniProgressBar: true,
         subtitleOffset: true,
-        moreVideoAttr: src.noCors ? {} : { crossOrigin: "anonymous" },
+        moreVideoAttr: { crossOrigin: "anonymous" },
         quality:
           src.type === "mp4" && stream.sources.length > 1
             ? stream.sources.map((s, i) => ({ html: s.quality ?? `Source ${i + 1}`, url: s.url, default: i === 0 }))
@@ -268,10 +268,6 @@ export default function ArtPlayerView({
     let stop: (() => void) | null = null;
     let cancelled = false;
     const report = (error: string) => !cancelled && setA4k({ on: false, error });
-    if (stream.sources[0]?.noCors) {
-      report("Upscaling isn't available on this server.");
-      return;
-    }
     startAnime4K(video, upscale, report)
       .then((s) => (cancelled ? s() : ((stop = s), setA4k({ on: true, error: null }))))
       .catch((e: Error) => report(e.message));
