@@ -22,7 +22,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#09090d",
+  themeColor: "#111113",
   // Use the whole screen on phones with a notch / rounded corners; the layout pads itself (safe-area insets).
   viewportFit: "cover",
 };
