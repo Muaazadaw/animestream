@@ -47,10 +47,11 @@ body { padding-left: var(--rail); }
 .rail {
   position: fixed; inset: 0 auto 0 0; width: var(--rail); z-index: 55; display: flex; flex-direction: column; align-items: center;
   /* Fully transparent with no edge: the page (and the home banner, which runs underneath) shows
-     straight through. A soft shadow behind the icons keeps them readable over bright art. */
+     straight through. The banner's own shading keeps the icons readable over bright art. */
   padding: 14px 0 18px; gap: 26px; background: transparent; border: 0;
-  filter: drop-shadow(0 1px 6px rgba(0, 0, 0, 0.45));
 }
+/* A soft shadow on the icons themselves (never a box around them). */
+.rail__item:not(.is-active) svg, .rail__logo svg { filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
 .rail__logo { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 11px; overflow: hidden; transition: transform 0.2s; }
 .rail__logo:hover { transform: scale(1.06); }
 .rail__logo .logo-mark { width: 42px; height: 42px; }
@@ -69,8 +70,10 @@ body { padding-left: var(--rail); }
 .rail__item:hover .rail__label { opacity: 1; }
 
 .topbar {
-  position: fixed; top: 0; left: var(--rail); right: 0; height: var(--topbar); z-index: 50;
-  display: grid; grid-template-columns: 1fr minmax(0, 460px) 1fr; align-items: center; gap: 16px; padding: 0 var(--gutter);
+  /* Spans the whole width (under the sidebar too) so its fade has no edge at the sidebar. */
+  position: fixed; top: 0; left: 0; right: 0; height: var(--topbar); z-index: 50;
+  display: grid; grid-template-columns: 1fr minmax(0, 460px) 1fr; align-items: center; gap: 16px;
+  padding: 0 var(--gutter) 0 calc(var(--rail) + var(--gutter));
   background: linear-gradient(to bottom, rgba(11, 11, 16, 0.85), transparent); transition: background 0.25s;
 }
 .topbar--solid {
@@ -117,7 +120,7 @@ body { padding-left: var(--rail); }
   .rail__logo, .rail__label { display: none; }
   .rail__nav, .rail__bottom { flex-direction: row; gap: 2px; margin: 0; }
   .rail__bottom .rail__item:last-child { display: none; }
-  .topbar { left: 0; grid-template-columns: minmax(0, 1fr) auto; }
+  .topbar { left: 0; padding-left: var(--gutter); grid-template-columns: minmax(0, 1fr) auto; }
   .topbar__logo { display: none; }
 }
 
@@ -248,7 +251,7 @@ body { padding-left: var(--rail); }
 @media (max-width: 760px) { .detail__banner { margin-left: 0; } }
 .detail__banner::after {
   content: ""; position: absolute; inset: 0;
-  background: linear-gradient(90deg, rgba(14, 14, 17, 0.85), transparent calc(var(--rail) + 8rem)),
+  background: linear-gradient(90deg, rgba(14, 14, 17, 0.7), rgba(14, 14, 17, 0.35) 6rem, transparent 14rem),
     linear-gradient(0deg, var(--bg), rgba(11, 11, 16, 0.3));
 }
 .detail__main {
@@ -1040,7 +1043,8 @@ video::cue {
 /* Keep the art bright: only a narrow strip on the left and the band behind the text are darkened. */
 .hero__shade {
   /* Darkest on the sidebar side, so its icons stay readable over bright art. */
-  background: linear-gradient(90deg, rgba(14, 14, 17, 0.9), rgba(14, 14, 17, 0.55) var(--rail), transparent 15rem),
+  /* One even fade from the left edge (under the sidebar), so the icons stay readable with no kink. */
+  background: linear-gradient(90deg, rgba(14, 14, 17, 0.7), rgba(14, 14, 17, 0.35) 6rem, transparent 14rem),
     linear-gradient(0deg, rgba(17, 17, 19, 0.25) 0%, rgba(17, 17, 19, 0.6) 34%, rgba(17, 17, 19, 0.3) 52%, transparent 72%);
 }
 .hero__content { bottom: clamp(40px, 7%, 64px); max-width: 640px; gap: 12px; }

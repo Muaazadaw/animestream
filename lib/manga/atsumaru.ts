@@ -185,11 +185,16 @@ export type AtTitle = {
   chapterCount?: number | null;
 };
 
-/** The poster's URL (Atsumaru's posters load on other sites). */
+/**
+ * The poster's URL. Atsumaru's image server refuses many browsers loading it from another site
+ * (and refuses Cloudflare, so our own image route can't fetch it), so posters go through the
+ * AniFlow proxy with Atsumaru's Referer.
+ */
 export function posterUrl(t: AtTitle): string | null {
   const p = typeof t.poster === "string" ? t.poster : t.poster?.image;
   if (!p) return null;
-  return /^https:\/\//.test(p) ? p : `${BASE}/${p.startsWith("/static/") ? p.slice(1) : `static/${p.replace(/^\//, "")}`}`;
+  const url = /^https:\/\//.test(p) ? p : `${BASE}/${p.startsWith("/static/") ? p.slice(1) : `static/${p.replace(/^\//, "")}`}`;
+  return proxied(url, { Referer: `${BASE}/` });
 }
 
 /** Catalogue search (comics and novels; "Other" entries are fan works). */

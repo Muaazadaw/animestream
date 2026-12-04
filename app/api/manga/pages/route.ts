@@ -7,6 +7,7 @@ import { CHAPTER_ID as MANGABUDDY_ID, getChapterPages as getMangaBuddyPages } fr
 import { CHAPTER_ID as MANGABUDDY_UK_ID, getChapterPages as getMangaBuddyUkPages } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as MANGAKATANA_ID, getChapterPages as getMangaKatanaPages } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID, getChapterPages as getMangaPillPages } from "@/lib/manga/mangapill";
+import { CHAPTER_ID as WEEBCENTRAL_ID, getChapterPages as getWeebCentralPages } from "@/lib/manga/weebcentral";
 
 // Scraped sources: where the pages come from, and whether they go through /api/manga/image.
 // MangaKatana's image server is slow per connection and MangaPill's and MangaBuddy's want their
@@ -15,8 +16,9 @@ const SCRAPED = [
   { id: MANGAKATANA_ID, pages: getMangaKatanaPages, proxy: true, group: null },
   { id: MANGAPILL_ID, pages: getMangaPillPages, proxy: true, group: null },
   { id: MANGABUDDY_ID, pages: getMangaBuddyPages, proxy: true, group: null },
-  // MangaBuddy UK's images load directly.
+  // MangaBuddy UK's and WeebCentral's images load directly.
   { id: MANGABUDDY_UK_ID, pages: getMangaBuddyUkPages, proxy: false, group: null },
+  { id: WEEBCENTRAL_ID, pages: getWeebCentralPages, proxy: false, group: null },
   { id: ASURA_ID, pages: getAsuraPages, proxy: false, group: "Asura Scans" },
   // Atsumaru's CDN refuses many browsers' requests from other sites, so its images go through us.
   { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },

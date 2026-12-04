@@ -1,7 +1,7 @@
 // Manga, manhwa and novels that aren't on AniList, read straight from a source. Such a title is
 // known by a key naming its source and the source's own id ("bd-PDmw1n8E", "md-<uuid>",
 // "at-CMmV", novels "an-CMmV", MangaPill "mp-723", MangaKatana "mk-24409", MangaBuddy UK
-// "mu-solo-leveling"); it has its own page at /manga/<key> and is saved in the library
+// "mu-solo-leveling", WeebCentral "wc-01J76XYCPSY3C4BNPBRY8JMCBE"); it has its own page at /manga/<key> and is saved in the library
 // under that key (see MediaId). Titles a source links to AniList go to their AniList page
 // instead. Server only.
 
@@ -12,12 +12,13 @@ import * as mangabuddy1 from "./mangabuddy1";
 import * as mangadex from "./mangadex";
 import * as mangakatana from "./mangakatana";
 import * as mangapill from "./mangapill";
+import * as weebcentral from "./weebcentral";
 import type { Chapter } from "./mangadex";
 import type { SourceChapters } from "./sources";
 import { norm } from "./text";
 import { withTimeout } from "../timeout";
 
-const KEY = /^(bd|md|at|an|mp|mk|mu)-([A-Za-z0-9_-]{1,160})$/;
+const KEY = /^(bd|md|at|an|mp|mk|mu|wc)-([A-Za-z0-9_-]{1,160})$/;
 
 export function isExternalKey(key: string): boolean {
   return KEY.test(key);
@@ -126,7 +127,7 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
       ids: { mangadex: t.id, mangaupdates: t.mangaUpdatesId, mal: t.malId },
     };
   }
-  if (prefix === "mp" || prefix === "mk" || prefix === "mu") return fromScraped(key, prefix, id);
+  if (prefix === "mp" || prefix === "mk" || prefix === "mu" || prefix === "wc") return fromScraped(key, prefix, id);
   // Atsumaru: comics ("at") and novels ("an") share one catalogue.
   const t = await atsumaru.getTitle(id);
   if (!t || (t.medium === "Novel") !== (prefix === "an")) return null;
@@ -147,9 +148,25 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
   };
 }
 
-/** MangaPill, MangaKatana and MangaBuddy UK: what their title pages say (no database ids). */
-async function fromScraped(key: string, prefix: "mp" | "mk" | "mu", id: string): Promise<Base | null> {
+/** MangaPill, MangaKatana, MangaBuddy UK and WeebCentral: what their title pages say (no database ids). */
+async function fromScraped(key: string, prefix: "mp" | "mk" | "mu" | "wc", id: string): Promise<Base | null> {
   const base = { key, anilistId: null, adult: false, ids: {} as KnownIds };
+  if (prefix === "wc") {
+    const t = await weebcentral.getTitle(id);
+    if (!t) return null;
+    return {
+      ...base,
+      title: t.title,
+      altNames: t.altNames,
+      cover: t.cover,
+      description: t.description,
+      genres: t.genres,
+      status: status(t.status),
+      year: t.year,
+      ...formatOf(t.type),
+      sourceName: "WeebCentral",
+    };
+  }
   if (prefix === "mp") {
     const t = await mangapill.getTitle(id);
     if (!t) return null;
@@ -253,6 +270,10 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
     list = await mangabuddy1.titleChapters(id);
     return list.length ? { mangabuddy1: list } : {};
   }
+  if (prefix === "wc") {
+    list = await weebcentral.titleChapters(id);
+    return list.length ? { weebcentral: list } : {};
+  }
   list = await atsumaru.chapterList(id, prefix === "an" ? "an" : "at");
   return list.length ? { atsumaru: list } : {};
 }
@@ -266,13 +287,14 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
     novel ? [] : settle(mangapill.searchTitles(q)),
     novel ? [] : settle(mangakatana.searchTitles(q)),
     novel ? [] : settle(mangabuddy1.searchTitles(q)),
+    novel ? [] : settle(weebcentral.searchTitles(q)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -316,6 +338,9 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   for (const t of mu.slice(0, 8)) {
     if (known([t.title])) continue;
     hits.push({ key: `mu-${t.slug}`, title: t.title, cover: t.image ?? null, year: null, sourceName: "MangaBuddy UK", format: formatOf(t.kind).format });
+  }
+  for (const t of wc.slice(0, 8)) {
+    if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
   }
   // One card per title: the first source to list it.
   const seen = new Set<string>();

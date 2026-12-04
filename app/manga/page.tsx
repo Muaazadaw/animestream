@@ -12,6 +12,7 @@ import { getLatestItems as getMangaKatanaLatest } from "@/lib/manga/mangakatana"
 import { hotChapters, trendingTitles, type FeedCard } from "@/lib/manga/mangabuddy";
 import { getLatestItems as getMangaBuddyUkLatest } from "@/lib/manga/mangabuddy1";
 import { getLatestItems as getMangaPillLatest } from "@/lib/manga/mangapill";
+import { getLatestItems as getWeebCentralLatest } from "@/lib/manga/weebcentral";
 import { norm } from "@/lib/manga/text";
 import { orFallback } from "@/lib/timeout";
 
@@ -56,14 +57,14 @@ const EMPTY_FEED: Feed = {
 
 /**
  * Everything the shelves show. Latest Updates → New combines MangaDex, Asura, MangaKatana,
- * MangaPill, MangaBuddy UK and Atsumaru's newly added titles; ones AniList doesn't have keep a
+ * MangaPill, MangaBuddy UK, WeebCentral and Atsumaru's newly added titles; ones AniList doesn't have keep a
  * card of their own that opens their page here (lib/manga/external). Gathering it all takes several
  * sites and up to ~20 s, so it's built once
  * and cached (lib/cache.ts): fresh for 10 minutes, then the old feed is shown at once while a
  * new one is built in the background. Only the very first visit waits.
  */
 function mangaFeed(): Promise<Feed> {
-  return cached("manga:home:feed:v2", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
+  return cached("manga:home:feed:v3", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
     const [home, mangadex, scrapedItems, week, hot] = await Promise.all([
       orFallback(getMangaHome(), 20000, EMPTY_FEED.home, "manga home"),
       orFallback(getLatestChapters(63), 10000, [] as LatestChapter[], "mangadex latest"),
@@ -72,6 +73,7 @@ function mangaFeed(): Promise<Feed> {
         scraped("mangakatana", getMangaKatanaLatest()),
         scraped("mangapill", getMangaPillLatest()),
         scraped("mangabuddy uk", getMangaBuddyUkLatest()),
+        scraped("weebcentral", getWeebCentralLatest()),
         scraped("atsumaru", atsumaruRecentlyAdded()),
       ]).then((lists) => matchLatest(lists.flat())),
       orFallback(trendingTitles("week"), 9000, [] as FeedCard[], "mangabuddy trending"),
