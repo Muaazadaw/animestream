@@ -1,8 +1,28 @@
 import { NextResponse } from "next/server";
+import { hlsLink } from "@/lib/hls-link";
 import { animeRef, findProvider, tracked, withTimeout } from "@/lib/sources";
+import type { Stream } from "@/lib/sources/types";
 
 /** A server that hasn't found the stream by now is treated as down; the watch page moves on. */
 const STREAM_TIMEOUT_MS = 15_000;
+
+/**
+ * Each HLS source with a `best` link: the same stream with its master playlist cut to the
+ * highest quality, for the strm.cx player, which otherwise starts low (its "Always HD" setting
+ * lives in its own storage). Links already on the HLS route just gain the option; others go
+ * through it for the master playlist only.
+ */
+async function withBest(stream: Stream): Promise<Stream> {
+  const sources = await Promise.all(
+    stream.sources.map(async (s) => {
+      if (s.type !== "hls") return s;
+      if (s.url.startsWith("/api/hls?")) return { ...s, best: `${s.url}&best=1` };
+      if (!/^https:\/\//.test(s.url)) return s;
+      return { ...s, best: await hlsLink(s.url, "", { best: true, direct: true }) };
+    }),
+  ).catch(() => stream.sources);
+  return { ...stream, sources };
+}
 
 // GET /api/stream?id=<anilistId>&ep=<number>&source=<providerId>&audio=<sub|dub>
 export async function GET(req: Request) {
@@ -26,7 +46,7 @@ export async function GET(req: Request) {
     if (!anime) return NextResponse.json({ error: "Anime not found" }, { status: 404 });
     const stream = await withTimeout(tracked(provider.id, provider.getStream(anime, ep, audio)), STREAM_TIMEOUT_MS, source);
     if (!stream) return NextResponse.json({ error: "Episode not available on this server" }, { status: 404 });
-    return NextResponse.json(stream);
+    return NextResponse.json(await withBest(stream));
   } catch (e) {
     console.error(`[api/stream] ${source} failed`, String(e).slice(0, 200));
     const slow = String(e).includes("timed out");

@@ -20,8 +20,14 @@ export async function hlsSignature(url: string, referer: string): Promise<string
   return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 }
 
-/** A same-site link that plays `url` through the HLS route, sending `referer`. */
-export async function hlsLink(url: string, referer: string): Promise<string> {
+/**
+ * A same-site link that plays `url` through the HLS route, sending `referer`. `best`: a master
+ * playlist comes back listing only its highest quality (so a player can't start low); `direct`:
+ * the playlists it lists are left at their own addresses rather than also going through here.
+ */
+export async function hlsLink(url: string, referer: string, opts: { best?: boolean; direct?: boolean } = {}): Promise<string> {
   const q = new URLSearchParams({ u: url, r: referer, s: await hlsSignature(url, referer) });
+  if (opts.best) q.set("best", "1");
+  if (opts.direct) q.set("direct", "1");
   return `/api/hls?${q}`;
 }

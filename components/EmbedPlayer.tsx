@@ -42,7 +42,7 @@ type Props = {
 const absolute = (u: string) => new URL(u, window.location.href).href;
 
 /** The "set-session" payload strm.cx's player takes: one video, its subtitles and skip times. */
-function sessionFor(stream: Stream, p: Props) {
+function sessionFor(stream: Stream, p: Props, plain = false) {
   const source = stream.sources[0];
   const subs = source.hardSub ? [] : (stream.subtitles ?? []);
   return {
@@ -51,7 +51,8 @@ function sessionFor(stream: Stream, p: Props) {
     status: "ready",
     source: {
       kind: "direct",
-      url: absolute(source.url),
+      // The highest quality only, so it starts in HD; the full stream if that failed.
+      url: absolute((!plain && source.best) || source.url),
       type: source.type === "mp4" ? "video/mp4" : "application/x-mpegurl",
       initialTime: p.startAt && p.startAt > 5 ? p.startAt : 0,
     },
@@ -119,6 +120,7 @@ export default function EmbedPlayer(props: Props) {
     if (!el) return;
     let port: MessagePort | null = null;
     let lastSave = 0;
+    let plain = false;
     let time = { t: 0, d: 0 };
     const save = () => {
       if (time.d > 0) latest.current.onProgress(time.t, time.d);
@@ -170,9 +172,17 @@ export default function EmbedPlayer(props: Props) {
           case "strmcx-next-request":
             if (latest.current.hasNext) latest.current.onNext();
             break;
-          case "strmcx-error":
+          case "strmcx-error": {
+            // The highest-quality-only link failed: try the full stream once before giving up.
+            const st = latest.current.props.stream;
+            if (!src && !plain && st?.sources[0]?.best) {
+              plain = true;
+              send("set-session", { session: sessionFor(st, { ...latest.current.props, autoStart: autoplay }, true) });
+              break;
+            }
             setFailed(typeof p.description === "string" ? p.description : "This episode couldn't be loaded.");
             break;
+          }
           case "strmcx-fullscreen-request":
             toggleFullscreen();
             break;

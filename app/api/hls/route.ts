@@ -24,17 +24,48 @@ function allowed(u: URL) {
   return !(h === "localhost" || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":"));
 }
 
-async function rewrite(text: string, base: string, referer: string) {
+/**
+ * A master playlist cut to its highest quality: the variant with the tallest picture (then the
+ * highest bitrate). Everything else (audio and subtitle groups, other tags) stays.
+ */
+function bestOnly(text: string) {
+  const lines = text.split("\n");
+  const variants: { at: number; height: number; bw: number }[] = [];
+  lines.forEach((l, i) => {
+    if (!/^#EXT-X-STREAM-INF:/i.test(l.trim())) return;
+    const height = Number(l.match(/RESOLUTION=\d+x(\d+)/i)?.[1] ?? 0);
+    const bw = Number(l.match(/[:,]BANDWIDTH=(\d+)/i)?.[1] ?? 0);
+    variants.push({ at: i, height, bw });
+  });
+  if (variants.length < 2) return text;
+  const keep = [...variants].sort((a, b) => b.height - a.height || b.bw - a.bw)[0].at;
+  const drop = new Set<number>();
+  for (const v of variants) {
+    if (v.at === keep) continue;
+    drop.add(v.at);
+    // The variant's address is the next line that isn't a tag.
+    for (let j = v.at + 1; j < lines.length; j++) {
+      if (lines[j].trim() && !lines[j].trim().startsWith("#")) {
+        drop.add(j);
+        break;
+      }
+    }
+  }
+  return lines.filter((_, i) => !drop.has(i)).join("\n");
+}
+
+async function rewrite(text: string, base: string, referer: string, direct: boolean) {
   const abs = (x: string) => new URL(x.trim(), base).href;
+  const link = (x: string) => (direct ? Promise.resolve(abs(x)) : hlsLink(abs(x), referer));
   const lines = text.split("\n");
   return (
     await Promise.all(
       lines.map(async (line) => {
         const l = line.trim();
         if (!l) return line;
-        if (!l.startsWith("#")) return hlsLink(abs(l), referer);
+        if (!l.startsWith("#")) return link(l);
         const uri = l.match(/URI="([^"]+)"/)?.[1];
-        return uri ? line.replace(`URI="${uri}"`, `URI="${await hlsLink(abs(uri), referer)}"`) : line;
+        return uri ? line.replace(`URI="${uri}"`, `URI="${await link(uri)}"`) : line;
       }),
     )
   ).join("\n");
@@ -77,7 +108,8 @@ export async function GET(req: Request) {
     const parts = [first.value!];
     for (let r = await reader!.read(); !r.done; r = await reader!.read()) parts.push(r.value);
     const text = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
-    return new Response(await rewrite(text, res.url || target.href, referer), {
+    const playlist = sp.get("best") ? bestOnly(text) : text;
+    return new Response(await rewrite(playlist, res.url || target.href, referer, !!sp.get("direct")), {
       headers: { ...CORS, "Content-Type": PLAYLIST, "Cache-Control": "no-store" },
     });
   }

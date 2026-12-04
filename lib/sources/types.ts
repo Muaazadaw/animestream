@@ -39,6 +39,8 @@ export type StreamSource = {
   label?: string;
   /** Subtitles burned into the video: the separate subtitle tracks are hidden for it. */
   hardSub?: boolean;
+  /** The same HLS stream at its highest quality only, for the strm.cx player (set by /api/stream). */
+  best?: string;
 };
 
 export type SubtitleTrack = {
