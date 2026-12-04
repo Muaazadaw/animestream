@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { proxied } from "@/lib/sources/util";
 
 export const metadata: Metadata = { title: "Status" };
 // Checked fresh at most once a minute.
 export const revalidate = 60;
 
-type Service = { name: string; url: string };
+/** `proxy`: checked the way Mayoi reaches it, through the AniFlow proxy (the site refuses Cloudflare). */
+type Service = { name: string; url: string; proxy?: boolean };
 
 const env = (v: string | undefined) => (v ?? "").replace(/\/$/, "");
 
@@ -13,27 +15,32 @@ const GROUPS: { title: string; services: Service[] }[] = [
     title: "Mayoi",
     services: [
       { name: "AniList (anime data)", url: "https://graphql.anilist.co" },
-      { name: "AniFlow API (streams and proxy)", url: env(process.env.ANIFLOW_BASE_URL) },
-      { name: "AniVexa", url: env(process.env.ANIVEXA_BASE_URL) },
+      { name: "AniFlow API (proxy for blocked sites)", url: env(process.env.ANIFLOW_BASE_URL) },
     ],
   },
   {
     title: "Anime servers",
     services: [
       { name: "AnimoTVSlash", url: "https://animotvslash.ru" },
-      { name: "KickAssAnime", url: "https://kaa.lt" },
       { name: "Reanime", url: "https://reanime.sharky.systems/manifest.json" },
       { name: "AniPM", url: "https://ani.pm" },
+      { name: "KickAssAnime", url: "https://kaa.lt" },
+      { name: "Sun (strm.cx)", url: "https://api.strm.cx/v1/availability?anilist_id=21&episode_number=1" },
+      { name: "AniWaves", url: "https://aniwaves.tv", proxy: true },
+      { name: "AnimeAV1 (ESP)", url: "https://animeav1.com" },
+      { name: "AnimeSaturn (ITA)", url: "https://animesaturn.ro" },
     ],
   },
   {
     title: "Manga sources",
     services: [
       { name: "MangaDex", url: "https://api.mangadex.org/ping" },
-      { name: "Atsumaru", url: "https://atsu.moe" },
+      { name: "Atsumaru", url: "https://atsu.moe/api/manga/page?id=eXk1", proxy: true },
       { name: "MangaPill", url: "https://mangapill.com" },
       { name: "MangaBuddy", url: "https://api.mangak.io/titles/search?page=1&limit=1&q=a" },
+      { name: "MangaBuddy UK", url: "https://mangabuddy1.co.uk/home" },
       { name: "MangaKatana", url: "https://mangakatana.com" },
+      { name: "WeebCentral", url: "https://weebcentral.com" },
       { name: "Asura Scans", url: "https://api.asurascans.com" },
     ],
   },
@@ -41,18 +48,25 @@ const GROUPS: { title: string; services: Service[] }[] = [
 
 type Result = Service & { up: boolean; ms: number | null; code: number | null };
 
-/** Up means the server answered at all, quickly enough (a 403 from a bot check still means it's running). */
+/**
+ * Up means the server answered at all, quickly enough (a 403 from a bot check still means it's
+ * running). One miss gets a second try, so a single slow moment doesn't show as an outage.
+ */
 async function check(s: Service): Promise<Result> {
   if (!s.url) return { ...s, up: false, ms: null, code: null };
-  const start = Date.now();
-  const res = await fetch(s.url, {
-    method: "GET",
-    cache: "no-store",
-    redirect: "follow",
-    signal: AbortSignal.timeout(8000),
-    headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36" },
-  }).catch(() => null);
-  return { ...s, up: !!res && res.status < 500, ms: res ? Date.now() - start : null, code: res?.status ?? null };
+  const once = async (timeout: number) => {
+    const start = Date.now();
+    const res = await fetch(s.proxy ? proxied(s.url) : s.url, {
+      method: "GET",
+      cache: "no-store",
+      redirect: "follow",
+      signal: AbortSignal.timeout(timeout),
+      headers: { "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36" },
+    }).catch(() => null);
+    return { ...s, up: !!res && res.status < 500, ms: res ? Date.now() - start : null, code: res?.status ?? null };
+  };
+  const first = await once(8000);
+  return first.up ? first : once(6000);
 }
 
 export default async function StatusPage() {

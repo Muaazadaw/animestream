@@ -1145,6 +1145,15 @@ video::cue {
 .pcard__add.is-on { opacity: 1; color: var(--lst, var(--accent)); }
 .pcard__add.is-on:hover { color: #fff; }
 .pcard:hover .pcard__play, .pcard:hover .pcard__add, .pcard__add:focus-visible { opacity: 1; }
+/* Continue Reading: take a manga off the row. */
+.pcard__x {
+  position: absolute; top: 8px; right: 8px; z-index: 2; display: grid; place-items: center; width: 28px; height: 28px; padding: 0;
+  border-radius: 8px; border: 1px solid rgba(255, 255, 255, 0.18); background: rgba(0, 0, 0, 0.6); color: #fff; cursor: pointer;
+  opacity: 0; transition: opacity 0.2s, background 0.2s;
+}
+.pcard__x:hover { background: var(--accent); }
+.pcard:hover .pcard__x, .pcard__x:focus-visible { opacity: 1; }
+@media (hover: none) { .pcard__x { opacity: 1; } }
 /* Touch screens have no hover: keep the button showing. */
 @media (hover: none) { .pcard__add { opacity: 1; } }
 .pcard__title { font-weight: 700; font-size: 14px; line-height: 1.25; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

@@ -44,17 +44,42 @@ function MangaPoster({
   );
 }
 
+// Manga taken off Continue Reading (×), with when: one shows again once it's read after that.
+// Only this row; the list itself is left alone.
+const HIDDEN_KEY = "as:reading-hidden";
+
+function hiddenReading(): Record<string, number> {
+  try {
+    return JSON.parse(localStorage.getItem(HIDDEN_KEY) ?? "{}");
+  } catch {
+    return {};
+  }
+}
+
+function hideReading(id: ListEntry["id"]) {
+  const next = { ...hiddenReading(), [id]: Date.now() };
+  try {
+    localStorage.setItem(HIDDEN_KEY, JSON.stringify(next));
+  } catch {
+    /* storage unavailable */
+  }
+  window.dispatchEvent(new Event(STORAGE_EVENT));
+}
+
 /** Manga in your list that you're reading, with your place in each. */
 export function ContinueReading() {
   const [items, setItems] = useState<ListEntry[]>([]);
   useEffect(() => {
-    const sync = () =>
+    const sync = () => {
+      const hidden = hiddenReading();
       setItems(
         Object.values(getLists())
           .filter((l) => isManga(l) && (l.status === "CURRENT" || l.status === "REPEATING"))
+          .filter((l) => !(hidden[l.id] && l.updatedAt <= hidden[l.id]))
           .sort((a, b) => b.updatedAt - a.updatedAt)
           .slice(0, 18),
       );
+    };
     sync();
     window.addEventListener(STORAGE_EVENT, sync);
     return () => window.removeEventListener(STORAGE_EVENT, sync);
@@ -86,6 +111,20 @@ export function ContinueReading() {
                   <span style={{ width: `${Math.min(100, (l.progress / l.chapters) * 100)}%` }} />
                 </span>
               ) : null}
+              {/* Inside the card's link: the click mustn't also open the manga. */}
+              <button
+                type="button"
+                className="pcard__x"
+                aria-label={`Remove ${l.title} from Continue Reading`}
+                title="Remove"
+                onClick={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  hideReading(l.id);
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
             </span>
             <span className="pcard__title">{l.title}</span>
           </Link>
