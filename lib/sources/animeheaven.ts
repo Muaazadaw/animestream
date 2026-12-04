@@ -80,19 +80,20 @@ function parseEpisodes(html: string): EpisodeInfo[] {
 }
 
 /** The MP4 from a gate.php page: this episode's own link (some ads share the page).
- * The gate lists the same file on several hosts; rt.* is often dead, so prefer rk/ck. */
+ * The gate lists the same file on several hosts; it marks the slower ones with `&error`,
+ * but rk.* still serves them, and rt.* is currently dead, so prefer rk/ck. */
 function videoUrl(html: string, key: string): string | null {
   const links = [...html.matchAll(/https:\/\/[a-z]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&]+/gi)].map((m) => m[0]);
-  const live = links.filter((u) => !/&error\d*$/i.test(u));
-  const mine = live.filter((u) => u.includes(key));
+  const mine = [...new Set(links.filter((u) => u.includes(key)).map((u) => u.replace(/&error\d*$/i, "")))];
   const rank = (u: string) => {
     const host = new URL(u).hostname;
     if (host.startsWith("rk.")) return 0;
     if (host.startsWith("ck.")) return 1;
     if (host.startsWith("ct.")) return 2;
-    return 3;
+    if (host.startsWith("rt.")) return 3;
+    return 4;
   };
-  const url = mine.sort((a, b) => rank(a) - rank(b))[0] ?? live[0] ?? links[0];
+  const url = mine.sort((a, b) => rank(a) - rank(b))[0] ?? links[0];
   return url ? url.replace(/&amp;/gi, "&") : null;
 }
 
