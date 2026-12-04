@@ -27,7 +27,6 @@ const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
-  aniwavesProvider,
   // s-sub
   anipmProvider,
   animotvslashProvider,
@@ -35,6 +34,8 @@ const PROVIDERS: SourceProvider[] = [
   reanimeProvider,
   // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
   strmcxProvider,
+  // AniWaves last of the English ones: its hard subs are burned in very large.
+  aniwavesProvider,
   // other languages
   animeAv1Provider,
   animeSaturnProvider,
