@@ -2,8 +2,10 @@
 // extension. Its JSON API requires a per-request `vrf` signature (three byte-table stages,
 // ported below) and refuses datacenter IPs, so blocked calls go through Jina Reader on
 // AniFlow (/api/reader), which MangaFire still answers. Page images sit on a CDN that only
-// answers MangaFire's own Referer from consumer networks, so no server can proxy them; the
-// reader's source fallback handles a chapter when its images can't load. Server only.
+// answers MangaFire's own Referer from consumer networks (Vercel and Cloudflare Workers both get
+// 403/502, Dec 2026), so no server can proxy them and no browser can send that Referer: its
+// chapters are no longer listed (app/api/manga/chapters). Old chapter links still resolve, and
+// the reader's source fallback takes over when the images don't load. Server only.
 
 import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
