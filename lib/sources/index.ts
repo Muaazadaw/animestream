@@ -2,6 +2,7 @@ import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { background, cached } from "../cache";
 import { withTimeout } from "../timeout";
 import { animeAv1Provider } from "./animeav1";
+import { animeggProvider } from "./animegg";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
@@ -28,6 +29,8 @@ const PROVIDERS: SourceProvider[] = [
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
   strmcxHardSubProvider,
+  // Slow to start and seek (its MP4s go through this Worker), so last of the hard-sub ones.
+  animeggProvider,
   // s-sub
   anipmProvider,
   animotvslashProvider,
