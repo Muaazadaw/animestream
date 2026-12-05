@@ -38,6 +38,7 @@ export async function hlsLink(url: string, referer: string, opts: { best?: boole
  * strm.cx player's iframe can load it without the login.
  */
 export async function subsLink(url: string): Promise<string> {
-  const q = new URLSearchParams({ u: url, s: await hlsSignature(url, "subs") });
+  // v: bumped whenever the cleanup changes, so browsers drop the copies they cached (a day) of the old output.
+  const q = new URLSearchParams({ u: url, s: await hlsSignature(url, "subs"), v: "3" });
   return `/api/subs?${q}`;
 }
