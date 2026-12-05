@@ -1,0 +1,107 @@
+// AniList GraphQL proxy for the Mayoi Worker, as a plain Node server (hosted on Render).
+//
+// The site runs on Cloudflare Workers, whose shared egress IPs AniList blocks
+// ("You have been manually blocked"), so its AniList requests come here and are
+// forwarded to graphql.anilist.co. (This used to run on Vercel: see api/anilist.js.)
+//
+// POST /
+//   body:    the GraphQL { query, variables } payload
+//   header:  authorization: Bearer <AniList token>   (forwarded as-is)
+//   header:  x-proxy-key: <ANILIST_PROXY_KEY>        (required)
+// GET /      a health check; the Worker calls it every few minutes so Render's
+//            free plan doesn't put the service to sleep.
+//
+// AniList rate-limits per IP (90 requests/minute) and answers 429 when a burst
+// exceeds it. Every Worker request shares this proxy's IP, so a short burst is
+// retried here with backoff instead of being handed to the user.
+
+import { createServer } from "node:http";
+
+const ENDPOINT = "https://graphql.anilist.co";
+const MAX_ATTEMPTS = 4;
+const MAX_WAIT_MS = 4000;
+const MAX_BODY = 200_000;
+
+const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+/** How long AniList asked us to wait, in ms. */
+function waitHint(res, attempt) {
+  const retryAfter = Number(res.headers.get("retry-after"));
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return retryAfter * 1000;
+  const reset = Number(res.headers.get("x-ratelimit-reset"));
+  if (Number.isFinite(reset) && reset > 0) {
+    const ms = reset * 1000 - Date.now();
+    if (ms > 0) return ms;
+  }
+  return 400 * attempt; // 400, 800, 1200 if AniList says nothing
+}
+
+function send(res, status, body, headers = {}) {
+  res.writeHead(status, { "Content-Type": "application/json", ...headers });
+  res.end(typeof body === "string" ? body : JSON.stringify(body));
+}
+
+/** The request body as text, or null if it's too large. */
+async function readBody(req) {
+  let size = 0;
+  const chunks = [];
+  for await (const chunk of req) {
+    size += chunk.length;
+    if (size > MAX_BODY) return null;
+    chunks.push(chunk);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+async function forward(body, auth) {
+  const headers = {
+    "Content-Type": "application/json",
+    Accept: "application/json",
+    "User-Agent": "Mayoi/1.0 (+https://mayoi.co)",
+    ...(auth ? { Authorization: auth } : {}),
+  };
+  let failure = null;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      const upstream = await fetch(ENDPOINT, { method: "POST", headers, body, signal: AbortSignal.timeout(15_000) });
+      // 429 (rate limited) and 5xx (AniList briefly down) are worth retrying.
+      if ((upstream.status === 429 || upstream.status >= 500) && attempt < MAX_ATTEMPTS) {
+        await upstream.body?.cancel();
+        const wait = Math.min(waitHint(upstream, attempt), MAX_WAIT_MS);
+        console.log(`[anilist-proxy] ${upstream.status}, retrying in ${Math.round(wait)}ms (attempt ${attempt})`);
+        failure = null;
+        await sleep(wait);
+        continue;
+      }
+      const out = { "Content-Type": upstream.headers.get("content-type") ?? "application/json" };
+      const left = upstream.headers.get("x-ratelimit-remaining");
+      if (left) out["x-anilist-ratelimit-remaining"] = left;
+      return { status: upstream.status, body: await upstream.text(), headers: out };
+    } catch (e) {
+      failure = e;
+      if (attempt === MAX_ATTEMPTS) break;
+      await sleep(400 * attempt);
+    }
+  }
+  if (failure) return { status: 502, body: { error: `AniList request failed: ${String(failure)}` } };
+  return { status: 503, body: { error: "AniList is rate-limiting the proxy. Try again in a minute.", retryable: true } };
+}
+
+createServer(async (req, res) => {
+  try {
+    if (req.method === "GET" || req.method === "HEAD") return send(res, 200, { ok: true, service: "anilist-proxy" });
+    if (req.method !== "POST") return send(res, 405, { error: "POST only" });
+
+    const key = process.env.ANILIST_PROXY_KEY;
+    if (!key) return send(res, 500, { error: "ANILIST_PROXY_KEY is not set" });
+    if (req.headers["x-proxy-key"] !== key) return send(res, 401, { error: "Unauthorized" });
+
+    const body = await readBody(req);
+    if (body === null) return send(res, 413, { error: "Payload too large" });
+
+    const out = await forward(body, req.headers.authorization);
+    send(res, out.status, out.body, out.headers);
+  } catch (e) {
+    if (!res.headersSent) send(res, 500, { error: String(e) });
+  }
+}).listen(Number(process.env.PORT) || 10000, () => console.log("[anilist-proxy] listening"));

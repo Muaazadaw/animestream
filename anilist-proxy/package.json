@@ -1,0 +1,12 @@
+{
+  "name": "mayoi-anilist-proxy",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Forwards AniList GraphQL requests for the Mayoi Cloudflare Worker, whose IPs AniList blocks.",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

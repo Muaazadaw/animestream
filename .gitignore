@@ -25,5 +25,6 @@ animestream.zip
 
 # Separate deploy dirs
 aniflow-api-repo/
-anilist-proxy/
+anilist-proxy/.vercel/
+anilist-proxy/.env*
 

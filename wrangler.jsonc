@@ -1,6 +1,6 @@
 {
 	"$schema": "node_modules/wrangler/config-schema.json",
-	"main": ".open-next/worker.js",
+	"main": "custom-worker.ts",
 	"name": "animestream",
     "keep_vars": true,
 	"workers_dev": true,
@@ -10,6 +10,8 @@
 		{ "pattern": "mayoi.co", "custom_domain": true },
 		{ "pattern": "www.mayoi.co", "custom_domain": true }
 	],
+	// Every 10 minutes: wake the AniList proxy on Render (see custom-worker.ts).
+	"triggers": { "crons": ["*/10 * * * *"] },
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public"

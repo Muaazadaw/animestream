@@ -1,0 +1,22 @@
+# Render Blueprint: the AniList proxy (anilist-proxy/server.mjs). AniList blocks Cloudflare's
+# IPs, so the Worker sends its AniList requests here (ANILIST_PROXY_URL / ANILIST_PROXY_KEY).
+services:
+  - type: web
+    name: mayoi-anilist-proxy
+    runtime: node
+    plan: free
+    region: virginia
+    rootDir: anilist-proxy
+    buildCommand: echo "nothing to build"
+    startCommand: node server.mjs
+    healthCheckPath: /
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - anilist-proxy/**
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      # The shared secret the Worker sends as x-proxy-key; Render asks for it when the Blueprint is created.
+      - key: ANILIST_PROXY_KEY
+        sync: false
