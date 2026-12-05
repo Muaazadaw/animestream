@@ -10,7 +10,7 @@ import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
 import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
 import { selfHostedProvider } from "./self-hosted";
-import { strmcxProvider } from "./strmcx";
+import { strmcxHardSubProvider, strmcxProvider } from "./strmcx";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 
 // Register providers here. Order = order on the server picker; the first one
@@ -27,6 +27,7 @@ const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
+  strmcxHardSubProvider,
   // s-sub
   anipmProvider,
   animotvslashProvider,

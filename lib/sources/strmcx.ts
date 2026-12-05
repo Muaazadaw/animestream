@@ -27,6 +27,27 @@ async function tracks(anime: AnimeRef, episode: number): Promise<Track[]> {
   return data?.available ? (data.tracks ?? []).filter((t): t is Track => t === "ssub" || t === "hsub" || t === "dub") : [];
 }
 
+/**
+ * strm.cx has no episode list: if it has the first episode in the wanted version, offer every
+ * aired one (an episode it turns out not to have is refused at play time and the next server is
+ * tried).
+ */
+async function episodesWith(anime: AnimeRef, want: (t: Track[]) => boolean, dub: boolean): Promise<EpisodeInfo[]> {
+  const count = anime.airedEpisodes || anime.totalEpisodes || 0;
+  if (!count) return [];
+  const first = await tracks(anime, 1);
+  if (!want(first)) return [];
+  return Array.from({ length: count }, (_, i) => ({ number: i + 1, dub: dub && first.includes("dub") }));
+}
+
+const embed = (anime: AnimeRef, episode: number, t: Track, hardSub = false): StreamSource => ({
+  url: `${PLAYER}/${anime.id}/${episode}/${t}?color=${ACCENT}`,
+  type: "embed",
+  quality: "auto",
+  ...(hardSub ? { hardSub: true } : {}),
+});
+
+/** Sun: soft subs (and dub). Its hard-subbed version is the separate Sun H-Sub server. */
 export const strmcxProvider: SourceProvider = {
   id: "strmcx",
   name: "Sun",
@@ -37,28 +58,34 @@ export const strmcxProvider: SourceProvider = {
     return true;
   },
 
-  // strm.cx has no episode list: if it has the first episode, offer every aired one (an episode
-  // it turns out not to have is refused at play time and the next server is tried).
-  async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
-    const count = anime.airedEpisodes || anime.totalEpisodes || 0;
-    if (!count) return [];
-    const first = await tracks(anime, 1);
-    if (!first.length) return [];
-    const dub = first.includes("dub");
-    return Array.from({ length: count }, (_, i) => ({ number: i + 1, dub }));
+  getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    return episodesWith(anime, (t) => t.includes("ssub") || t.includes("dub"), true);
   },
 
   async getStream(anime: AnimeRef, episode: number, audio: Audio = "sub"): Promise<Stream | null> {
     const have = await tracks(anime, episode);
-    const url = (t: Track) => `${PLAYER}/${anime.id}/${episode}/${t}?color=${ACCENT}`;
-    const sources: StreamSource[] =
-      audio === "dub"
-        ? have.includes("dub")
-          ? [{ url: url("dub"), type: "embed", quality: "auto" }]
-          : []
-        : (["ssub", "hsub"] as const)
-            .filter((t) => have.includes(t))
-            .map((t) => ({ url: url(t), type: "embed", quality: "auto", label: t === "ssub" ? "Soft sub" : "Hard sub", hardSub: t === "hsub" }));
-    return sources.length ? { sources, subtitles: [] } : null;
+    const t: Track = audio === "dub" ? "dub" : "ssub";
+    return have.includes(t) ? { sources: [embed(anime, episode, t)], subtitles: [] } : null;
+  },
+};
+
+/** Sun H-Sub: strm.cx's hard-subbed version ("hsub"), in the hard-sub group. */
+export const strmcxHardSubProvider: SourceProvider = {
+  id: "strmcx-hsub",
+  name: "Sun H-Sub",
+  audio: ["sub"],
+  tags: ["h-sub", "embed"],
+
+  isEnabled() {
+    return true;
+  },
+
+  getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    return episodesWith(anime, (t) => t.includes("hsub"), false);
+  },
+
+  async getStream(anime: AnimeRef, episode: number): Promise<Stream | null> {
+    const have = await tracks(anime, episode);
+    return have.includes("hsub") ? { sources: [embed(anime, episode, "hsub", true)], subtitles: [] } : null;
   },
 };
