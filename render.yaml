@@ -5,7 +5,7 @@ services:
     name: mayoi-anilist-proxy
     runtime: node
     plan: free
-    region: virginia
+    region: singapore
     rootDir: anilist-proxy
     buildCommand: echo "nothing to build"
     startCommand: node server.mjs
