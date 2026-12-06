@@ -1,29 +1,92 @@
 // Streams from AnimeHeaven (https://animeheaven.me), ported from Pal's Seanime extension.
 // English-subbed anime as plain MP4 files. The site finds shows by name, so each call
-// searches by the AniList titles. AnimeHeaven blocks datacenter IPs ("Overflow Search
-// Results"), so its pages are read through Jina Reader on AniFlow (/api/reader), which
-// also replays the gate.php Cookie. Not registered (see lib/sources/index.ts): as of Dec 2026
-// the MP4 hosts refuse any request a browser marks `Sec-Fetch-Site: cross-site` (every
-// <video> on another site), and give datacenter IPs, Cloudflare Workers and AniFlow included,
-// a short "Watch episode on AnimeHeaven.Me" placeholder clip instead of the episode.
+// searches by the AniList titles.
+//
+// AnimeHeaven answers 400 to a request that carries a `Cf-Worker` header (Cloudflare adds one
+// to every request a Worker's fetch makes) and to one marked `Sec-Fetch-Site: cross-site`
+// (which every browser adds to a <video> embedded on another site). So its pages and files are
+// fetched over a raw TLS socket, in custom-worker.ts (/api/aheaven, /api/tls): the Worker writes
+// the HTTP request itself, neither header is there, and the full episode file comes back. The
+// links are signed here with AUTH_SECRET, so only AnimeHeaven addresses can be reached and the
+// strm.cx player's iframe can load them without the login.
 
+import { getCloudflareContext } from "@opennextjs/cloudflare";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
-import { ANIFLOW_BASE, decodeHtml, getText, titleScore, titlesOf } from "./util";
+import { decodeHtml, titleScore, titlesOf } from "./util";
 
 const BASE = "https://animeheaven.me";
-const READER = `${ANIFLOW_BASE}/api/reader`;
+/** Where this site answers; the signed routes live in the Worker (custom-worker.ts). */
+const SITE = (process.env.MAYOI_ORIGIN ?? "https://mayoi.co").replace(/\/+$/, "");
+/** A placeholder/ad clip is tens of KB; a real episode is well over this. */
+const REAL_FILE_BYTES = 3_000_000;
+
+const enc = new TextEncoder();
+let key: Promise<CryptoKey> | null = null;
+
+function hmacKey() {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret) throw new Error("AUTH_SECRET is not set");
+  key ??= crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return key;
+}
+
+/** The signature custom-worker.ts checks for `url`. */
+async function signature(url: string): Promise<string> {
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(), enc.encode(`ah:${url}`)));
+  let s = "";
+  for (const b of mac.subarray(0, 16)) s += String.fromCharCode(b);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+type SelfBinding = { fetch(input: string | URL | Request, init?: RequestInit): Promise<Response> };
+
+/** A request to this Worker's own raw-socket route. It goes through the service binding, because
+ * a Worker can't fetch its own zone over the public address (Cloudflare stops that as a loop:
+ * error 1042). Off Cloudflare (`next dev`) it falls back to a plain request. */
+async function ownWorker(link: string, init?: RequestInit): Promise<Response | null> {
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    const binding = (env as { WORKER_SELF_REFERENCE?: SelfBinding }).WORKER_SELF_REFERENCE;
+    if (binding) return await binding.fetch(link, init);
+  } catch {
+    // not running on Cloudflare
+  }
+  return fetch(link, init).catch(() => null);
+}
+
+/** One of the site's pages, read through the Worker's raw-socket route. `cookie` is for gate.php. */
+async function page(path: string, revalidate: number, cookie?: string): Promise<string | null> {
+  const target = `${BASE}/${path.replace(/^\/+/, "")}`;
+  const params = new URLSearchParams({ u: target, s: await signature(target) });
+  if (cookie) params.set("c", cookie);
+  const res = await ownWorker(`${SITE}/api/aheaven?${params}`, {
+    ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
+    signal: AbortSignal.timeout(20_000),
+  });
+  return res?.ok ? res.text().catch(() => null) : null;
+}
+
+/** How big a video file is (`status` 206 with a Content-Range total), without downloading it. */
+async function fileSize(url: string): Promise<number> {
+  const params = new URLSearchParams({ u: url, s: await signature(url), probe: "1" });
+  const res = await ownWorker(`${SITE}/api/aheaven?${params}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(12_000),
+  });
+  if (!res?.ok) return 0;
+  const info = (await res.json().catch(() => null)) as { status?: number; length?: number } | null;
+  return info && (info.status === 200 || info.status === 206) ? (info.length ?? 0) : 0;
+}
+
+/** The playable link for a video file: the Worker streams it, Range and all. */
+async function videoLink(url: string): Promise<string> {
+  const params = new URLSearchParams({ u: url, s: await signature(url) });
+  return `/api/tls?${params}`;
+}
 
 type Hit = { path: string; title: string };
 
-/** One of the site's pages, read through Jina on AniFlow. `cookie` is for gate.php. */
-async function page(path: string, ttl: number, cookie?: string): Promise<string | null> {
-  if (!ANIFLOW_BASE) return null;
-  const params = new URLSearchParams({ url: `${BASE}/${path}`, ttl: String(ttl) });
-  if (cookie) params.set("cookie", cookie);
-  return getText(`${READER}?${params}`, {}, ttl);
-}
-
-/** Search results: `<a href="anime.php?xxxxx"><img ... alt="Title">` (quotes vary by reader). */
+/** Search results: `<a href="anime.php?xxxxx"><img ... alt="Title">`. */
 function parseSearch(html: string): Hit[] {
   const hits: Hit[] = [];
   for (const m of html.matchAll(/<a\s+href=["'](anime\.php\?[a-z0-9]+)["'][^>]*>\s*<img[^>]*\balt=["']([^"']*)["']/gi)) {
@@ -80,21 +143,32 @@ function parseEpisodes(html: string): EpisodeInfo[] {
   return [...byNumber.values()].sort((a, b) => a.number - b.number);
 }
 
-/** The MP4 from a gate.php page: this episode's own link (some ads share the page), on the
- * best host. The gate lists the same file on several hosts and marks the slower ones with
- * `&error`, though they still serve it. ax.* is the gate's main host (Dec 2026); rt.* has
- * been dead. An unknown new host is tried before rt.*. */
-function videoUrl(html: string, key: string): string | null {
+/** This episode's own MP4 links from the gate page. The gate lists the same file on several
+ * hosts and adds `&error` / `&error2` to the ones that hand out an ad-sized placeholder on some
+ * addresses; those go last, and the ones without a marker are tried first. */
+function videoCandidates(html: string, key: string): string[] {
   const links = [...html.matchAll(/https:\/\/[a-z]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;]+/gi)].map((m) =>
     m[0].replace(/&amp;/gi, "&"),
   );
-  const order = ["ax", "ck", "ct", "rk"];
-  const rank = (u: string) => {
-    const i = order.indexOf(new URL(u).hostname.split(".")[0]);
-    return (i < 0 ? order.length : i) + (/&error\d*$/i.test(u) ? 0.5 : 0);
-  };
-  const url = links.filter((u) => u.includes(key)).sort((a, b) => rank(a) - rank(b))[0] ?? links[0];
-  return url ? url.replace(/&error\d*$/i, "") : null;
+  const byUrl = new Map<string, number>();
+  for (const link of links) {
+    const url = link.replace(/&error\d*$/i, "");
+    if (!url.includes(key)) continue;
+    const rank = /&error\d*$/i.test(link) ? 1 : 0;
+    byUrl.set(url, Math.min(byUrl.get(url) ?? rank, rank));
+  }
+  return [...byUrl.entries()].sort((a, b) => a[1] - b[1]).map(([url]) => url);
+}
+
+/** The first candidate that really is a full episode (some hosts serve the site's splash clip). */
+async function playableFile(urls: string[]): Promise<string | null> {
+  const sized = await Promise.all(urls.slice(0, 6).map(async (url) => ({ url, bytes: await fileSize(url) })));
+  return (
+    sized.find((c) => c.bytes >= REAL_FILE_BYTES)?.url ??
+    sized.find((c) => c.bytes > 0)?.url ??
+    urls[0] ??
+    null
+  );
 }
 
 export const animeHeavenProvider: SourceProvider = {
@@ -104,7 +178,7 @@ export const animeHeavenProvider: SourceProvider = {
   tags: ["s-sub"],
 
   isEnabled() {
-    return !!ANIFLOW_BASE;
+    return !!process.env.AUTH_SECRET;
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
@@ -121,8 +195,9 @@ export const animeHeavenProvider: SourceProvider = {
     const key = show ? episodeKey(show, episode) : null;
     if (!key) return null;
     const gate = await page("gate.php", 0, `key=${key}`);
-    const url = gate ? videoUrl(gate, key) : null;
-    if (!url) return null;
-    return { sources: [{ url, type: "mp4", quality: "auto" }], subtitles: [] };
+    const urls = gate ? videoCandidates(gate, key) : [];
+    const file = urls.length ? await playableFile(urls) : null;
+    if (!file) return null;
+    return { sources: [{ url: await videoLink(file), type: "mp4", quality: "auto" }], subtitles: [] };
   },
 };

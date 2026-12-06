@@ -3,6 +3,7 @@ import { background, cached } from "../cache";
 import { withTimeout } from "../timeout";
 import { animeAv1Provider } from "./animeav1";
 import { animeggProvider } from "./animegg";
+import { animeHeavenProvider } from "./animeheaven";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
@@ -19,11 +20,11 @@ import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 // on to the next one down. Hard-sub (h-sub) providers come first, then the soft-sub
 // (s-sub) ones, fastest and most reliable first, then the non-English ones (only
 // reached when every English server has failed), then the rest.
-// Off for now: Anivexa (lib/sources/anivexa.ts), whose API deployment was disabled (HTTP 402),
-// and AnimeHeaven (lib/sources/animeheaven.ts), whose MP4 hosts refuse cross-site requests from
-// browsers (Sec-Fetch-Site: cross-site → 403) and give datacenter proxies a placeholder clip.
+// Off for now: Anivexa (lib/sources/anivexa.ts), whose API deployment was disabled (HTTP 402).
 // Also off: the AniFlow server (lib/sources/aniflow.ts), which took 6 to 11 s on an episode nobody
 // had asked for yet (Dec 2026). AniFlow's proxy (/api/proxy) still carries most servers' video.
+// AnimeHeaven is back: its pages and files go over a raw TLS socket in custom-worker.ts, which is
+// the only way past the headers it blocks (see lib/sources/animeheaven.ts).
 const PROVIDERS: SourceProvider[] = [
   // h-sub
   animotvslashHardSubProvider,
@@ -36,6 +37,8 @@ const PROVIDERS: SourceProvider[] = [
   animotvslashProvider,
   kickassanimeProvider,
   reanimeProvider,
+  // English soft subs as plain MP4s; a few seconds slower to resolve (search, show, gate, size probe).
+  animeHeavenProvider,
   // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
   strmcxProvider,
   // AniWaves last of the English ones: its hard subs are burned in very large.
