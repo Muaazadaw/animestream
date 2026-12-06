@@ -73,8 +73,9 @@ const CARD_FIELDS = `
   nextAiringEpisode { episode airingAt }
 `;
 
-export async function query<T>(gql: string, variables: Record<string, unknown> = {}, revalidate = 3600): Promise<T> {
-  return anilistQuery<T>({ query: gql, variables }, { ttl: revalidate });
+/** An AniList query, cached; `key` names the cache entry for queries whose variables change over time. */
+export async function query<T>(gql: string, variables: Record<string, unknown> = {}, revalidate = 3600, key?: string): Promise<T> {
+  return anilistQuery<T>({ query: gql, variables }, { ttl: revalidate, key });
 }
 
 export function titleOf(t: MediaTitle): string {
@@ -148,6 +149,7 @@ export async function getHome() {
       now: nowTs,
     },
     900,
+    "home:v1",
   );
 
   // One entry per show (its newest episode), skipping adult and very obscure titles.
@@ -561,6 +563,7 @@ export async function getSchedule(days = 7): Promise<AiringItem[]> {
       }`,
       { start, end, page },
       900,
+      `schedule:v1:${days}:${page}`,
     );
     items.push(...data.Page.airingSchedules.filter((s) => !(s.media as MediaCard & { isAdult?: boolean }).isAdult));
     if (!data.Page.pageInfo.hasNextPage) break;

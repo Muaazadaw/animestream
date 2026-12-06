@@ -21,8 +21,11 @@ export class AniListRateLimited extends Error {
   }
 }
 
-/** How long a cached answer is kept; stale copies are served while refreshing and on 429. */
-const KEEP_SECONDS = 2 * 86400;
+/**
+ * How long a cached answer is kept; stale copies are served while refreshing, on 429, and when
+ * the proxy can't be reached (a week, so an outage there shows older data instead of an error).
+ */
+const KEEP_SECONDS = 7 * 86400;
 
 /** A stable, short key for a query (Web Crypto works in Node and Workers). */
 async function cacheKey(payload: Payload): Promise<string> {
@@ -39,10 +42,15 @@ async function cacheKey(payload: Payload): Promise<string> {
  * straight away while a fresh one is fetched (lib/cache.ts). Requests with a token are
  * personal, so they are never cached.
  */
-export async function anilistQuery<T>(payload: Payload, opts: { ttl?: number; token?: string | null } = {}): Promise<T> {
+export async function anilistQuery<T>(
+  payload: Payload,
+  opts: { ttl?: number; token?: string | null; key?: string } = {},
+): Promise<T> {
   const ttl = opts.ttl ?? 3600;
   if (opts.token) return run<T>(payload, ttl, opts.token);
-  return cached(await cacheKey(payload), { fresh: ttl, keep: KEEP_SECONDS }, async () => {
+  // A query whose variables include the time gets a fixed `key`, so its last answer is still
+  // there to fall back on once the time has moved on.
+  return cached(opts.key ? `anilist:gql:${opts.key}` : await cacheKey(payload), { fresh: ttl, keep: KEEP_SECONDS }, async () => {
     try {
       return await run<T>(payload, ttl);
     } catch (e) {
