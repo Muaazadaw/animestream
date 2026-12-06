@@ -438,8 +438,9 @@ export default function WatchClient({ anime, related, recommendations, providers
             </button>
           ) : null}
           {stream ? (
-            (playing ?? stream).sources[0]?.type === "embed" || playerKind === "strmcx" ? (
-              // Sun's own pages, or any server's stream in strm.cx's player.
+            (playing ?? stream).sources[0]?.type === "embed" || (playerKind === "strmcx" && (playing ?? stream).sources[0]?.type !== "mp4") ? (
+              // Sun's own pages, or any HLS server's stream in strm.cx's player (MP4 servers, which stream
+              // whole files through this site, play in Mayoi's own player instead).
               <EmbedPlayer
                 {...((playing ?? stream).sources[0]?.type === "embed"
                   ? { src: (playing ?? stream).sources[0].url }

@@ -8,7 +8,8 @@ export default function LogoFill({ logo, title, progress }: { logo: string | nul
     // eslint-disable-next-line @next/next/no-img-element
     <img src={logo} alt="" draggable={false} />
   ) : (
-    <span className="lfill__text">{title}</span>
+    // Long titles (e.g. a romaji OVA name) are set smaller so they stay a title card, not a wall.
+    <span className={`lfill__text${title.length > 48 ? " is-long" : title.length > 24 ? " is-mid" : ""}`}>{title}</span>
   );
   return (
     <span className="lfill" role="progressbar" aria-label={`Loading ${title}`} aria-valuenow={Math.round(p)} aria-valuemin={0} aria-valuemax={100}>

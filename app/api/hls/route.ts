@@ -95,7 +95,12 @@ export async function GET(req: Request) {
   const range = req.headers.get("range");
   if (range) headers.Range = range;
 
-  const res = await fetch(target.href, { headers, cache: "no-store", signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  // The time limit covers waiting for the first bytes only: a whole episode streams for far longer,
+  // and a limit on the transfer itself would cut it off mid-playback.
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), 20_000);
+  const res = await fetch(target.href, { headers, cache: "no-store", signal: abort.signal }).catch(() => null);
+  clearTimeout(timer);
   if (!res || (!res.ok && res.status !== 206)) return new Response(null, { status: res?.status === 404 ? 404 : 502, headers: CORS });
 
   const type = res.headers.get("content-type") ?? "";
