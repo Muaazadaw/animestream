@@ -222,9 +222,13 @@ export async function getHeroArt(
   return { backdrop: tmdbImages.backdrop ?? find("fanart"), logo: tmdbImages.logo ?? fallback };
 }
 
-/** A show's wide backdrop and English title logo (see getHeroArt), cached for a day. */
+/**
+ * A show's wide backdrop and English title logo (see getHeroArt), cached for a day. An answer
+ * without a logo is looked up again after an hour: it may only mean a lookup failed (AniList,
+ * ani.zip or TMDB down for a moment), and that shouldn't stick for days.
+ */
 export function getShowArt(m: MediaDetail): Promise<{ backdrop: string | null; logo: string | null }> {
-  return cached(`showart:v6:${m.id}`, { fresh: 86400, keep: 7 * 86400 }, () =>
+  return cached(`showart:v7:${m.id}`, { fresh: 86400, freshFor: (a) => (a.logo ? 86400 : 3600), keep: 7 * 86400 }, () =>
     getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
       year: m.seasonYear ?? null,
