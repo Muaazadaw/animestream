@@ -253,14 +253,6 @@ export default function WatchClient({ anime, related, recommendations, providers
     return true;
   }
 
-  /** Fail over, and when no server is left, drop the stuck player for an error with "Try again". */
-  function giveUp(why: string) {
-    if (failOver(why)) return;
-    setStream(null);
-    setLoading(false);
-    setError(`${provider.name} ${why}. Every server for this episode has been tried.`);
-  }
-
   // The chosen server doesn't list this episode (its list came back empty or short this time):
   // move on to one that does, rather than wait for a stream that will never be asked for.
   useEffect(() => {
@@ -300,14 +292,14 @@ export default function WatchClient({ anime, related, recommendations, providers
       }
       if (failed || (!ok && Date.now() - started > (SLOW_START_MS[sourceId] ?? START_WAIT_MS))) {
         clearInterval(timer);
-        giveUp(failed ? "couldn't play this episode" : "wasn't loading");
+        failOver(failed ? "couldn't play this episode" : "wasn't loading");
         return;
       }
       if (ok && video && !video.paused && video.readyState < 3) {
         waitingSince ||= Date.now();
         if (Date.now() - waitingSince > 20000) {
           clearInterval(timer);
-          giveUp("kept buffering");
+          failOver("kept buffering");
         }
       } else waitingSince = 0;
     }, 1000);
