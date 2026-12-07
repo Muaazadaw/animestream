@@ -5,6 +5,16 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-07",
     items: [
+      "Search and Trending work even when AniList is busy: the search box and their results pages now ask AniList from your own browser, so the site's shared 30-requests-a-minute limit no longer turns a search into an error page.",
+      "Search-as-you-type is quicker and no longer waits on the server for every word.",
+      "Episode pages open faster: episode details and source lists are kept from the anime page instead of being fetched again when you press an episode.",
+      "Comments: each episode has The Anime Community's comment section under the show card. With hide-spoilers on, it asks before loading.",
+      "New hard-sub server AnimeGG, and cleaner subtitles: stacked signs and effect leftovers are removed so only dialogue shows.",
+    ],
+  },
+  {
+    date: "2026-12-07",
+    items: [
       "KickAssAnime and AniPM play again: their playlists now come through Mayoi's own relay (those sites turn Cloudflare away), while the video itself still streams straight from them.",
       "AnimeHeaven is back after being off for a while: its episodes now play over the site's own secure connection.",
       "Every server now streams through Mayoi itself instead of the old proxy service, so servers start in one step and their links work only on the site.",
