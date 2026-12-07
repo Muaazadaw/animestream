@@ -1,11 +1,11 @@
 // Streams from AnimeSaturn (https://animesaturn.ro), ported from Pal's Seanime extension.
 // Italian anime: the "sub" track is Japanese audio with Italian subtitles burned in, the
 // "dub" one is Italian audio. The site finds shows by name; its player (aniunity) exposes
-// a source.json with plain MP4 files, which only answer with the player's Referer, so they
-// go through the AniFlow proxy.
+// a source.json with plain MP4 files. Its file host answers any site but wants the player's
+// Referer for some files, so those go through this site's HLS route.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, SubtitleTrack } from "./types";
-import { decodeHtml, getJson, getText, proxied, titleScore, titlesOf } from "./util";
+import { decodeHtml, getJson, getText, proxied, proxiedSubs, titleScore, titlesOf } from "./util";
 
 const BASE = "https://animesaturn.ro";
 const REFERER = `${BASE}/`;
@@ -133,21 +133,25 @@ export const animeSaturnProvider: SourceProvider = {
     const parts = (track?.providers ?? []).flatMap((p) => p.parts ?? []).map((p) => p.url).filter((u): u is string => !!u);
     if (!parts.length) return null;
 
-    const sources = parts.map((url, i) => ({
-      url: proxied(url, { Referer: PLAYER_REFERER, Origin: "https://play.aniunity.me" }),
-      type: "mp4" as const,
-      quality: "auto",
-      ...(parts.length > 1 ? { label: `Part ${i + 1}` } : {}),
-    }));
+    const sources = await Promise.all(
+      parts.map(async (url, i) => ({
+        url: await proxied(url, { Referer: PLAYER_REFERER, Origin: "https://play.aniunity.me" }),
+        type: "mp4" as const,
+        quality: "auto",
+        ...(parts.length > 1 ? { label: `Part ${i + 1}` } : {}),
+      })),
+    );
 
-    const subtitles: SubtitleTrack[] = (track?.subtitles ?? [])
-      .filter((s): s is { url: string; language?: string; label?: string } => typeof s.url === "string")
-      .map((s, i) => ({
-        url: proxied(s.url, { Referer: PLAYER_REFERER }),
-        lang: /ita|italian/i.test(`${s.language ?? ""} ${s.label ?? ""}`) ? "it" : "und",
-        label: s.language ?? s.label ?? `Subtitle ${i + 1}`,
-        default: i === 0,
-      }));
+    const subtitles: SubtitleTrack[] = await Promise.all(
+      (track?.subtitles ?? [])
+        .filter((s): s is { url: string; language?: string; label?: string } => typeof s.url === "string")
+        .map(async (s, i) => ({
+          url: await proxiedSubs(s.url, PLAYER_REFERER),
+          lang: /ita|italian/i.test(`${s.language ?? ""} ${s.label ?? ""}`) ? "it" : "und",
+          label: s.language ?? s.label ?? `Subtitle ${i + 1}`,
+          default: i === 0,
+        })),
+    );
 
     const range = (r?: number[]) => (Array.isArray(r) && r.length === 2 ? { start: r[0], end: r[1] } : undefined);
     return { sources, subtitles, intro: range(track?.skip?.intro), outro: range(track?.skip?.outro) };

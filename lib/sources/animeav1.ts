@@ -4,7 +4,7 @@
 // `__data.json` route describing the catalogue, a show's episodes, and each episode's
 // embed servers. Its HLS host only answers requests that look like its own player page
 // (its Referer plus same-origin Sec-Fetch headers), which a browser can't send from
-// another site, so the playlist and its segments go through AniFlow's HLS proxy.
+// another site, so the playlist and its segments go through this site's HLS route.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { getJson, proxiedHls, titleScore, titlesOf } from "./util";
@@ -153,7 +153,9 @@ export const animeAv1Provider: SourceProvider = {
     if (!hls?.url) return null;
     const url = hls.url.replace("/play/", "/m3u8/");
     return {
-      sources: [{ url: proxiedHls(url, "https://player.zilla-networks.com/"), type: "hls", quality: "auto", hardSub: audio === "sub" }],
+      sources: [
+        { url: await proxiedHls(url, "https://player.zilla-networks.com/"), type: "hls", quality: "auto", hardSub: audio === "sub" },
+      ],
       subtitles: [],
     };
   },

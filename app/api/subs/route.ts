@@ -11,6 +11,13 @@ import { BROWSER_UA } from "@/lib/sources/util";
 
 const CORS = { "Access-Control-Allow-Origin": "*" };
 
+/** Only public https addresses: never this machine or a private network. */
+function allowed(u: URL) {
+  if (u.protocol !== "https:") return false;
+  const h = u.hostname;
+  return !(h === "localhost" || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":"));
+}
+
 /** One line of ASS drawing commands: m/n/l/b/s/p/c and numbers, starting with a move. */
 const DRAWING = /^m\s+-?\d+(?:\.\d+)?(?:\s+(?:[mnlbspc]|-?\d+(?:\.\d+)?))+$/i;
 
@@ -87,9 +94,22 @@ function clean(vtt: string) {
 export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const raw = sp.get("u") ?? "";
-  if (!raw || sp.get("s") !== (await hlsSignature(raw, "subs"))) return new Response("Bad signature", { status: 403, headers: CORS });
-  if (!/^https:\/\//.test(raw)) return new Response("Bad url", { status: 400, headers: CORS });
-  const res = await fetch(raw, { headers: { "User-Agent": BROWSER_UA }, signal: AbortSignal.timeout(20_000) }).catch(() => null);
+  const referer = sp.get("r") ?? "";
+  if (!raw || sp.get("s") !== (await hlsSignature(raw, referer || "subs")))
+    return new Response("Bad signature", { status: 403, headers: CORS });
+  let target: URL;
+  try {
+    target = new URL(raw);
+  } catch {
+    return new Response("Bad url", { status: 400, headers: CORS });
+  }
+  if (!allowed(target)) return new Response("Not allowed", { status: 400, headers: CORS });
+  const headers: Record<string, string> = { "User-Agent": BROWSER_UA };
+  if (/^https:\/\//.test(referer)) {
+    headers.Referer = referer;
+    headers.Origin = new URL(referer).origin;
+  }
+  const res = await fetch(target.href, { headers, signal: AbortSignal.timeout(20_000) }).catch(() => null);
   if (!res?.ok) return new Response(null, { status: res?.status === 404 ? 404 : 502, headers: CORS });
   const text = await res.text();
   // Only WebVTT is cleaned; anything else (SRT, ASS) goes through as it came.

@@ -5,7 +5,7 @@ export const metadata: Metadata = { title: "Status" };
 // Checked fresh at most once a minute.
 export const revalidate = 60;
 
-/** `proxy`: checked the way Mayoi reaches it, through the AniFlow proxy (the site refuses Cloudflare). */
+/** `proxy`: checked the way Mayoi reaches it, through the site's own HLS route (the site refuses Cloudflare). */
 type Service = { name: string; url: string; proxy?: boolean };
 
 const env = (v: string | undefined) => (v ?? "").replace(/\/$/, "");
@@ -15,7 +15,7 @@ const GROUPS: { title: string; services: Service[] }[] = [
     title: "Mayoi",
     services: [
       { name: "AniList (anime data)", url: "https://graphql.anilist.co" },
-      { name: "AniFlow API (proxy for blocked sites)", url: env(process.env.ANIFLOW_BASE_URL) },
+      { name: "Relay (AniList + playlists Render fetches for us)", url: env(process.env.ANILIST_PROXY_URL) },
     ],
   },
   {
@@ -57,7 +57,7 @@ async function check(s: Service): Promise<Result> {
   if (!s.url) return { ...s, up: false, ms: null, code: null };
   const once = async (timeout: number) => {
     const start = Date.now();
-    const res = await fetch(s.proxy ? proxied(s.url) : s.url, {
+    const res = await fetch(s.proxy ? await proxied(s.url) : s.url, {
       method: "GET",
       cache: "no-store",
       redirect: "follow",

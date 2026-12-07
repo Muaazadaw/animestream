@@ -5,12 +5,12 @@
 // (labelled sources, so the watch page offers a Server menu); H-SUB is its own provider,
 // "AnimoTVSlash H-Sub". Every stream carries Japanese and English audio, so dub is the same
 // stream with English first. Streams and subtitles only load with the API's own Referer /
-// Origin, so they go through the AniFlow API's proxy.
+// Origin, so they go through this site's own HLS and subtitle routes.
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
+import { proxiedHls, proxiedSubs } from "./util";
 
 const API = "https://animotvslash.ru";
-const PROXY_URL = (process.env.ANIFLOW_BASE_URL ?? "").replace(/\/$/, "");
 const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
   Referer: `${API}/`,
@@ -29,10 +29,8 @@ function episodeCount(anime: AnimeRef): number {
   return anime.airedEpisodes > 0 ? anime.airedEpisodes : (anime.totalEpisodes ?? 0);
 }
 
-function proxied(path: "m3u8" | "subtitles", url: string, audio?: Audio): string {
-  const params = new URLSearchParams({ url, referer: HEADERS.Referer, origin: HEADERS.Origin });
-  if (audio) params.set("audio", audio === "dub" ? "english" : "japanese");
-  return `${PROXY_URL}/api/proxy/${path}?${params}`;
+function proxied(path: "m3u8" | "subtitles", url: string): Promise<string> {
+  return path === "m3u8" ? proxiedHls(url, HEADERS.Referer) : proxiedSubs(url, HEADERS.Referer);
 }
 
 const range = (r: Range) =>
@@ -61,13 +59,15 @@ async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, ha
   if (!servers.length) return null;
   if (audio === "dub" && !(await hasEnglishAudio(servers[0].url))) return null;
 
-  const sources: StreamSource[] = servers.map((s) => ({
-    url: proxied("m3u8", s.url, audio),
-    type: "hls",
-    quality: s.label,
-    label: s.label,
-    hardSub,
-  }));
+  const sources: StreamSource[] = await Promise.all(
+    servers.map(async (s) => ({
+      url: await proxied("m3u8", s.url),
+      type: "hls" as const,
+      quality: s.label,
+      label: s.label,
+      hardSub,
+    })),
+  );
 
   // Burned-in subtitles: the separate tracks would only double them up.
   const subs = hardSub
@@ -75,12 +75,14 @@ async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, ha
     : (data?.subtitles ?? []).filter((s): s is { url: string; label?: string; language?: string; default?: boolean } => typeof s.url === "string");
   // English full subtitles on by default (not a "forced" or "signs & songs" track).
   const english = subs.findIndex((s) => /english/i.test(s.label ?? s.language ?? "") && !/forced|sign|song/i.test(s.label ?? ""));
-  const subtitles: SubtitleTrack[] = subs.map((s, i) => ({
-    url: proxied("subtitles", s.url),
-    lang: (s.language ?? "en").slice(0, 2).toLowerCase(),
-    label: s.label ?? s.language ?? `Subtitle ${i + 1}`,
-    default: i === (english >= 0 ? english : 0),
-  }));
+  const subtitles: SubtitleTrack[] = await Promise.all(
+    subs.map(async (s, i) => ({
+      url: await proxied("subtitles", s.url),
+      lang: (s.language ?? "en").slice(0, 2).toLowerCase(),
+      label: s.label ?? s.language ?? `Subtitle ${i + 1}`,
+      default: i === (english >= 0 ? english : 0),
+    })),
+  );
 
   return {
     sources,
@@ -104,9 +106,8 @@ export const animotvslashProvider: SourceProvider = {
   audio: ["sub", "dub"],
   tags: ["s-sub"],
 
-  // Streams need the AniFlow API's proxy for their headers.
   isEnabled() {
-    return Boolean(PROXY_URL);
+    return Boolean(process.env.AUTH_SECRET);
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
@@ -126,7 +127,7 @@ export const animotvslashHardSubProvider: SourceProvider = {
   tags: ["h-sub"],
 
   isEnabled() {
-    return Boolean(PROXY_URL);
+    return Boolean(process.env.AUTH_SECRET);
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {

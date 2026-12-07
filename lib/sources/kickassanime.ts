@@ -1,13 +1,13 @@
 // Episodes and streams from KickAssAnime (https://kaa.lt), ported from aquaryuo's Seanime
 // extension. A show is matched to AniList by title (and year when several match). Sub is the
 // Japanese locale, dub the English one. Its HLS streams only play with the player site's
-// Origin / Referer, which browsers can't send, so they go through the AniFlow API's proxy.
+// Origin / Referer, which browsers can't send, so they go through this site's own routes.
 
 import { getAnime } from "../anilist";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, SubtitleTrack } from "./types";
+import { proxiedHls, proxiedSubs } from "./util";
 
 const BASE = "https://kaa.lt";
-const PROXY_URL = (process.env.ANIFLOW_BASE_URL ?? "").replace(/\/$/, "");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
 const LOCALE: Record<Audio, string> = { sub: "ja-JP", dub: "en-US" };
 
@@ -120,10 +120,9 @@ function parsePlayer(html: string): { manifest: string; subtitles: { src: string
   return { manifest, subtitles };
 }
 
-function proxied(path: "m3u8" | "subtitles", url: string, origin: string, audio?: Audio): string {
-  const params = new URLSearchParams({ url, referer: `${origin}/`, origin });
-  if (audio) params.set("audio", audio === "dub" ? "english" : "japanese");
-  return `${PROXY_URL}/api/proxy/${path}?${params}`;
+function proxied(path: "m3u8" | "subtitles", url: string, origin: string): Promise<string> {
+  const referer = `${origin}/`;
+  return path === "m3u8" ? proxiedHls(url, referer) : proxiedSubs(url, referer);
 }
 
 export const kickassanimeProvider: SourceProvider = {
@@ -132,9 +131,8 @@ export const kickassanimeProvider: SourceProvider = {
   audio: ["sub", "dub"],
   tags: ["s-sub"],
 
-  // Streams need the AniFlow API's proxy for their headers.
   isEnabled() {
-    return Boolean(PROXY_URL);
+    return Boolean(process.env.AUTH_SECRET);
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
@@ -171,14 +169,16 @@ export const kickassanimeProvider: SourceProvider = {
       const origin = new URL(server.src!).origin;
       // English first on by default (the list isn't in any particular order).
       const english = player.subtitles.findIndex((s) => /^en/i.test(s.language) || /english/i.test(s.name));
-      const subtitles: SubtitleTrack[] = player.subtitles.map((s, i) => ({
-        url: proxied("subtitles", s.src, origin),
-        lang: (s.language.split("-")[0] || "en").toLowerCase(),
-        label: s.name || s.language || `Subtitle ${i + 1}`,
-        default: i === english,
-      }));
+      const subtitles: SubtitleTrack[] = await Promise.all(
+        player.subtitles.map(async (s, i) => ({
+          url: await proxied("subtitles", s.src, origin),
+          lang: (s.language.split("-")[0] || "en").toLowerCase(),
+          label: s.name || s.language || `Subtitle ${i + 1}`,
+          default: i === english,
+        })),
+      );
       return {
-        sources: [{ url: proxied("m3u8", player.manifest, origin, audio), type: "hls", quality: server.name || "auto" }],
+        sources: [{ url: await proxied("m3u8", player.manifest, origin), type: "hls", quality: server.name || "auto" }],
         // The stream carries ~8 audio languages; play only Japanese (sub) or English (dub).
         audioLang: audio === "dub" ? "en" : "ja",
         // Dub streams carry their own audio; subtitles are still offered.

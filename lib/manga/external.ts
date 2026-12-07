@@ -135,7 +135,7 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
     key,
     title: t.englishTitle || t.title,
     altNames: [t.title, ...(t.otherNames ?? [])].filter((n) => n !== (t.englishTitle || t.title)),
-    cover: atsumaru.posterUrl(t),
+    cover: await atsumaru.posterUrl(t),
     description: t.synopsis ?? null,
     genres: [...names(t.genres), ...names(t.tags)].slice(0, 8),
     status: status(t.status),
@@ -317,17 +317,17 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     if (t.anilistId || known([t.title, ...t.altTitles])) continue;
     hits.push({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format });
   }
-  atLeft.forEach((t, i) => {
-    if (atFull[i]?.anilistId || atFull[i]?.isAdult) return;
+  for (const [i, t] of atLeft.entries()) {
+    if (atFull[i]?.anilistId || atFull[i]?.isAdult) continue;
     hits.push({
       key: `${novel ? "an" : "at"}-${t.id}`,
       title: t.englishTitle || t.title,
-      cover: atsumaru.posterUrl(t),
+      cover: await atsumaru.posterUrl(t),
       year: t.releaseYear ?? t.year ?? null,
       sourceName: "Atsumaru",
       format: formatOf(novel ? "novel" : t.type).format,
     });
-  });
+  }
   // The scraped sites don't say what's on AniList: anything going by one of AniList's names is.
   for (const t of mp.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });

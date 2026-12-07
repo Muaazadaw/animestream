@@ -1,10 +1,9 @@
 // Helpers shared by the scraped streaming providers: title matching (they all find
-// shows by name rather than by AniList id) and the AniFlow proxy (our own API, hosted on Vercel), which
-// carries the Referer headers and unscrambles the HLS these sites hand out.
+// shows by name rather than by AniList id) and links to this site's own proxy routes
+// (app/api/hls and app/api/subs), which carry the Referer / Origin a site's own player would send.
 
+import { hlsLink, subsLink } from "../hls-link";
 import type { AnimeRef } from "./types";
-
-export const ANIFLOW_BASE = (process.env.ANIFLOW_BASE_URL ?? "").replace(/\/+$/, "");
 
 export const BROWSER_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -65,18 +64,19 @@ export function pickBest<T>(items: T[], getTitle: (item: T) => string | null | u
   return score >= 0.5 ? best : null;
 }
 
-/** An AniFlow proxy URL for a page or file that only its own site's Referer may load. */
-export function proxied(url: string, headers: Record<string, string> = {}): string {
-  if (!ANIFLOW_BASE) return url;
-  const h = btoa(unescape(encodeURIComponent(JSON.stringify(headers))));
-  return `${ANIFLOW_BASE}/api/proxy?url=${encodeURIComponent(url)}&h=${encodeURIComponent(h)}`;
+/** A file that only its own site's Referer may load, through the HLS route (which streams it whole). */
+export function proxied(url: string, headers: Record<string, string> = {}): Promise<string> {
+  return hlsLink(url, headers.Referer ?? headers.referer ?? "", { direct: true });
 }
 
-/** An AniFlow HLS proxy URL: rewrites the playlist and its segments, keeping the Referer. */
-export function proxiedHls(url: string, referer: string): string {
-  if (!ANIFLOW_BASE) return url;
-  const params = new URLSearchParams({ url, referer, origin: new URL(referer).origin });
-  return `${ANIFLOW_BASE}/api/proxy/m3u8?${params}`;
+/** An HLS playlist through the HLS route, which rewrites it so its segments come back through here too. */
+export function proxiedHls(url: string, referer: string): Promise<string> {
+  return hlsLink(url, referer);
+}
+
+/** A subtitle file through the subtitle route, sending `referer` when its site wants one. */
+export function proxiedSubs(url: string, referer = ""): Promise<string> {
+  return subsLink(url, referer);
 }
 
 /** A source site that hasn't answered by now isn't going to: give up and free the connection. */

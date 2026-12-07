@@ -35,10 +35,12 @@ export async function hlsLink(url: string, referer: string, opts: { best?: boole
 /**
  * A same-site link to a subtitle file through the subtitle route (app/api/subs), which drops ASS
  * drawing commands that converted subtitles leave behind as text. Signed like HLS links, so the
- * strm.cx player's iframe can load it without the login.
+ * strm.cx player's iframe can load it without the login. `referer` is sent along for sites that
+ * only serve subtitle files to their own player.
  */
-export async function subsLink(url: string): Promise<string> {
+export async function subsLink(url: string, referer = ""): Promise<string> {
   // v: bumped whenever the cleanup changes, so browsers drop the copies they cached (a day) of the old output.
-  const q = new URLSearchParams({ u: url, s: await hlsSignature(url, "subs"), v: "3" });
+  const q = new URLSearchParams({ u: url, s: await hlsSignature(url, referer || "subs"), v: "3" });
+  if (referer) q.set("r", referer);
   return `/api/subs?${q}`;
 }

@@ -23,21 +23,13 @@ const HEADERS = {
  */
 export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
-// Atsumaru refuses Cloudflare's servers (403), so on the live site its API goes through the
-// AniFlow proxy instead. Direct is tried first (it works from home connections); after one
-// refusal this Worker isolate uses the proxy from then on.
-let directBlocked = false;
-
+// Atsumaru refuses Cloudflare's servers (403), so on the live site its API only works from a
+// home connection; a refusal just means no results.
 async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
   const headers = referer ? { ...HEADERS, Referer: referer } : HEADERS;
   const json = async (res: Response | null) =>
     res?.ok && res.headers.get("content-type")?.includes("json") ? ((await res.json().catch(() => null)) as T | null) : null;
-  if (!directBlocked) {
-    const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
-    if (res?.status !== 403) return json(res);
-    directBlocked = true;
-  }
-  const res = await fetch(proxied(`${BASE}${path}`, headers), { next: { revalidate }, signal: AbortSignal.timeout(15_000) }).catch(() => null);
+  const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
   return json(res);
 }
 
@@ -188,9 +180,9 @@ export type AtTitle = {
 /**
  * The poster's URL. Atsumaru's image server refuses many browsers loading it from another site
  * (and refuses Cloudflare, so our own image route can't fetch it), so posters go through the
- * AniFlow proxy with Atsumaru's Referer.
+ * HLS route with Atsumaru's Referer.
  */
-export function posterUrl(t: AtTitle): string | null {
+export async function posterUrl(t: AtTitle): Promise<string | null> {
   const p = typeof t.poster === "string" ? t.poster : t.poster?.image;
   if (!p) return null;
   const url = /^https:\/\//.test(p) ? p : `${BASE}/${p.startsWith("/static/") ? p.slice(1) : `static/${p.replace(/^\//, "")}`}`;
@@ -231,7 +223,7 @@ export async function recentlyAdded(): Promise<LatestItem[]> {
       chapterId: `at-new-${d.id}`,
       number: "",
       at: new Date(d.dateAdded).toISOString(),
-      cover: posterUrl(d),
+      cover: await posterUrl(d),
       key: `at-${d.id}`,
       type,
     });

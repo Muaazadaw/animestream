@@ -22,7 +22,8 @@ import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 // reached when every English server has failed), then the rest.
 // Off for now: Anivexa (lib/sources/anivexa.ts), whose API deployment was disabled (HTTP 402).
 // Also off: the AniFlow server (lib/sources/aniflow.ts), which took 6 to 11 s on an episode nobody
-// had asked for yet (Dec 2026). AniFlow's proxy (/api/proxy) still carries most servers' video.
+// had asked for yet (Dec 2026). The AniFlow proxies it shared (api/proxy) went 402 as well, so
+// every server now streams through this site's own /api/hls and /api/subs routes.
 // AnimeHeaven is back: its pages and files go over a raw TLS socket in custom-worker.ts, which is
 // the only way past the headers it blocks (see lib/sources/animeheaven.ts).
 const PROVIDERS: SourceProvider[] = [

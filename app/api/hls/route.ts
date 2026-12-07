@@ -1,4 +1,5 @@
 import { hlsLink, hlsSignature } from "@/lib/hls-link";
+import { relayed } from "@/lib/relay";
 import { BROWSER_UA } from "@/lib/sources/util";
 
 // GET /api/hls?u=<url>&r=<referer>&s=<signature>: an HLS stream through this Worker, for hosts that
@@ -11,6 +12,13 @@ import { BROWSER_UA } from "@/lib/sources/util";
 // (AniWaves' takes ~10ms a segment from a Worker, 2-3s through Vercel).
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
+// Hosts that turn this Worker away for playlists, and a twin that serves the same variant
+// playlists (KickAssAnime's segments come from bl1.* hosts, which are open to us).
+const MIRROR: Record<string, string> = { "bl.krussdomi.com": "subbl.krussdomi.com" };
+// Playlists only the relay (lib/relay) can fetch: AniPM's whole playlist tree (its segments are
+// on beamcube.top, which is fine) and KickAssAnime's master (its variants are mirrored above).
+const RELAY_HOSTS = new Set(["beta.cno.to"]);
+const RELAY_MASTERS = new Set(["bl.krussdomi.com"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Range",
@@ -91,17 +99,38 @@ export async function GET(req: Request) {
   if (/^https:\/\//.test(referer)) {
     headers.Referer = referer;
     headers.Origin = new URL(referer).origin;
+    // Requests its own player page makes are same-origin (zilla-networks' segment host checks this).
+    headers["Sec-Fetch-Site"] = "same-origin";
   }
   const range = req.headers.get("range");
   if (range) headers.Range = range;
 
+  // The master playlist is the one file KickAssAnime's playlist host refuses this Worker; the
+  // rest of its playlists are served by the mirror. AniPM's playlists are all on a host that
+  // refuses the Worker outright, so those go through the relay too.
+  const relayIt = RELAY_HOSTS.has(target.hostname) || (RELAY_MASTERS.has(target.hostname) && /\/master\.m3u8$/i.test(target.pathname));
+  if (!relayIt && MIRROR[target.hostname]) {
+    const mirror = new URL(target.href);
+    mirror.hostname = MIRROR[target.hostname];
+    target = mirror;
+  }
+
   // The time limit covers waiting for the first bytes only: a whole episode streams for far longer,
   // and a limit on the transfer itself would cut it off mid-playback.
-  const abort = new AbortController();
-  const timer = setTimeout(() => abort.abort(), 20_000);
-  const res = await fetch(target.href, { headers, cache: "no-store", signal: abort.signal }).catch(() => null);
-  clearTimeout(timer);
-  if (!res || (!res.ok && res.status !== 206)) return new Response(null, { status: res?.status === 404 ? 404 : 502, headers: CORS });
+  let res: Response | null;
+  if (relayIt) {
+    res = await relayed(target.href, referer, 25_000);
+  } else {
+    const abort = new AbortController();
+    const timer = setTimeout(() => abort.abort(), 20_000);
+    res = await fetch(target.href, { headers, cache: "no-store", signal: abort.signal }).catch(() => null);
+    clearTimeout(timer);
+  }
+  if (!res || (!res.ok && res.status !== 206))
+    return new Response(`Upstream ${res?.status ?? "unreachable"}`, {
+      status: res?.status === 404 ? 404 : 502,
+      headers: CORS,
+    });
 
   const type = res.headers.get("content-type") ?? "";
   // Some hosts label playlists and segments as images and give playlists addresses without
@@ -114,7 +143,7 @@ export async function GET(req: Request) {
     for (let r = await reader!.read(); !r.done; r = await reader!.read()) parts.push(r.value);
     const text = new TextDecoder().decode(await new Blob(parts).arrayBuffer());
     const playlist = sp.get("best") ? bestOnly(text) : text;
-    return new Response(await rewrite(playlist, res.url || target.href, referer, !!sp.get("direct")), {
+    return new Response(await rewrite(playlist, relayIt ? target.href : res.url || target.href, referer, !!sp.get("direct")), {
       headers: { ...CORS, "Content-Type": PLAYLIST, "Cache-Control": "no-store" },
     });
   }
@@ -135,7 +164,12 @@ export async function GET(req: Request) {
 
   const out = new Headers({
     ...CORS,
-    "Content-Type": /^image\//.test(type) || !type ? "video/mp2t" : type,
+    // Segments are often labelled as images; real image files (posters) keep their own type.
+    "Content-Type": !type
+      ? "video/mp2t"
+      : /^image\//.test(type) && !/\.(?:jpe?g|png|webp|gif|avif)$/i.test(target.pathname)
+        ? "video/mp2t"
+        : type,
     "Cache-Control": "private, max-age=3600",
   });
   for (const h of ["content-length", "content-range", "accept-ranges"]) {

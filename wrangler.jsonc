@@ -16,10 +16,9 @@
 		"nodejs_compat",
 		"global_fetch_strictly_public"
 	],
-	// Stream sources (the AniFlow API is our own deployment, see aniflow-api-repo).
+	// Stream sources. Playlists a source site refuses Cloudflare for go through the relay in
+	// anilist-proxy/ (ANILIST_PROXY_URL, a Worker secret), which also forwards AniList.
 	"vars": {
-		"ANIFLOW_BASE_URL": "https://mayoi-aniflow-api.vercel.app",
-		"ANIVEXA_BASE_URL": "https://anivexa-api-three.vercel.app",
 		// Empty: no self-hosted episodes (it pointed at animepahe.pw, which has none and answers 403).
 		"SELF_HOSTED_BASE_URL": "",
 		"ENABLE_DEMO_SOURCE": "false"

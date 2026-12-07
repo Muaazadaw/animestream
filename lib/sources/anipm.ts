@@ -3,13 +3,14 @@
 // One stream carries every audio language (we play Japanese for sub, English for dub) and lists
 // its subtitles as HLS playlists, each holding a single .vtt file; we offer the English ones.
 // The stream refuses requests from other sites (any Origin or Referer but its own), so it goes
-// through the AniFlow API's proxy; the subtitle files load directly. (The extension's other
+// through this site's own HLS route; the subtitle files load directly. (The extension's other
 // servers go through an embed player whose Cloudflare turns servers away, so they're left out.)
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, SubtitleTrack } from "./types";
+import { proxiedHls } from "./util";
+import { relayedText } from "../relay";
 
 const BASE = "https://ani.pm";
-const PROXY_URL = (process.env.ANIFLOW_BASE_URL ?? "").replace(/\/$/, "");
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/140.0.0.0 Safari/537.36";
 const HEADERS = { "User-Agent": UA, Accept: "application/json", Referer: `${BASE}/` };
 
@@ -47,7 +48,7 @@ const attrs = (line: string) =>
   Object.fromEntries([...line.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)].map((m) => [m[1], m[2].replace(/^"|"$/g, "")]));
 
 /** English subtitles from the master playlist: one full track, then one of signs & songs. */
-async function englishSubtitles(master: string, playlist: string): Promise<SubtitleTrack[]> {
+async function englishSubtitles(master: string, playlist: string, referer: string): Promise<SubtitleTrack[]> {
   const english = playlist
     .split("\n")
     .filter((l) => l.startsWith("#EXT-X-MEDIA:") && l.includes("TYPE=SUBTITLES"))
@@ -57,10 +58,12 @@ async function englishSubtitles(master: string, playlist: string): Promise<Subti
   const entries = [english.find((a) => a.FORCED !== "YES"), english.find((a) => a.FORCED === "YES")].filter((a) => !!a);
   const tracks: SubtitleTrack[] = [];
   for (const a of entries) {
-    // Each one is a one-segment playlist whose segment is the .vtt file.
+    // Each one is a one-segment playlist whose segment is the .vtt file. (beta.cno.to serves
+    // playlists only to ordinary servers, so the index comes through the relay; the .vtt itself
+    // is on beamcube.top, which answers the Worker.)
     const index = new URL(a.URI, master).href;
-    const res = await fetch(index, { headers: { "User-Agent": UA }, next: { revalidate: 3600 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
-    const vtt = res?.ok ? (await res.text()).split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim() : undefined;
+    const text = await relayedText(index, referer, 10_000);
+    const vtt = text?.split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim();
     if (!vtt) continue;
     tracks.push({
       url: new URL(vtt, index).href,
@@ -78,9 +81,8 @@ export const anipmProvider: SourceProvider = {
   audio: ["sub", "dub"],
   tags: ["s-sub"],
 
-  // Streams need the AniFlow API's proxy for their headers.
   isEnabled() {
-    return Boolean(PROXY_URL);
+    return Boolean(process.env.AUTH_SECRET);
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
@@ -99,21 +101,15 @@ export const anipmProvider: SourceProvider = {
     if (langs.length && !langs.includes(AUDIO_CODE[audio])) return null;
     const master = masterUrl(b, episode);
     if (!master) return null;
-    const res = await fetch(master, { headers: { "User-Agent": UA }, next: { revalidate: 3600 }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
-    const playlist = res?.ok ? await res.text() : "";
+    // beta.cno.to answers Cloudflare Workers 403, so the playlist comes through the relay.
+    const referer = `${b.origin}${b.path}/${episode}?lang=${audio}&embed=ani`;
+    const playlist = (await relayedText(master, referer, 10_000)) ?? "";
     if (!playlist.startsWith("#EXTM3U")) return null;
-    // The headers its own player page would send.
-    const params = new URLSearchParams({
-      url: master,
-      referer: `${b.origin}${b.path}/${episode}?lang=${audio}&embed=ani`,
-      origin: b.origin!,
-      audio: audio === "dub" ? "english" : "japanese",
-    });
     return {
-      sources: [{ url: `${PROXY_URL}/api/proxy/m3u8?${params}`, type: "hls", quality: "auto" }],
+      sources: [{ url: await proxiedHls(master, referer), type: "hls", quality: "auto" }],
       // Every audio language is in the one stream; play Japanese (sub) or English (dub).
       audioLang: audio === "dub" ? "en" : "ja",
-      subtitles: await englishSubtitles(master, playlist),
+      subtitles: await englishSubtitles(master, playlist, referer),
     };
   },
 };

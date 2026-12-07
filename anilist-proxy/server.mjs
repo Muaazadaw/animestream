@@ -11,6 +11,13 @@
 // GET /      a health check; the Worker calls it every few minutes so Render's
 //            free plan doesn't put the service to sleep.
 //
+// GET /fetch?u=<url>&r=<referer>  (header: x-proxy-key)
+//   Fetches one of the handful of hosts (RELAY_HOSTS) that refuse Cloudflare Workers'
+//   shared egress: they answer 403 or "rate limit exceeded" to any Worker request, but
+//   play fine for an ordinary server. Only HLS playlists live on these hosts, and the
+//   Worker hands the bytes back unchanged. This is also what lets AniPM's beta.cno.to
+//   and KickAssAnime's master playlists load at all.
+//
 // AniList rate-limits per IP (90 requests/minute) and answers 429 when a burst
 // exceeds it. Every Worker request shares this proxy's IP, so a short burst is
 // retried here with backoff instead of being handed to the user.
@@ -21,6 +28,13 @@ const ENDPOINT = "https://graphql.anilist.co";
 const MAX_ATTEMPTS = 4;
 const MAX_WAIT_MS = 4000;
 const MAX_BODY = 200_000;
+
+// Hosts only the relay may fetch, because they turn Cloudflare Workers away. Playlists are a
+// few KB; the cap keeps a stray big file from draining the free plan's bandwidth.
+const RELAY_HOSTS = ["bl.krussdomi.com", "beta.cno.to"];
+const RELAY_MAX_BYTES = 4 * 1024 * 1024;
+const RELAY_UA =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -87,9 +101,66 @@ async function forward(body, auth) {
   return { status: 503, body: { error: "AniList is rate-limiting the proxy. Try again in a minute.", retryable: true } };
 }
 
+/** One of the Worker-blocked hosts, fetched from Render's IP instead. */
+async function relay(url, referer, range) {
+  let target;
+  try {
+    target = new URL(url);
+  } catch {
+    return { status: 400, body: { error: "Bad url" } };
+  }
+  if (target.protocol !== "https:" || !RELAY_HOSTS.includes(target.hostname))
+    return { status: 400, body: { error: "Host not allowed" } };
+
+  const headers = {
+    "User-Agent": RELAY_UA,
+    Accept: "*/*",
+    ...(referer ? { Referer: referer, Origin: new URL(referer).origin } : {}),
+    ...(range ? { Range: range } : {}),
+  };
+  let failure = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const upstream = await fetch(target.href, { headers, signal: AbortSignal.timeout(20_000) });
+      const bytes = Buffer.from(await upstream.arrayBuffer());
+      if (bytes.length > RELAY_MAX_BYTES) return { status: 502, body: { error: "Response too large" } };
+      const out = {
+        "Content-Type": upstream.headers.get("content-type") ?? "application/octet-stream",
+        "Cache-Control": "private, max-age=60",
+      };
+      for (const h of ["content-range", "accept-ranges"]) {
+        const v = upstream.headers.get(h);
+        if (v) out[h] = v;
+      }
+      if (upstream.ok || upstream.status === 206) return { status: upstream.status, body: bytes, headers: out };
+      if ((upstream.status === 429 || upstream.status >= 500) && attempt < 3) {
+        await sleep(500 * attempt);
+        continue;
+      }
+      return { status: upstream.status, body: bytes.length ? bytes : { error: `Upstream ${upstream.status}` } };
+    } catch (e) {
+      failure = e;
+      if (attempt === 3) break;
+      await sleep(500 * attempt);
+    }
+  }
+  return { status: 502, body: { error: `Fetch failed: ${String(failure)}` } };
+}
+
 createServer(async (req, res) => {
   try {
-    if (req.method === "GET" || req.method === "HEAD") return send(res, 200, { ok: true, service: "anilist-proxy" });
+    if (req.method === "GET" || req.method === "HEAD") {
+      const asked = new URL(req.url, "http://relay").searchParams;
+      if (asked.has("u")) {
+        const key = process.env.ANILIST_PROXY_KEY;
+        if (!key) return send(res, 500, { error: "ANILIST_PROXY_KEY is not set" });
+        if (req.headers["x-proxy-key"] !== key) return send(res, 401, { error: "Unauthorized" });
+        const out = await relay(asked.get("u"), asked.get("r") ?? "", req.headers.range);
+        res.writeHead(out.status, out.headers ?? { "Content-Type": "application/json" });
+        return res.end(out.body);
+      }
+      return send(res, 200, { ok: true, service: "anilist-proxy" });
+    }
     if (req.method !== "POST") return send(res, 405, { error: "POST only" });
 
     const key = process.env.ANILIST_PROXY_KEY;

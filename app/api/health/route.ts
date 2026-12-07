@@ -1,8 +1,9 @@
 import { NextResponse } from "next/server";
 import { anilistEndpoint } from "@/lib/anilist-endpoint";
+import { relayConfigured } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
 
-// GET /api/health → { storage, redis, anilist }
+// GET /api/health → { storage, redis, anilist, relay }
 // A quick, secret-free check that the Worker can reach its storage and AniList.
 // Open (no session) so it also works while sign-in is broken; it never returns
 // the REST URL, the token, or any stored data.
@@ -54,9 +55,21 @@ export async function GET() {
     return { status: res.status, body: (await res.text()).slice(0, 120) };
   });
 
+  // The relay's health page too: it's the same Render service, and touching it also wakes it.
+  const relayBase = (process.env.ANILIST_PROXY_URL ?? "").trim().replace(/\/$/, "");
+  const relay = relayBase
+    ? await timed(async () => {
+        const res = await fetch(relayBase, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
+        return { status: res.status, body: (await res.text()).slice(0, 80) };
+      })
+    : null;
+
   return NextResponse.json({
     storage: configured ? "redis" : "file",
     redis,
     anilist: { viaProxy: url !== "https://graphql.anilist.co", ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
+    relay: relay && relayBase
+      ? { configured: true, host: new URL(relayBase).host, ms: relay.ms, ...("value" in relay ? relay.value : { error: relay.error }) }
+      : { configured: relayConfigured() },
   });
 }

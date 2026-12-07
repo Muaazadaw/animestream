@@ -4,36 +4,26 @@
 // Vidplay server is used: its player (play.vhscdn.to) has a `getSources` call that answers with
 // a plain HLS link. Sub is hard-subbed (signs and songs included); dub is English audio.
 //
-// AniWaves and its player refuse Cloudflare's servers (403), so on the live site the requests go
-// through the AniFlow proxy. The video host only allows its own player's origin but is quick from
-// Cloudflare (~10ms a segment, against 2-3s through AniFlow's proxy on Vercel), so the video goes
-// through this Worker's own HLS route (app/api/hls).
+// AniWaves and its player refuse Cloudflare's servers (403), so on the live site its pages can't
+// be read: only the video host, which allows its own player's origin, is usable, and it is quick
+// from Cloudflare (~10ms a segment), so the video goes through this Worker's HLS route (app/api/hls).
 
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { cached } from "../cache";
 import { hlsLink } from "../hls-link";
-import { BROWSER_UA, proxied, titleScore, titlesOf } from "./util";
+import { BROWSER_UA, titleScore, titlesOf } from "./util";
 
 const BASE = "https://aniwaves.tv";
 const PLAYER_REFERER = "https://play.vhscdn.to/";
 
-// Direct is tried first (it works from home connections); after one refusal this isolate uses
-// the AniFlow proxy from then on.
-let directBlocked = false;
-
+// AniWaves answers Cloudflare's addresses with 403 (a home connection works), so on the live
+// site only the video, whose host allows us, comes through. Pages that fail are just null.
 async function get(url: string, headers: Record<string, string> = {}, revalidate = 0): Promise<string | null> {
-  const init = (u: string, h: Record<string, string>) =>
-    fetch(u, {
-      headers: h,
-      ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
-      signal: AbortSignal.timeout(10_000),
-    }).catch(() => null);
-  if (!directBlocked) {
-    const res = await init(url, { "User-Agent": BROWSER_UA, ...headers });
-    if (res?.status !== 403) return res?.ok ? res.text().catch(() => null) : null;
-    directBlocked = true;
-  }
-  const res = await init(proxied(url, headers), {});
+  const res = await fetch(url, {
+    headers: { "User-Agent": BROWSER_UA, ...headers },
+    ...(revalidate ? { next: { revalidate } } : { cache: "no-store" as const }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
   return res?.ok ? res.text().catch(() => null) : null;
 }
 
