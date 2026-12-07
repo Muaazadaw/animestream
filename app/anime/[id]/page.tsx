@@ -16,6 +16,8 @@ import { Icon } from "@/components/Menu";
 import { RowSkeleton } from "@/components/Skeletons";
 import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds, type EpisodeMeta } from "@/lib/extras";
 import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
+import { background } from "@/lib/cache";
+import { episodesFor, toAnimeRef } from "@/lib/sources";
 
 type Props = { params: Promise<{ id: string }> };
 
@@ -71,6 +73,10 @@ export default async function AnimePage({ params }: Props) {
   if (!Number.isInteger(id)) notFound();
   const m = await getAnime(id);
   if (!m) notFound();
+
+  // Warm the player's episode lists while the page is being read, so pressing an episode does
+  // not wait on every stream source: by the time they get there the answers are cached.
+  if (airedEpisodes(m) > 0) background(episodesFor(toAnimeRef(m)));
 
   const title = titleOf(m.title);
   const aired = airedEpisodes(m);

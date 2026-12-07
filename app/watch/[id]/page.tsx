@@ -26,15 +26,16 @@ export default async function WatchPage({ params, searchParams }: Props) {
 
   const title = titleOf(m.title);
   // Episode titles/stills are nice to have: don't wait more than a few seconds for them.
-  const [providers, meta, art] = await Promise.all([
+  // Everything the player needs loads at once; each part gives up after a few seconds rather than
+  // hold the whole page up (the answer stays cached and joins on the next visit).
+  const [providers, meta, art, chain] = await Promise.all([
     episodesFor(toAnimeRef(m)),
     withTimeout(getEpisodeMeta(m), 4000, "episode details").catch(() => ({})),
     // The show's backdrop and logo: the player's loading screen and spoiler-safe cover.
     withTimeout(getShowArt(m), 4000, "show art").catch(() => ({ backdrop: null, logo: null })),
+    // The whole franchise through prequels and sequels, in release order.
+    withTimeout(getSeasonChain(m), 5000, "seasons").catch(() => []),
   ]);
-
-  // The whole franchise through prequels and sequels, in release order.
-  const chain = await withTimeout(getSeasonChain(m), 5000, "seasons").catch(() => []);
   const ordered = (chain.some((c) => c.id === m.id) ? chain : [m]).map((c) => ({
     id: c.id,
     title: titleOf(c.title),
@@ -83,6 +84,20 @@ export default async function WatchPage({ params, searchParams }: Props) {
     );
   }
 
+  // Episode lists travel as numbers (titles and stills come from `meta`), which keeps a
+  // 1,000-episode show's page from being megabytes of repeated JSON.
+  const wire = providers.map((p) => {
+    const dubs = p.episodes.filter((e) => e.dub).map((e) => e.number);
+    return {
+      id: p.id,
+      name: p.name,
+      audio: p.audio,
+      tags: p.tags,
+      numbers: p.episodes.map((e) => e.number),
+      ...(dubs.length ? { dubs } : {}),
+    };
+  });
+
   return (
     <WatchClient
       anime={{
@@ -98,7 +113,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
       }}
       related={related}
       recommendations={recommendations}
-      providers={providers}
+      providers={wire}
       meta={meta}
       art={art}
       seasons={seasons}

@@ -33,6 +33,10 @@ import { openSettings } from "@/lib/settings-modal";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
 
+/** A provider's episode list as the server sends it: numbers, plus the dubbed ones. Titles, stills
+ * and synopses are in `meta`, so this keeps a 1,000-episode show's page a fraction of the size. */
+export type WireProvider = Omit<ProviderEpisodes, "episodes"> & { numbers: number[]; dubs?: number[] };
+
 type Props = {
   anime: SavedAnime & {
     banner: string | null;
@@ -43,7 +47,7 @@ type Props = {
   };
   related: SideMedia[];
   recommendations: SideMedia[];
-  providers: ProviderEpisodes[];
+  providers: WireProvider[];
   meta: Record<number, EpisodeMeta>;
   /** The show's wide backdrop and English title logo (TMDB / TVDB), for the loading screen and spoiler cover. */
   art: { backdrop: string | null; logo: string | null };
@@ -71,7 +75,21 @@ function formatDate(d?: string) {
     : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export default function WatchClient({ anime, related, recommendations, providers, meta, art, seasons, initialEp, initialSource, initialAudio }: Props) {
+export default function WatchClient({ anime, related, recommendations, providers: wire, meta, art, seasons, initialEp, initialSource, initialAudio }: Props) {
+  const providers = useMemo<ProviderEpisodes[]>(
+    () =>
+      wire.map((p) => {
+        const dubs = new Set(p.dubs ?? []);
+        return {
+          id: p.id,
+          name: p.name,
+          audio: p.audio,
+          tags: p.tags,
+          episodes: p.numbers.map((n) => (dubs.has(n) ? { number: n, dub: true } : { number: n })),
+        };
+      }),
+    [wire],
+  );
   const [synopsisOpen, setSynopsisOpen] = useState(false);
   const [upscale, setUpscale] = useState<UpscaleMode>("off");
   const [playerKind, setPlayerKindState] = useState<PlayerKind>("plyr");

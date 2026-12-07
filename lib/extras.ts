@@ -238,7 +238,26 @@ export function getShowArt(m: MediaDetail): Promise<{ backdrop: string | null; l
 }
 
 /** Episode titles, synopses, stills and air dates, keyed by episode number. */
-export async function getEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMeta>> {
+export function getEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMeta>> {
+  // The raw ani.zip answer for a long show is 2 MB and never cached, so without this every watch
+  // page would download and parse it again. The useful part (titles, stills, synopses) is far
+  // smaller, so keep that instead.
+  return cached(
+    `epmeta:${m.id}`,
+    {
+      fresh: 21600,
+      keep: 7 * 86400,
+      freshFor: (r) => (Object.keys(r).length ? 21600 : 600),
+      persist: (r) => {
+        const n = Object.keys(r).length;
+        return n > 0 && JSON.stringify(r).length < 900_000;
+      },
+    },
+    () => extractEpisodeMeta(m),
+  );
+}
+
+async function extractEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMeta>> {
   const out: Record<number, EpisodeMeta> = {};
 
   // AniList's own streaming episodes ("Episode 3 - Title") as a fallback.
