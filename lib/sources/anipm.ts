@@ -48,7 +48,7 @@ const attrs = (line: string) =>
   Object.fromEntries([...line.matchAll(/([A-Z0-9-]+)=("[^"]*"|[^,]*)/g)].map((m) => [m[1], m[2].replace(/^"|"$/g, "")]));
 
 /** English subtitles from the master playlist: one full track, then one of signs & songs. */
-async function englishSubtitles(master: string, playlist: string, referer: string): Promise<SubtitleTrack[]> {
+async function englishSubtitles(master: string, playlist: string): Promise<SubtitleTrack[]> {
   const english = playlist
     .split("\n")
     .filter((l) => l.startsWith("#EXT-X-MEDIA:") && l.includes("TYPE=SUBTITLES"))
@@ -62,7 +62,7 @@ async function englishSubtitles(master: string, playlist: string, referer: strin
     // playlists only to ordinary servers, so the index comes through the relay; the .vtt itself
     // is on beamcube.top, which answers the Worker.)
     const index = new URL(a.URI, master).href;
-    const text = await relayedText(index, referer, 10_000);
+    const text = await relayedText(index, "", 10_000);
     const vtt = text?.split("\n").find((l) => l.trim() && !l.startsWith("#"))?.trim();
     if (!vtt) continue;
     tracks.push({
@@ -101,15 +101,16 @@ export const anipmProvider: SourceProvider = {
     if (langs.length && !langs.includes(AUDIO_CODE[audio])) return null;
     const master = masterUrl(b, episode);
     if (!master) return null;
-    // beta.cno.to answers Cloudflare Workers 403, so the playlist comes through the relay.
-    const referer = `${b.origin}${b.path}/${episode}?lang=${audio}&embed=ani`;
-    const playlist = (await relayedText(master, referer, 10_000)) ?? "";
+    // beta.cno.to answers 403 to every Cloudflare address and to any request that carries a
+    // Referer, so the playlists come through the relay with none (the .vtt and .ts files are on
+    // beamcube.top, which answers this Worker directly).
+    const playlist = (await relayedText(master, "", 10_000)) ?? "";
     if (!playlist.startsWith("#EXTM3U")) return null;
     return {
-      sources: [{ url: await proxiedHls(master, referer), type: "hls", quality: "auto" }],
+      sources: [{ url: await proxiedHls(master, ""), type: "hls", quality: "auto" }],
       // Every audio language is in the one stream; play Japanese (sub) or English (dub).
       audioLang: audio === "dub" ? "en" : "ja",
-      subtitles: await englishSubtitles(master, playlist, referer),
+      subtitles: await englishSubtitles(master, playlist),
     };
   },
 };

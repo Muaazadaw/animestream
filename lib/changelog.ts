@@ -3,6 +3,15 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-07",
+    items: [
+      "KickAssAnime and AniPM play again: their playlists now come through Mayoi's own relay (those sites turn Cloudflare away), while the video itself still streams straight from them.",
+      "AnimeHeaven is back after being off for a while: its episodes now play over the site's own secure connection.",
+      "Every server now streams through Mayoi itself instead of the old proxy service, so servers start in one step and their links work only on the site.",
+      "If a server's playlist is refused, Mayoi quietly fetches it another way instead of leaving the player blank.",
+    ],
+  },
+  {
     date: "2026-12-04",
     items: [
       "If a server can't find an episode, takes too long, plays a placeholder or keeps buffering, the player moves to the next server down the list by itself until one works.",

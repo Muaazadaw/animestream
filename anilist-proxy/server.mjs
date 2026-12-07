@@ -156,8 +156,11 @@ createServer(async (req, res) => {
         if (!key) return send(res, 500, { error: "ANILIST_PROXY_KEY is not set" });
         if (req.headers["x-proxy-key"] !== key) return send(res, 401, { error: "Unauthorized" });
         const out = await relay(asked.get("u"), asked.get("r") ?? "", req.headers.range);
-        res.writeHead(out.status, out.headers ?? { "Content-Type": "application/json" });
-        return res.end(out.body);
+        if (Buffer.isBuffer(out.body)) {
+          res.writeHead(out.status, out.headers ?? { "Content-Type": "application/octet-stream" });
+          return res.end(out.body);
+        }
+        return send(res, out.status, out.body);
       }
       return send(res, 200, { ok: true, service: "anilist-proxy" });
     }

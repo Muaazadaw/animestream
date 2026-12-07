@@ -12,13 +12,10 @@ import { BROWSER_UA } from "@/lib/sources/util";
 // (AniWaves' takes ~10ms a segment from a Worker, 2-3s through Vercel).
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
-// Hosts that turn this Worker away for playlists, and a twin that serves the same variant
-// playlists (KickAssAnime's segments come from bl1.* hosts, which are open to us).
-const MIRROR: Record<string, string> = { "bl.krussdomi.com": "subbl.krussdomi.com" };
-// Playlists only the relay (lib/relay) can fetch: AniPM's whole playlist tree (its segments are
-// on beamcube.top, which is fine) and KickAssAnime's master (its variants are mirrored above).
-const RELAY_HOSTS = new Set(["beta.cno.to"]);
-const RELAY_MASTERS = new Set(["bl.krussdomi.com"]);
+// Playlist hosts that only the relay (lib/relay) can fetch, because they turn this Worker away.
+// KickAssAnime's whole tree is there (but its segments, on bl1.* hosts, answer the Worker fine),
+// and so is AniPM's (its segments are on beamcube.top, which is fine too).
+const RELAY_HOSTS = new Set(["beta.cno.to", "bl.krussdomi.com"]);
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Range",
@@ -105,21 +102,17 @@ export async function GET(req: Request) {
   const range = req.headers.get("range");
   if (range) headers.Range = range;
 
-  // The master playlist is the one file KickAssAnime's playlist host refuses this Worker; the
-  // rest of its playlists are served by the mirror. AniPM's playlists are all on a host that
-  // refuses the Worker outright, so those go through the relay too.
-  const relayIt = RELAY_HOSTS.has(target.hostname) || (RELAY_MASTERS.has(target.hostname) && /\/master\.m3u8$/i.test(target.pathname));
-  if (!relayIt && MIRROR[target.hostname]) {
-    const mirror = new URL(target.href);
-    mirror.hostname = MIRROR[target.hostname];
-    target = mirror;
-  }
+  // Playlists on the two hosts that refuse this Worker go through the relay; everything else is
+  // fetched directly. AniPM's host also refuses any request carrying a Referer, so its asks travel
+  // bare while KickAssAnime's get the referer its own player would send.
+  const relayIt = RELAY_HOSTS.has(target.hostname);
+  const relayReferer = target.hostname === "bl.krussdomi.com" ? referer : "";
 
   // The time limit covers waiting for the first bytes only: a whole episode streams for far longer,
   // and a limit on the transfer itself would cut it off mid-playback.
   let res: Response | null;
   if (relayIt) {
-    res = await relayed(target.href, referer, 25_000);
+    res = await relayed(target.href, relayReferer, 25_000);
   } else {
     const abort = new AbortController();
     const timer = setTimeout(() => abort.abort(), 20_000);
