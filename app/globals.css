@@ -2561,3 +2561,13 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 @supports (-moz-appearance: none) {
   html { scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.2) var(--bg); }
 }
+
+/* Community comments (The Anime Community's widget, in an iframe) under the show card. */
+.community { margin-top: 16px; }
+.community__frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; transition: height 0.25s ease, opacity 0.2s; }
+.community__gate { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
+.community__gate:hover { border-color: var(--accent-2); background: var(--bg-3); }
+.community__gate svg { flex-shrink: 0; color: var(--muted); }
+.community__gate span { display: flex; flex-direction: column; gap: 2px; }
+.community__gate strong { font-size: 14px; }
+.community__gate em { font-style: normal; font-size: 13px; color: var(--muted); }

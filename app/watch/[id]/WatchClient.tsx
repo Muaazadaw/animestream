@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Menu, { Icon, MenuItem } from "@/components/Menu";
 import ArtPlayerView from "@/components/ArtPlayerView";
+import CommunityComments from "@/components/CommunityComments";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
@@ -766,6 +767,9 @@ export default function WatchClient({ anime, related, recommendations, providers
               </>
             ) : null}
           </div>
+
+          {/* The Anime Community's comments for this episode (asks first when spoilers are hidden). */}
+          <CommunityComments anilistId={anime.id} episode={ep} askFirst={prefs.hideSpoilers} />
         </div>
 
         <aside className="side">

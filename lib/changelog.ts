@@ -22,6 +22,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "MangaBuddy UK and WeebCentral added as manga sources (chapters, Latest Updates and search), and manga search finds MangaPill, MangaKatana, MangaBuddy UK and WeebCentral titles that aren't on AniList.",
       "Fixed missing covers on Atsumaru titles, and the dark shading along the sidebar is now one smooth fade.",
       "Moving between chapters is much faster: no page reload, and the next chapter is fetched ahead.",
+      "Comments: each episode now has The Anime Community's comment section under the show card. With hide-spoilers on, it asks before loading.",
       "New hard-sub server: AnimeGG (720p). Subtitles are cleaned of stacked signs, effect layers and one-letter fragments, so they show dialogue only.",
       "New hard-sub server: Sun H-Sub (strm.cx's hard-subbed episodes). Converted subtitles no longer show drawing code as text.",
       "Later seasons (\"Season 2\", \"2nd Season\", \"…Arc\") now get their show's sharp backdrop and English logo on the home banner and the player.",
