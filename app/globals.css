@@ -738,6 +738,9 @@ video::cue {
 .tag, .tag--ssub { color: #8fb3ff; border-color: rgba(143, 179, 255, 0.45); background: rgba(143, 179, 255, 0.08); }
 .tag--hsub { color: #ff9c8f; border-color: rgba(255, 156, 143, 0.45); background: rgba(255, 156, 143, 0.08); }
 .tag--dl { color: #9be39b; border-color: rgba(155, 227, 155, 0.45); background: rgba(155, 227, 155, 0.08); }
+/* A server that can't play this episode right now: the whole row is grey. */
+.menu__item:disabled { filter: grayscale(1); }
+.tag--off { color: #9a9aa3; border-color: rgba(154, 154, 163, 0.4); background: rgba(154, 154, 163, 0.08); }
 .tag--dub { color: #e3c58f; border-color: rgba(227, 197, 143, 0.45); background: rgba(227, 197, 143, 0.08); }
 .tag--embed { color: #c9b8ff; border-color: rgba(201, 184, 255, 0.45); background: rgba(201, 184, 255, 0.08); }
 @media (max-width: 640px) {

@@ -243,12 +243,15 @@ export default function WatchClient({ anime, related, recommendations, providers
   // server is tried once per episode. Where it lands becomes this show's server next time
   // (unless one was picked by hand).
   const tried = useRef(new Set<string>());
+  // The same servers as state, so the Provider list greys out the ones that just failed.
+  const [failedIds, setFailedIds] = useState<string[]>([]);
   const manual = useRef(false);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   // Bumped by "Try again" once every server has failed.
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     tried.current = new Set();
+    setFailedIds([]);
     manual.current = false;
   }, [ep, audio, attempt]);
   useEffect(() => {
@@ -260,6 +263,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   /** Moves to the next untried server below this one for this episode. False if there's none left. */
   function failOver(why: string): boolean {
     tried.current.add(sourceId);
+    setFailedIds((f) => (f.includes(sourceId) ? f : [...f, sourceId]));
     const at = providers.findIndex((p) => p.id === sourceId);
     const below = [...providers.slice(at + 1), ...providers.slice(0, Math.max(at, 0))];
     // Servers in other languages ("AnimeAV1 (ESP)", "AnimeSaturn (ITA)") only once every English one has failed.
@@ -406,6 +410,23 @@ export default function WatchClient({ anime, related, recommendations, providers
     setStartAt(getPosition(anime.id, ep)?.t); // carry on from where the other server was
     setServer(label);
   }
+
+  // The Provider list: only servers that offer the chosen audio (a Sub list never shows dub-only
+  // servers, and the reverse). Ones that work come first in the usual order, then ones missing this
+  // episode, then ones that just failed, greyed out; other-language servers go last in each group.
+  const providerMenu = useMemo(() => {
+    const foreign = (p: ProviderEpisodes) => /\((?:ESP|ITA)\)/.test(p.name);
+    const rank = { ok: 0, missing: 1, failed: 2 } as const;
+    return providers
+      .filter((p) => hasAudio(p, audio))
+      .map((p) => {
+        const hasEp = p.episodes.some((e) => e.number === ep && (audio === "sub" || e.dub || !hasAudio(p, "sub")));
+        const state: keyof typeof rank = failedIds.includes(p.id) ? "failed" : hasEp ? "ok" : "missing";
+        return { p, state };
+      })
+      .sort((a, b) => rank[a.state] - rank[b.state] || Number(foreign(a.p)) - Number(foreign(b.p)));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [providers, audio, ep, failedIds]);
 
   function pickSource(id: string) {
     manual.current = true;
@@ -660,32 +681,29 @@ export default function WatchClient({ anime, related, recommendations, providers
                 }
               >
                 {(close) =>
-                  providers.map((p) => {
-                    const hasEp = p.episodes.some((e) => e.number === ep);
-                    const ok = hasEp && hasAudio(p, audio);
-                    return (
-                      <MenuItem
-                        key={p.id}
-                        icon={<Icon name="bolt" />}
-                        active={p.id === sourceId}
-                        disabled={!ok}
-                        title={!hasEp ? "Episode not on this server" : ok ? "" : `No ${audio} on this server`}
-                        onClick={() => (pickSource(p.id), close())}
-                        extra={
-                          <>
-                            {p.tags.map((t) => (
-                              <span key={t} className={`tag tag--${t.replace(/[^a-z]/gi, "")}`}>
-                                {t}
-                              </span>
-                            ))}
-                            {p.audio.includes("dub") ? <span className="tag tag--dub">dub</span> : null}
-                          </>
-                        }
-                      >
-                        {p.name}
-                      </MenuItem>
-                    );
-                  })
+                  providerMenu.map(({ p, state }) => (
+                    <MenuItem
+                      key={p.id}
+                      icon={<Icon name="bolt" />}
+                      active={p.id === sourceId}
+                      disabled={state !== "ok"}
+                      title={state === "missing" ? "This episode isn't on this server" : state === "failed" ? "Not working right now" : ""}
+                      onClick={() => (pickSource(p.id), close())}
+                      extra={
+                        <>
+                          {p.tags.map((t) => (
+                            <span key={t} className={`tag tag--${t.replace(/[^a-z]/gi, "")}`}>
+                              {t}
+                            </span>
+                          ))}
+                          {state === "failed" ? <span className="tag tag--off">down</span> : null}
+                          {state === "missing" ? <span className="tag tag--off">no ep</span> : null}
+                        </>
+                      }
+                    >
+                      {p.name}
+                    </MenuItem>
+                  ))
                 }
               </Menu>
 
