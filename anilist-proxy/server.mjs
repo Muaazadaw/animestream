@@ -79,8 +79,10 @@ async function readBody(req) {
 }
 
 async function forward(body, auth) {
+  // Only public reads are shared: personal queries and mutations must reach AniList every time.
+  const cacheable = !auth && !body.includes("mutation");
   const key = `${auth ?? ""}\n${body}`;
-  const hit = postCache.get(key);
+  const hit = cacheable ? postCache.get(key) : undefined;
   if (hit && Date.now() - hit.at < POST_CACHE_TTL_MS) {
     // Refresh the insertion order so the cache behaves as a small LRU.
     postCache.delete(key);
@@ -90,7 +92,7 @@ async function forward(body, auth) {
   const running = postInflight.get(key);
   if (running) return running;
   const job = sendUpstream(body, auth).then((answer) => {
-    if (answer.status === 200) {
+    if (cacheable && answer.status === 200) {
       const text = typeof answer.body === "string" ? answer.body : "";
       if (text.length <= POST_CACHE_MAX_CHARS) {
         postCache.set(key, { at: Date.now(), answer });
