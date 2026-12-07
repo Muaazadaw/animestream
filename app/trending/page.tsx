@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import YearPicker from "@/components/YearPicker";
+import TrendingLive from "@/components/TrendingLive";
 import { airedEpisodes, currentSeason, formatLabel, getSeasonal, plainText, statusDot, titleOf } from "@/lib/anilist";
+import { raceTimeout } from "@/lib/timeout";
 
 export const metadata: Metadata = { title: "Trending" };
 
@@ -15,7 +17,10 @@ export default async function TrendingPage({ searchParams }: Props) {
   const season = SEASONS.includes(sp.season?.toUpperCase() ?? "") ? sp.season!.toUpperCase() : now.season;
   const year = Number(sp.year) >= 1960 && Number(sp.year) <= now.year + 2 ? Number(sp.year) : now.year;
   const page = Math.max(1, Number(sp.page) || 1);
-  const data = await getSeasonal(season, year, page);
+  // AniList allows the site's shared proxy only 30 requests a minute. If it's busy, stop
+  // waiting after a moment and ask AniList from the visitor's browser instead
+  // (components/TrendingLive) rather than fail. The backgrounded request still warms the cache.
+  const data = await raceTimeout(getSeasonal(season, year, page), 1800, "trending");
   const label = `${season[0]}${season.slice(1).toLowerCase()} ${year}`;
   const href = (p: { season?: string; year?: number; page?: number }) =>
     `/trending?season=${(p.season ?? season).toLowerCase()}&year=${p.year ?? year}${p.page && p.page > 1 ? `&page=${p.page}` : ""}`;
@@ -37,7 +42,9 @@ export default async function TrendingPage({ searchParams }: Props) {
         <YearPicker year={year} season={season} max={now.year + 1} />
       </div>
 
-      {data.media.length === 0 ? (
+      {!data ? (
+        <TrendingLive season={season} year={year} page={page} />
+      ) : data.media.length === 0 ? (
         <p className="empty">Nothing listed for {label} yet.</p>
       ) : (
         <div className="tgrid">
@@ -66,7 +73,7 @@ export default async function TrendingPage({ searchParams }: Props) {
         </div>
       )}
 
-      {page > 1 || data.pageInfo.hasNextPage ? (
+      {data && (page > 1 || data.pageInfo.hasNextPage) ? (
         <div className="pager">
           {page > 1 ? (
             <Link className="btn btn--sm" href={href({ page: page - 1 })}>

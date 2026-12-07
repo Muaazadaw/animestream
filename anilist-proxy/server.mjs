@@ -29,6 +29,17 @@ const MAX_ATTEMPTS = 4;
 const MAX_WAIT_MS = 4000;
 const MAX_BODY = 200_000;
 
+// AniList allows this one IP 30 requests a minute, and every site visitor shares it. Identical
+// queries (several users, several Worker isolates) therefore share a single upstream request
+// and a short cache, instead of each spending one of the 30. A 429 pauses every request, not
+// just its own retry, so a burst can't keep hammering while AniList is counting down.
+const POST_CACHE_MAX = 400;
+const POST_CACHE_TTL_MS = 5 * 60_000;
+const POST_CACHE_MAX_CHARS = 500_000;
+const postCache = new Map();
+const postInflight = new Map();
+let busyUntil = 0;
+
 // Hosts only the relay may fetch, because they turn Cloudflare Workers away. Playlists are a
 // few KB; the cap keeps a stray big file from draining the free plan's bandwidth.
 const RELAY_HOSTS = ["bl.krussdomi.com", "beta.cno.to"];
@@ -68,6 +79,35 @@ async function readBody(req) {
 }
 
 async function forward(body, auth) {
+  const key = `${auth ?? ""}\n${body}`;
+  const hit = postCache.get(key);
+  if (hit && Date.now() - hit.at < POST_CACHE_TTL_MS) {
+    // Refresh the insertion order so the cache behaves as a small LRU.
+    postCache.delete(key);
+    postCache.set(key, hit);
+    return hit.answer;
+  }
+  const running = postInflight.get(key);
+  if (running) return running;
+  const job = sendUpstream(body, auth).then((answer) => {
+    if (answer.status === 200) {
+      const text = typeof answer.body === "string" ? answer.body : "";
+      if (text.length <= POST_CACHE_MAX_CHARS) {
+        postCache.set(key, { at: Date.now(), answer });
+        while (postCache.size > POST_CACHE_MAX) postCache.delete(postCache.keys().next().value);
+      }
+    }
+    return answer;
+  });
+  postInflight.set(key, job);
+  try {
+    return await job;
+  } finally {
+    postInflight.delete(key);
+  }
+}
+
+async function sendUpstream(body, auth) {
   const headers = {
     "Content-Type": "application/json",
     Accept: "application/json",
@@ -76,12 +116,16 @@ async function forward(body, auth) {
   };
   let failure = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    // Another request just hit the rate limit: let its wait finish first.
+    const gate = busyUntil - Date.now();
+    if (gate > 0) await sleep(Math.min(gate, MAX_WAIT_MS) + Math.floor(Math.random() * 200));
     try {
       const upstream = await fetch(ENDPOINT, { method: "POST", headers, body, signal: AbortSignal.timeout(15_000) });
       // 429 (rate limited) and 5xx (AniList briefly down) are worth retrying.
       if ((upstream.status === 429 || upstream.status >= 500) && attempt < MAX_ATTEMPTS) {
         await upstream.body?.cancel();
         const wait = Math.min(waitHint(upstream, attempt), MAX_WAIT_MS);
+        if (upstream.status === 429) busyUntil = Math.max(busyUntil, Date.now() + wait);
         console.log(`[anilist-proxy] ${upstream.status}, retrying in ${Math.round(wait)}ms (attempt ${attempt})`);
         failure = null;
         await sleep(wait);

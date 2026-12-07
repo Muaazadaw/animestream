@@ -34,3 +34,25 @@ export function withTimeout<T>(promise: Promise<T>, ms: number, label: string): 
     }),
   ]).finally(() => clearTimeout(timer));
 }
+
+/**
+ * `promise`'s answer, or `null` if it rejects or takes longer than `ms`. Used where a page
+ * would rather render a fallback quickly than keep a visitor waiting on a busy upstream.
+ */
+export function raceTimeout<T>(promise: Promise<T>, ms: number, label?: string): Promise<T | null> {
+  return new Promise<T | null>((resolve) => {
+    let done = false;
+    const finish = (value: T | null, why?: string) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      if (why && label) console.warn(`[timeout] ${label}: ${why} after ${ms}ms`);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null, "no answer"), ms);
+    promise.then(
+      (value) => finish(value),
+      (error) => finish(null, String(error).slice(0, 120)),
+    );
+  });
+}

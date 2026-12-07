@@ -3,8 +3,10 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
+import SearchResultsLive from "@/components/SearchResultsLive";
 import { searchExternal } from "@/lib/manga/external";
 import { norm } from "@/lib/manga/text";
+import { raceTimeout } from "@/lib/timeout";
 import {
   airedEpisodes,
   characterMedia,
@@ -24,6 +26,7 @@ import {
   SOURCES,
   statusDot,
   titleOf,
+  type SearchParams,
 } from "@/lib/anilist";
 
 export const metadata: Metadata = { title: "Search" };
@@ -111,37 +114,43 @@ export default async function SearchPage({ searchParams }: Props) {
 
   // ?character=<id>: everything that character is in (from a character's link), instead of a search.
   const characterId = media ? Number(sp.character) || null : null;
+  const requestParams: SearchParams = {
+    type: manga ? "MANGA" : "ANIME",
+    search: sp.q,
+    genres: csv(sp.genres),
+    tags: csv(sp.tags),
+    formats: csv(sp.formats),
+    status: sp.status,
+    year: Number(sp.year) || undefined,
+    season: manga ? undefined : sp.season,
+    source: sp.source,
+    country: sp.country,
+    minScore: Number(sp.score) || undefined,
+    minChapters: manga ? Number(sp.chapters) || undefined : undefined,
+    sort: sp.sort,
+    page,
+  };
+  // AniList allows the site's shared proxy only 30 requests a minute. If it's busy, stop
+  // waiting after a moment and let the visitor's browser fetch the results instead
+  // (components/SearchResultsLive), so a search still works rather than turning into
+  // "Something went wrong". A backgrounded request can still fill the cache for next time.
   const [anime, people, tags] = await Promise.all([
     characterId
-      ? characterMedia(characterId, manga ? "MANGA" : "ANIME", page)
+      ? raceTimeout(characterMedia(characterId, manga ? "MANGA" : "ANIME", page), 1800, "character search")
       : media
-      ? searchAnime({
-          type: manga ? "MANGA" : "ANIME",
-          search: sp.q,
-          genres: csv(sp.genres),
-          tags: csv(sp.tags),
-          formats: csv(sp.formats),
-          status: sp.status,
-          year: Number(sp.year) || undefined,
-          season: manga ? undefined : sp.season,
-          source: sp.source,
-          country: sp.country,
-          minScore: Number(sp.score) || undefined,
-          minChapters: manga ? Number(sp.chapters) || undefined : undefined,
-          sort: sp.sort,
-          page,
-        })
+      ? raceTimeout(searchAnime(requestParams), 1800, "search")
       : null,
-    !media ? searchPeople(type as "staff" | "characters", sp.q, page) : null,
-    media && !characterId ? getTags().catch(() => []) : [],
+    !media ? raceTimeout(searchPeople(type as "staff" | "characters", sp.q, page), 1800, "people search") : null,
+    media && !characterId ? raceTimeout(getTags(), 1500, "search tags").then((t) => t ?? []) : [],
   ]);
+  const failed = characterId ? !anime : media ? !anime : !people;
   const characterName = anime && "name" in anime ? anime.name : null;
   const novelSearch = csv(sp.formats).includes("NOVEL");
   const externalSearch = !!(manga && sp.q && page === 1 && !characterId);
   const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
   // With the off-AniList search still to come, "nothing matched" is its call (see OffAniList).
-  const empty = (media ? anime?.media.length === 0 : people?.people.length === 0) && !externalSearch;
+  const empty = !failed && (media ? anime?.media.length === 0 : people?.people.length === 0) && !externalSearch;
   const thisYear = currentSeason().year;
 
   const pager = (
@@ -232,7 +241,13 @@ export default async function SearchPage({ searchParams }: Props) {
         {pager}
       </div>
 
-      {empty ? (
+      {failed ? (
+        media && !characterId ? (
+          <SearchResultsLive params={requestParams} />
+        ) : (
+          <p className="empty">Search couldn&apos;t reach AniList. It may be busy for a moment — refresh to try again.</p>
+        )
+      ) : empty ? (
         <p className="empty">Nothing matched. Try fewer filters.</p>
       ) : media ? (
         <div className="latest__grid">

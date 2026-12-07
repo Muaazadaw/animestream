@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { browserSuggestions } from "@/lib/anilist-browser";
 import { formatLabel, prettyEnum, type QuickHit } from "@/lib/anilist";
 
 // Results by type and search text, so typing back over a word doesn't ask again.
@@ -35,20 +36,43 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
     if (term.length < 2) return setHits(null);
     const known = cache.get(key);
     if (known) return setHits(known);
+    setHits(null);
     // Wait for a pause in typing before asking.
     const ctrl = new AbortController();
-    const t = setTimeout(() => {
-      fetch(`/api/search?${new URLSearchParams({ q: term, type })}`, { signal: ctrl.signal })
-        .then(async (r) => {
-          const d = (await r.json()) as { results?: QuickHit[] };
-          // A failed search (e.g. AniList busy) isn't "nothing found", and isn't remembered.
-          if (!r.ok) return (setFailed(true), setHits([]));
-          cache.set(key, d.results ?? []);
-          setHits(d.results ?? []);
-        })
-        .catch((e: Error) => e.name !== "AbortError" && (setFailed(true), setHits([])));
-    }, 250);
-    return () => (clearTimeout(t), ctrl.abort());
+    let cancelled = false;
+    const t = setTimeout(async () => {
+      // Ask AniList from this browser first: each visitor has their own allowance, while the
+      // server's one proxy IP is shared by everyone and often busy. The site's API is the
+      // fallback for networks that can't reach AniList directly (and can answer from cache).
+      try {
+        const results = await browserSuggestions(term, type);
+        if (cancelled) return;
+        cache.set(key, results);
+        setHits(results);
+        return;
+      } catch {
+        // Carries on to the server below.
+      }
+      try {
+        const r = await fetch(`/api/search?${new URLSearchParams({ q: term, type })}`, { signal: ctrl.signal });
+        const d = (await r.json()) as { results?: QuickHit[] };
+        if (cancelled) return;
+        // A failed search (e.g. AniList busy) isn't "nothing found", and isn't remembered.
+        if (!r.ok) return (setFailed(true), setHits([]));
+        cache.set(key, d.results ?? []);
+        setHits(d.results ?? []);
+      } catch (e) {
+        if (!cancelled && (e as Error).name !== "AbortError") {
+          setFailed(true);
+          setHits([]);
+        }
+      }
+    }, 300);
+    return () => {
+      cancelled = true;
+      clearTimeout(t);
+      ctrl.abort();
+    };
   }, [term, type, key]);
 
   if (term.length < 2 || !hits) return null;

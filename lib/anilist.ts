@@ -316,9 +316,10 @@ export async function getMangaHome() {
   };
 }
 
-export async function getSeasonal(season: string, year: number, page = 1) {
-  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean }; media: (MediaCard & { description: string | null })[] } }>(
-    `query ($season: MediaSeason, $year: Int, $page: Int) {
+/** The seasonal query, shared by the server page and its in-browser fallback. */
+export function seasonalRequest(season: string, year: number, page = 1) {
+  return {
+    query: `query ($season: MediaSeason, $year: Int, $page: Int) {
       Page(page: $page, perPage: 30) {
         pageInfo { hasNextPage }
         media(type: ANIME, season: $season, seasonYear: $year, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
@@ -326,7 +327,15 @@ export async function getSeasonal(season: string, year: number, page = 1) {
         }
       }
     }`,
-    { season, year, page },
+    variables: { season, year, page } as Record<string, unknown>,
+  };
+}
+
+export async function getSeasonal(season: string, year: number, page = 1) {
+  const request = seasonalRequest(season, year, page);
+  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean }; media: (MediaCard & { description: string | null })[] } }>(
+    request.query,
+    request.variables,
     1800,
   );
   return data.Page;
@@ -374,11 +383,12 @@ export const SEARCH_PER_PAGE = 28;
 /** The search filters kept in the URL (besides q / type / page). */
 export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters"];
 
-export async function searchAnime(p: SearchParams) {
+/** The search query and its variables, shared by the server page and its in-browser fallback. */
+export function searchAnimeRequest(p: SearchParams) {
   const sort = p.sort || (p.search ? "SEARCH_MATCH" : "POPULARITY_DESC");
   const fc = comicFormats(p.formats, p.country);
-  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: MediaCard[] } }>(
-    `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $status: MediaStatus,
+  return {
+    query: `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $status: MediaStatus,
             $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int,
             $minChapters: Int, $sort: [MediaSort], $page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
@@ -388,7 +398,7 @@ export async function searchAnime(p: SearchParams) {
               averageScore_greater: $minScore, chapters_greater: $minChapters, sort: $sort, isAdult: false) { ${CARD_FIELDS} startDate { year month day } }
       }
     }`,
-    {
+    variables: {
       type: p.type ?? "ANIME",
       search: p.search || undefined,
       genres: p.genres?.length ? p.genres : undefined,
@@ -406,19 +416,31 @@ export async function searchAnime(p: SearchParams) {
       sort: [sort],
       page: p.page || 1,
       perPage: SEARCH_PER_PAGE,
-    },
+    } as Record<string, unknown>,
+  };
+}
+
+/**
+ * A text search with no sort picked: AniList chooses the matches, listed in the order they
+ * came out, so a franchise reads Season 1, 2, 3… with its specials and movies in between.
+ */
+export function searchOrder(media: MediaCard[], p: Pick<SearchParams, "search" | "sort">) {
+  if (!p.search || p.sort) return media;
+  const at = (m: MediaCard & { startDate?: { year: number | null; month: number | null; day: number | null } }) => {
+    const d = m.startDate;
+    return d?.year ? d.year * 10000 + (d.month ?? 12) * 100 + (d.day ?? 31) : Infinity;
+  };
+  return [...media].sort((a, b) => at(a) - at(b));
+}
+
+export async function searchAnime(p: SearchParams) {
+  const request = searchAnimeRequest(p);
+  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: MediaCard[] } }>(
+    request.query,
+    request.variables,
     600,
   );
-  // A text search with no sort picked: AniList chooses the matches, listed in the order they
-  // came out, so a franchise reads Season 1, 2, 3… with its specials and movies in between.
-  if (p.search && !p.sort) {
-    const at = (m: MediaCard & { startDate?: { year: number | null; month: number | null; day: number | null } }) => {
-      const d = m.startDate;
-      return d?.year ? d.year * 10000 + (d.month ?? 12) * 100 + (d.day ?? 31) : Infinity;
-    };
-    data.Page.media.sort((a, b) => at(a) - at(b));
-  }
-  return data.Page;
+  return { ...data.Page, media: searchOrder(data.Page.media, p) };
 }
 
 export type PersonCard = { id: number; name: string; native: string | null; image: string | null; favourites: number; sub: string | null };
