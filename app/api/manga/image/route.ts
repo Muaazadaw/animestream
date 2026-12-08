@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { relayConfigured, relayed } from "@/lib/relay";
+import { relayConfigured, relayed, homeRelayConfigured, homeRelayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
@@ -38,10 +38,19 @@ export async function GET(req: Request) {
     cache: "no-store",
   }).catch(() => null);
   // Atsumaru turns Cloudflare away: its pictures come through the relay on Render instead.
-  // MangaFire's page CDN does the same (and blocks cross-site browser requests), so its pictures
-  // fall back to the relay too.
-  if (!res?.ok && (isAtsumaruImage(url) || isMangaFireImage(url)) && relayConfigured())
-    res = await relayed(url, isMangaFireImage(url) ? MANGAFIRE_REFERER : ATSUMARU_REFERER, 20_000);
+  // MangaFire's page CDN turns every datacenter away (Render included), so its pictures go
+  // through the relay on the owner's own machine first; Render is only a last resort.
+  const mangafire = isMangaFireImage(url);
+  if (!res?.ok && mangafire && homeRelayConfigured()) {
+    const directStatus = res?.status ?? 0;
+    res = await homeRelayed(url, 30_000);
+    if (!res.ok) console.error("[manga/image] home relay failed", { host: new URL(url).host, directStatus, status: res.status });
+  }
+  const renderReferer = mangafire ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : null;
+  if (!res?.ok && renderReferer && relayConfigured()) {
+    res = await relayed(url, renderReferer, 20_000);
+    if (!res.ok) console.error("[manga/image] relay failed", { host: new URL(url).host, status: res.status });
+  }
   if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
 
   // MangaKatana labels everything application/octet-stream; go by the extension instead.

@@ -4,13 +4,13 @@
 // A manga is matched to AniList by exact title.
 //
 // mangafire.to answers Cloudflare Workers with an nginx 404, and its page CDN (mfcdn*.xyz) with
-// a bot block, so both go through the Render relay (lib/relay); its covers (s.mfcdn.nl) load
-// directly. Server only.
+// a bot block, so both go through a relay: the owner's own machine first (manga-relay/, its home
+// connection is the only one the CDN trusts), then the Render relay. Server only.
 
 import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
 import { norm } from "./text";
-import { relayConfigured, relayedText } from "../relay";
+import { homeRelayConfigured, homeRelayed, relayConfigured, relayedText } from "../relay";
 
 const BASE = "https://mangafire.to";
 export const REFERER = `${BASE}/`;
@@ -95,11 +95,19 @@ function signedUrl(path: string, params: [string, string][] = []): string {
 }
 
 async function getJson<T>(url: string): Promise<T | null> {
-  const text = relayConfigured()
-    ? await relayedText(url, REFERER, 15_000)
-    : await fetch(url, { headers: { "User-Agent": UA, Referer: REFERER }, cache: "no-store", signal: AbortSignal.timeout(12_000) })
-        .then((r) => (r.ok ? r.text() : null))
-        .catch(() => null);
+  // The home relay (the owner's own connection) answers MangaFire for everything; the Render
+  // relay is the fallback, and a direct fetch is what local development uses.
+  let text: string | null = null;
+  if (homeRelayConfigured()) {
+    const res = await homeRelayed(url, 25_000);
+    text = res.ok ? await res.text().catch(() => null) : null;
+  } else if (relayConfigured()) {
+    text = await relayedText(url, REFERER, 15_000);
+  } else {
+    text = await fetch(url, { headers: { "User-Agent": UA, Referer: REFERER }, cache: "no-store", signal: AbortSignal.timeout(12_000) })
+      .then((r) => (r.ok ? r.text() : null))
+      .catch(() => null);
+  }
   if (!text) return null;
   try {
     return JSON.parse(text) as T;

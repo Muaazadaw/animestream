@@ -25,3 +25,23 @@ export async function relayedText(url: string, referer = "", timeoutMs = 25_000)
   const res = await relayed(url, referer, timeoutMs);
   return res.ok ? res.text().catch(() => null) : null;
 }
+
+// A second relay, run on the owner's own machine (manga-relay/ in this repo, behind a Cloudflare
+// tunnel). Its home connection is what MangaFire's page CDN answers: the Worker's and Render's
+// addresses get a 403 there no matter what we send.
+const HOME = (process.env.MANGA_IMAGE_RELAY ?? "").trim().replace(/\/$/, "");
+const HOME_KEY = process.env.MANGA_IMAGE_KEY ?? "";
+
+/** Whether the home relay's address and key are configured. */
+export const homeRelayConfigured = () => !!HOME;
+
+/** GET through the home relay. `referer` is what the host's own player would send. */
+export function homeRelayed(url: string, timeoutMs = 20_000): Promise<Response> {
+  if (!HOME) return Promise.resolve(new Response("Home relay not configured", { status: 502 }));
+  const link = `${HOME}/fetch?u=${encodeURIComponent(url)}`;
+  return fetch(link, {
+    headers: { Accept: "*/*", "x-manga-key": HOME_KEY },
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch((e) => new Response(`Home relay unreachable (${String(e).slice(0, 60)})`, { status: 502 }));
+}
