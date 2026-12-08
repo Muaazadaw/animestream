@@ -5,6 +5,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-08",
     items: [
+      "Titles on the home banner and show pages are big bold text instead of the show's logo picture.",
       "MangaFire's huge library now feeds the manga home and search: its newest chapters join Latest Updates, and its titles that aren't on AniList show up in search and open their own page, with chapters you can read.",
       "If a cover, banner or logo can't be loaded from AniList or TMDB by your browser, Mayoi now fetches that picture for you instead of leaving a broken image.",
       "Manga pages that AniList is slow to answer for no longer dead-end: a title that has its own source page opens that page instead, and the \"AniList is a little busy\" screen keeps retrying by itself for about 45 seconds.",

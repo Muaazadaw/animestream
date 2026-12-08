@@ -191,12 +191,7 @@ export default function Hero({ items }: { items: HeroItem[] }) {
         const inList = listed.has(it.id);
         return (
           <div key={it.id} className={`hero__content ${n === i ? "is-active" : ""}`} aria-hidden={n !== i}>
-            {it.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="hero__logo" src={it.logo} alt={it.title} draggable={false} />
-            ) : (
-              <h1>{it.title}</h1>
-            )}
+            <h1>{it.title}</h1>
             <div className="hero__chips">
               {it.chips.map((c) => (
                 <span key={c}>{c}</span>
