@@ -30,11 +30,9 @@ import {
   type SavedAnime,
 } from "@/lib/storage";
 
-export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
+import type { Season, WireProvider } from "@/lib/watch-data";
 
-/** A provider's episode list as the server sends it: numbers, plus the dubbed ones. Titles, stills
- * and synopses are in `meta`, so this keeps a 1,000-episode show's page a fraction of the size. */
-export type WireProvider = Omit<ProviderEpisodes, "episodes"> & { numbers: number[]; dubs?: number[] };
+export type { Season, WireProvider };
 
 type Props = {
   anime: SavedAnime & {

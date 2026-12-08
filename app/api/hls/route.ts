@@ -13,9 +13,18 @@ import { BROWSER_UA } from "@/lib/sources/util";
 
 const PLAYLIST = "application/vnd.apple.mpegurl";
 // Playlist hosts that only the relay (lib/relay) can fetch, because they turn this Worker away.
-// KickAssAnime's whole tree is there (but its segments, on bl1.* hosts, answer the Worker fine),
-// and so is AniPM's (its segments are on beamcube.top, which is fine too).
-const RELAY_HOSTS = new Set(["beta.cno.to", "bl.krussdomi.com"]);
+// AniPM's is there (its segments are on beamcube.top, which is fine), and so is KickAssAnime's
+// krussdomi family: its manifests (bl., hls. …) answer this Worker with 429, while its segments
+// (bl1.* hosts) serve it directly, so those keep streaming from here.
+const RELAY_HOSTS = new Set(["beta.cno.to"]);
+const KICKASS = /(^|\.)krussdomi\.com$/i;
+const KICKASS_SEGMENTS = /^bl1[^.]*\./i;
+
+/** Whether this request must travel through the relay rather than from this Worker. */
+function throughRelay(u: URL) {
+  if (RELAY_HOSTS.has(u.hostname)) return true;
+  return KICKASS.test(u.hostname) && !KICKASS_SEGMENTS.test(u.hostname);
+}
 const CORS = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "Range",
@@ -102,11 +111,11 @@ export async function GET(req: Request) {
   const range = req.headers.get("range");
   if (range) headers.Range = range;
 
-  // Playlists on the two hosts that refuse this Worker go through the relay; everything else is
-  // fetched directly. AniPM's host also refuses any request carrying a Referer, so its asks travel
-  // bare while KickAssAnime's get the referer its own player would send.
-  const relayIt = RELAY_HOSTS.has(target.hostname);
-  const relayReferer = target.hostname === "bl.krussdomi.com" ? referer : "";
+  // Playlists on hosts that refuse this Worker go through the relay; everything else is fetched
+  // directly. AniPM's host also refuses any request carrying a Referer, so its asks travel bare
+  // while KickAssAnime's get the referer its own player would send.
+  const relayIt = throughRelay(target);
+  const relayReferer = KICKASS.test(target.hostname) ? referer : "";
 
   // The time limit covers waiting for the first bytes only: a whole episode streams for far longer,
   // and a limit on the transfer itself would cut it off mid-playback.
