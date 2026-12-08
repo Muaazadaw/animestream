@@ -410,6 +410,7 @@ body { padding-left: var(--rail); }
 .lfill__top img, .lfill__top .lfill__text { filter: drop-shadow(0 4px 20px rgba(0, 0, 0, 0.6)); }
 /* No logo: the title in text, at most three balanced lines, with a soft dark halo so it reads on light art. */
 .lfill__text {
+  font-family: var(--font-controls), system-ui, sans-serif; font-weight: 800; letter-spacing: -0.03em;
   display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden;
   font-size: clamp(20px, 3vw, 36px); font-weight: 800; line-height: 1.12; letter-spacing: -0.01em;
   text-align: center; text-wrap: balance; color: #fff;
