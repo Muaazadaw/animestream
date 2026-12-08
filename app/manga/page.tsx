@@ -64,7 +64,7 @@ const EMPTY_FEED: Feed = {
  * new one is built in the background. Only the very first visit waits.
  */
 function mangaFeed(): Promise<Feed> {
-  return cached("manga:home:feed:v3", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
+  return cached("manga:home:feed:v4", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
     const [home, mangadex, scrapedItems, week, hot] = await Promise.all([
       orFallback(getMangaHome(), 20000, EMPTY_FEED.home, "manga home"),
       orFallback(getLatestChapters(63), 10000, [] as LatestChapter[], "mangadex latest"),

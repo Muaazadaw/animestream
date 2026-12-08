@@ -5,6 +5,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-07",
     items: [
+      "Manga that aren't on AniList now always show in Latest Updates → New with their own page, instead of waiting until AniList had been asked about each one; what AniList says is remembered between visits, so new titles settle faster.",
       "Comments now use Mayoi's own colours and drop their extra box, so they sit in the page like the rest of it (they follow your accent colour and theme).",
       "AnimeHeaven is marked h-sub (its subtitles are burned into the video) and sits with the other hard-sub servers in the Provider list, which is now all the h-sub ones first, then the s-sub ones.",
       "Episode comments now open by themselves. If you'd rather keep them closed until you ask (they can contain spoilers), turn on Settings → Browsing → Hide comments.",
