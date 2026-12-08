@@ -23,6 +23,32 @@ export const TIMESTAMP_EVENT = "comments:timestamp-click";
 
 type Scope = "episode" | "anime";
 
+/** A CSS colour (a variable such as `var(--text)` works) as the browser computes it, e.g. `rgb(…)`. */
+function resolved(color: string): string {
+  const probe = document.createElement("div");
+  probe.style.color = color;
+  probe.style.display = "none";
+  document.documentElement.appendChild(probe);
+  const out = getComputedStyle(probe).color;
+  probe.remove();
+  return out;
+}
+
+/** The widget's colour options, taken from the page's own theme (accent, background, text, borders). */
+function themeColors() {
+  const text = resolved("var(--text)");
+  return {
+    primaryColor: resolved("var(--accent-2)"),
+    backgroundColor: resolved("var(--bg-2)"),
+    strongTextColor: text,
+    primaryTextColor: text,
+    dropDownTextColor: text,
+    secondaryTextColor: resolved("var(--muted)"),
+    iconColor: resolved("var(--muted)"),
+    accentColor: resolved("var(--line)"),
+  };
+}
+
 type Props = {
   /** AniList id of the show. */
   anilistId: number | string;
@@ -42,8 +68,17 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
-    // The show's own thread is "episode 0" to the widget.
-    const config = { AniList_ID: String(anilistId), mediaType: type, episodeChapterNumber: scope === "anime" ? "0" : String(episode) };
+    // The show's own thread is "episode 0" to the widget. Its colours come from Mayoi's own theme
+    // (the card's background, text and accent), and its own border and padding are dropped, so
+    // the thread reads as part of the page instead of a box inside a box.
+    const config = {
+      AniList_ID: String(anilistId),
+      mediaType: type,
+      episodeChapterNumber: scope === "anime" ? "0" : String(episode),
+      colorScheme: themeColors(),
+      removeBorder: "true",
+      removePadding: "true",
+    };
     const send = () => el.contentWindow?.postMessage({ type: "anime-community:init", config }, ORIGIN);
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== ORIGIN || e.source !== el.contentWindow) return;

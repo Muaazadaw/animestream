@@ -2595,7 +2595,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .community__backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.55); animation: episodes-fade 0.2s ease; }
 .community__sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; flex-direction: column; height: min(88dvh, 760px);
-  padding: 0 12px calc(8px + var(--safe-bottom)); border-radius: 22px 22px 0 0; border-top: 1px solid #26262d; background: #17171c;
+  padding: 0 12px calc(8px + var(--safe-bottom)); border-radius: 22px 22px 0 0; border-top: 1px solid #26262d; background: var(--bg-2);
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.24s ease; font-family: var(--font-controls), system-ui, sans-serif;
 }
 .community__handle { flex-shrink: 0; }
