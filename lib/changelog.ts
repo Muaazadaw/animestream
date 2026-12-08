@@ -5,6 +5,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-07",
     items: [
+      "AnimeHeaven is marked h-sub (its subtitles are burned into the video) and sits with the other hard-sub servers in the Provider list, which is now all the h-sub ones first, then the s-sub ones.",
       "Episode comments now open by themselves. If you'd rather keep them closed until you ask (they can contain spoilers), turn on Settings → Browsing → Hide comments.",
       "Click a time in a comment (like 5:05) and the player jumps to it. It's on by default; turn it off in Settings → Playback (Jump to comment times).",
       "Fixed the Anime tab of the comments showing \"Invalid episodeChapterNumber\".",

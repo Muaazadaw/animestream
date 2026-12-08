@@ -31,15 +31,15 @@ const PROVIDERS: SourceProvider[] = [
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
   strmcxHardSubProvider,
-  // Slow to start and seek (its MP4s go through this Worker), so last of the hard-sub ones.
+  // These two are slow to start and seek (their MP4s go through this Worker, and AnimeHeaven
+  // also needs a few seconds to resolve), so they close the hard-sub group.
   animeggProvider,
+  animeHeavenProvider,
   // s-sub
   anipmProvider,
   animotvslashProvider,
   kickassanimeProvider,
   reanimeProvider,
-  // English soft subs as plain MP4s; a few seconds slower to resolve (search, show, gate, size probe).
-  animeHeavenProvider,
   // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
   strmcxProvider,
   // AniWaves last of the English ones: its hard subs are burned in very large.

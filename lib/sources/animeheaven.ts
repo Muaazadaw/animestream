@@ -175,7 +175,8 @@ export const animeHeavenProvider: SourceProvider = {
   id: "animeheaven",
   name: "AnimeHeaven",
   audio: ["sub"],
-  tags: ["s-sub"],
+  // Its subtitles are burned into the video.
+  tags: ["h-sub"],
 
   isEnabled() {
     return !!process.env.AUTH_SECRET;
@@ -198,6 +199,6 @@ export const animeHeavenProvider: SourceProvider = {
     const urls = gate ? videoCandidates(gate, key) : [];
     const file = urls.length ? await playableFile(urls) : null;
     if (!file) return null;
-    return { sources: [{ url: await videoLink(file), type: "mp4", quality: "auto" }], subtitles: [] };
+    return { sources: [{ url: await videoLink(file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
   },
 };
