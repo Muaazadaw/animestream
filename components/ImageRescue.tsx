@@ -1,0 +1,37 @@
+"use client";
+
+import { useEffect } from "react";
+
+// A cover, banner or logo that fails to load straight from AniList / TMDB is asked for again once,
+// through this site's own /api/cover route (which fetches it server-side), so a flaky or filtered
+// connection to their image servers doesn't leave the page full of broken pictures.
+// Listens at the document, so every <img> on every page is covered without touching each one.
+
+const HOSTS = new Set(["s4.anilist.co", "image.tmdb.org"]);
+
+export default function ImageRescue() {
+  useEffect(() => {
+    const onError = (e: Event) => {
+      const img = e.target;
+      if (!(img instanceof HTMLImageElement) || img.dataset.rescued) return;
+      let url: URL;
+      try {
+        url = new URL(img.currentSrc || img.src);
+      } catch {
+        return;
+      }
+      if (!HOSTS.has(url.hostname)) return;
+      img.dataset.rescued = "1";
+      // A responsive image (srcset) would pick the same failing address again.
+      img.removeAttribute("srcset");
+      img.removeAttribute("sizes");
+      img.src = `/api/cover?u=${encodeURIComponent(url.href)}`;
+    };
+    // Image errors don't bubble, but they can be caught on the way down.
+    document.addEventListener("error", onError, true);
+    // Pictures that already failed before this ran (the page was on screen before it hydrated).
+    for (const img of document.images) if (img.complete && img.naturalWidth === 0 && img.src) onError({ target: img } as unknown as Event);
+    return () => document.removeEventListener("error", onError, true);
+  }, []);
+  return null;
+}
