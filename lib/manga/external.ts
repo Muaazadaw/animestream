@@ -226,7 +226,8 @@ export async function getExternal(key: string): Promise<ExternalManga | null> {
   if (!base) return null;
   const { adult, ids, ...src } = base;
   // By its main title only: alternative names often include a related series' (see catalogInfo).
-  const info = await catalogInfo([src.title], ids).catch(() => null);
+  // The extra details are a bonus: if MangaBaka / MangaUpdates are slow, the source's own page shows.
+  const info = await withTimeout(catalogInfo([src.title], ids), 3500, "manga catalog").catch(() => null);
   const anilistId = src.anilistId ?? info?.anilistId ?? null;
   // Adult titles stay hidden, as AniList's are (unless they're on AniList, where the page goes).
   if (adult && !anilistId) return null;

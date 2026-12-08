@@ -71,7 +71,13 @@ export default async function MangaPage({ params }: Props) {
       return <BusyRetry what="this manga" />;
     }
     if (!e) notFound();
-    if (e.anilistId) redirect(`/manga/${e.anilistId}`);
+    if (e.anilistId) {
+      // Its AniList page, if that answers now (the answer is kept, so the page we send them to
+      // opens at once). When AniList is slow or hasn't got the title yet, the source's own page
+      // opens instead of an error.
+      const there = await withTimeout(getManga(e.anilistId), 4000, "manga on AniList").catch(() => null);
+      if (there) redirect(`/manga/${e.anilistId}`);
+    }
     return <ExternalManga m={e} />;
   }
   const id = Number(key);
