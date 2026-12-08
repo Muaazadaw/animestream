@@ -42,7 +42,11 @@ let busyUntil = 0;
 
 // Hosts only the relay may fetch, because they turn Cloudflare Workers away. Playlists are a
 // few KB; the cap keeps a stray big file from draining the free plan's bandwidth.
-const RELAY_HOSTS = ["bl.krussdomi.com", "beta.cno.to"];
+// KickAssAnime rotates its manifest host (bl., hls. …) but its segments stay on bl1.* hosts,
+// which the Worker fetches itself.
+const RELAY_HOSTS = ["beta.cno.to"];
+const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
+const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
 const RELAY_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -155,7 +159,8 @@ async function relay(url, referer, range) {
   } catch {
     return { status: 400, body: { error: "Bad url" } };
   }
-  if (target.protocol !== "https:" || !RELAY_HOSTS.includes(target.hostname))
+  const kickass = RELAY_KICKASS.test(target.hostname) && !RELAY_KICKASS_SEGMENTS.test(target.hostname);
+  if (target.protocol !== "https:" || (!RELAY_HOSTS.includes(target.hostname) && !kickass))
     return { status: 400, body: { error: "Host not allowed" } };
 
   const headers = {
