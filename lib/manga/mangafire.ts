@@ -9,7 +9,8 @@
 
 import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
-import { norm } from "./text";
+import type { LatestItem } from "./latest";
+import { decode, norm } from "./text";
 import { homeRelayConfigured, homeRelayed, relayConfigured, relayedText } from "../relay";
 
 const BASE = "https://mangafire.to";
@@ -167,7 +168,12 @@ const when = (v: ChapterItem["createdAt"]): string | null => {
 /** Chapters MangaFire has for an AniList manga, oldest first. One chapter per number. */
 export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
   const hid = await findManga(title);
-  if (!hid) return [];
+  return hid ? titleChapters(hid) : [];
+}
+
+/** The chapters of one MangaFire title (its `hid`), oldest first, one per number. */
+export async function titleChapters(hid: string): Promise<Chapter[]> {
+  if (!HID.test(hid)) return [];
   const items = await chaptersOf(hid);
   // MangaFire lists an official and an unofficial upload of some chapters: keep one per number,
   // preferring the official release, else the newest upload.
@@ -195,6 +201,115 @@ export async function getChapters(title: MediaTitle): Promise<Chapter[]> {
       group: item.type ? (item.type === "official" ? "Official" : "Scanlation") : null,
       publishedAt: when(item.createdAt),
     }));
+}
+
+/** A title's id on MangaFire ("dkw", "7k33j"). */
+const HID = /^[a-z0-9]{1,12}$/i;
+
+type ListItem = SearchItem & {
+  poster?: { medium?: string; large?: string } | null;
+  latestChapter?: number | string | null;
+  chapterUpdatedAt?: string | null;
+  status?: string | null;
+};
+
+/** "49s ago", "15m ago", "4d ago", "5mos ago", "4yrs ago" → an ISO time. */
+function ago(text: string | null | undefined): string | null {
+  const m = String(text ?? "").match(/^(\d+)\s*(s|m|h|d|w|mos?|y)/i);
+  if (!m) return null;
+  const unit = m[2].toLowerCase();
+  const secs = { s: 1, m: 60, h: 3600, d: 86400, w: 604800, mo: 2592000, mos: 2592000, y: 31536000 }[unit] ?? 0;
+  return secs ? new Date(Date.now() - Number(m[1]) * secs * 1000).toISOString() : null;
+}
+
+const posterOf = (i: ListItem) => cover(i.poster?.medium ?? i.poster?.large);
+const SAFE: [string, string][] = [
+  ["content_rating[]", "safe"],
+  ["content_rating[]", "suggestive"],
+];
+
+/**
+ * The titles MangaFire updated most recently (its library is ~86,000 titles), each with the
+ * chapter number it's up to; matched to AniList by matchLatest.
+ */
+export async function getLatestItems(limit = 60): Promise<LatestItem[]> {
+  const data = await getJson<{ items?: ListItem[] }>(
+    signedUrl("/api/titles", [...SAFE, ["order[chapter_updated_at]", "desc"], ["page", "1"], ["limit", String(limit)]]),
+  );
+  const out: LatestItem[] = [];
+  for (const i of data?.items ?? []) {
+    const number = String(i.latestChapter ?? "");
+    const at = ago(i.chapterUpdatedAt);
+    // A title listed with no chapter yet, or an update older than a month, isn't "latest".
+    if (!i.hid || !i.title || !at || !Number(number) || Date.now() - Date.parse(at) > 30 * 86400_000) continue;
+    out.push({
+      names: [i.title],
+      chapterId: `mft-${i.hid}-${number}`,
+      number,
+      at,
+      cover: posterOf(i),
+      key: `mf-${i.hid}`,
+      type: i.type === "manhwa" ? "Manhwa" : i.type === "manhua" ? "Manhua" : "Manga",
+    });
+  }
+  return out;
+}
+
+/** MangaFire search results: id (`hid`), title, cover and type. */
+export async function searchTitles(q: string): Promise<{ id: string; title: string; cover: string | null; type: string | null; year: number | null }[]> {
+  const data = await getJson<{ items?: ListItem[] }>(
+    signedUrl("/api/titles", [["keyword", q], ...SAFE, ["order[relevance]", "desc"], ["page", "1"], ["limit", "12"]]),
+  );
+  return (data?.items ?? []).map((i) => ({ id: i.hid, title: i.title, cover: posterOf(i), type: i.type ?? null, year: i.year ?? null }));
+}
+
+/** One MangaFire title's details, with the AniList / MangaUpdates / MangaDex ids it links. */
+export async function getTitle(hid: string): Promise<{
+  title: string;
+  altNames: string[];
+  cover: string | null;
+  description: string | null;
+  genres: string[];
+  status: string | null;
+  year: number | null;
+  type: string | null;
+  anilistId: number | null;
+  adult: boolean;
+  malId: string | null;
+  mangaupdates: string | null;
+  mangadex: string | null;
+  mangabaka: string | null;
+} | null> {
+  if (!HID.test(hid)) return null;
+  type Detail = ListItem & {
+    synopsisHtml?: string | null;
+    altTitles?: string[];
+    contentRating?: string | null;
+    anilistId?: string | number | null;
+    malId?: string | number | null;
+    links?: Record<string, string | undefined>;
+    genres?: { title: string }[];
+    themes?: { title: string }[];
+  };
+  const d = (await getJson<{ data?: Detail }>(signedUrl(`/api/titles/${encodeURIComponent(hid)}`)))?.data;
+  if (!d?.title) return null;
+  const link = (key: string, re: RegExp) => d.links?.[key]?.match(re)?.[1] ?? null;
+  return {
+    title: d.title,
+    altNames: (d.altTitles ?? []).filter((n) => /^[\x20-\x7E]+$/.test(n)).slice(0, 8),
+    cover: cover(d.poster?.large ?? d.poster?.medium),
+    description: d.synopsisHtml ? decode(d.synopsisHtml.replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim() || null : null,
+    genres: [...(d.genres ?? []), ...(d.themes ?? [])].map((g) => g.title).filter((g) => g !== "Mature").slice(0, 10),
+    status: d.status || null,
+    year: d.year ?? null,
+    type: d.type ?? null,
+    anilistId: Number(d.anilistId) || null,
+    adult: /erotica|pornographic/i.test(d.contentRating ?? ""),
+    malId: d.malId ? String(d.malId) : null,
+    mangaupdates: link("mu", /series\/([a-z0-9]+)/i),
+    mangadex: link("md", /title\/([0-9a-f-]{36})/i),
+    mangabaka: link("mb", /mangabaka\.org\/(\d+)/),
+  };
 }
 
 /** The page images of one chapter. */

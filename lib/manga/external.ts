@@ -10,6 +10,7 @@ import { catalogInfo, type KnownIds, type Site } from "./catalogs";
 import * as mangabuddy from "./mangabuddy";
 import * as mangabuddy1 from "./mangabuddy1";
 import * as mangadex from "./mangadex";
+import * as mangafire from "./mangafire";
 import * as mangakatana from "./mangakatana";
 import * as mangapill from "./mangapill";
 import * as weebcentral from "./weebcentral";
@@ -18,7 +19,7 @@ import type { SourceChapters } from "./sources";
 import { norm } from "./text";
 import { withTimeout } from "../timeout";
 
-const KEY = /^(bd|md|at|an|mp|mk|mu|wc)-([A-Za-z0-9_-]{1,160})$/;
+const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf)-([A-Za-z0-9_-]{1,160})$/;
 
 export function isExternalKey(key: string): boolean {
   return KEY.test(key);
@@ -125,6 +126,25 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
       anilistId: t.anilistId,
       adult: false,
       ids: { mangadex: t.id, mangaupdates: t.mangaUpdatesId, mal: t.malId },
+    };
+  }
+  if (prefix === "mf") {
+    const t = await mangafire.getTitle(id);
+    if (!t) return null;
+    return {
+      key,
+      title: t.title,
+      altNames: t.altNames,
+      cover: t.cover,
+      description: t.description,
+      genres: t.genres,
+      status: status(t.status),
+      year: t.year,
+      ...formatOf(t.type),
+      sourceName: "MangaFire",
+      anilistId: t.anilistId,
+      adult: t.adult,
+      ids: { mangaupdates: t.mangaupdates, mangadex: t.mangadex, mangabaka: t.mangabaka, mal: t.malId },
     };
   }
   if (prefix === "mp" || prefix === "mk" || prefix === "mu" || prefix === "wc") return fromScraped(key, prefix, id);
@@ -271,6 +291,10 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
     list = await mangabuddy1.titleChapters(id);
     return list.length ? { mangabuddy1: list } : {};
   }
+  if (prefix === "mf") {
+    list = await mangafire.titleChapters(id);
+    return list.length ? { mangafire: list } : {};
+  }
   if (prefix === "wc") {
     list = await weebcentral.titleChapters(id);
     return list.length ? { weebcentral: list } : {};
@@ -288,7 +312,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu, wc] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc, mf] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
@@ -296,6 +320,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(mangakatana.searchTitles(q)),
     novel ? [] : settle(mangabuddy1.searchTitles(q)),
     novel ? [] : settle(weebcentral.searchTitles(q)),
+    novel ? [] : settle(mangafire.searchTitles(q)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -342,6 +367,9 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   }
   for (const t of wc.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
+  }
+  for (const t of mf.slice(0, 10)) {
+    if (!known([t.title])) hits.push({ key: `mf-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaFire", format: formatOf(t.type).format });
   }
   // One card per title: the first source to list it.
   const seen = new Set<string>();
