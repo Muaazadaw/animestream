@@ -101,9 +101,9 @@ async function getJson<T>(url: string): Promise<T | null> {
   if (homeRelayConfigured()) {
     const res = await homeRelayed(url, 25_000);
     text = res.ok ? await res.text().catch(() => null) : null;
-  } else if (relayConfigured()) {
-    text = await relayedText(url, REFERER, 15_000);
-  } else {
+  }
+  if (!text && relayConfigured()) text = await relayedText(url, REFERER, 15_000);
+  if (!text && !homeRelayConfigured() && !relayConfigured()) {
     text = await fetch(url, { headers: { "User-Agent": UA, Referer: REFERER }, cache: "no-store", signal: AbortSignal.timeout(12_000) })
       .then((r) => (r.ok ? r.text() : null))
       .catch(() => null);
