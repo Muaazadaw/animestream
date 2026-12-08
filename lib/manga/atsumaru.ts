@@ -25,8 +25,11 @@ export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 // Atsumaru refuses Cloudflare's servers (403). Direct is tried first (it works from a home
 // connection); after one refusal this Worker isolate asks through the relay on Render instead
-// (lib/relay), whose address Atsumaru accepts.
+// (lib/relay). As of 2026-12-08 Atsumaru's firewall refuses Render's Singapore address too, so
+// until that changes (or the relay moves) Atsumaru returns nothing.
 let directBlocked = false;
+// If the relay's address is refused too, leave Atsumaru alone for a while instead of asking every time.
+let relayBlockedUntil = 0;
 
 async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
   const headers = referer ? { ...HEADERS, Referer: referer } : HEADERS;
@@ -37,7 +40,10 @@ async function get<T>(path: string, revalidate: number, referer?: string): Promi
     if (res?.status !== 403 || !relayConfigured()) return json(res);
     directBlocked = true;
   }
-  return json(await relayed(`${BASE}${path}`, referer ?? `${BASE}/`, 15_000));
+  if (Date.now() < relayBlockedUntil) return null;
+  const res = await relayed(`${BASE}${path}`, referer ?? `${BASE}/`, 15_000);
+  if (res.status === 403) relayBlockedUntil = Date.now() + 10 * 60_000;
+  return json(res);
 }
 
 type AtDoc = {
