@@ -126,7 +126,9 @@ function providerEpisodes(p: SourceProvider, anime: AnimeRef): Promise<EpisodeIn
       persist: (eps) => eps.length > 0,
       // A list missing an episode that has aired since is worth a short wait for the new one.
       mustRefresh: (eps) => eps.length > 0 && Math.max(...eps.map((e) => e.number)) < anime.airedEpisodes,
-      waitMs: 4000,
+      // Short: a long-running show is always "missing" its newest episode, and every page view
+      // must not wait 4 s for it. The refresh carries on in the background either way.
+      waitMs: 1200,
     },
     () => tracked(p.id, p.getEpisodes(anime)),
   );

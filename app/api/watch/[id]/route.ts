@@ -13,9 +13,13 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     const data = await getWatchData(id);
     if (!data) return NextResponse.json({ error: "Not on AniList." }, { status: 404 });
     // Short private cache: coming back to the same episode in the next couple of
-    // minutes paints immediately, but a freshly aired episode still appears.
+    // minutes paints immediately, but a freshly aired episode still appears. An empty
+    // answer is not cached: the lists may still be arriving from a slow source.
     return NextResponse.json(data, {
-      headers: { "Cache-Control": "private, max-age=60, stale-while-revalidate=120" },
+      headers: {
+        "Cache-Control":
+          data.providers.length > 0 ? "private, max-age=60, stale-while-revalidate=120" : "no-store",
+      },
     });
   } catch (e) {
     console.error("[watch] data failed", String(e).slice(0, 200));

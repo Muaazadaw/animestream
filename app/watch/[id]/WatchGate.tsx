@@ -42,6 +42,13 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
         const result = await loadWatchData(id, i > 0);
         if (!alive) return;
         if (result.ok) {
+          // A slow source may still be filling in: give it one more moment before saying
+          // there is nothing to play.
+          if (result.data.providers.length === 0 && i === 0) {
+            setState(i >= 1 ? "slow" : "loading");
+            await new Promise((resolve) => setTimeout(resolve, 1200));
+            continue;
+          }
           setData(result.data);
           return;
         }
