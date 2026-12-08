@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { loadWatchData } from "@/lib/watch-client";
+import { loadWatchData, loadWatchServers } from "@/lib/watch-client";
 
 /**
  * Quietly asks for the watch page's data while the visitor is still on the show's page: by the
@@ -19,7 +19,7 @@ export default function WatchWarm({ id }: { id: number }) {
       const result = await loadWatchData(id);
       if (!alive || !result.ok || !result.data.partial) return;
       again = setTimeout(() => {
-        if (alive) void loadWatchData(id, true);
+        if (alive) void loadWatchServers(id);
       }, 3500);
     };
 

@@ -4,9 +4,10 @@
 // the watch page asks for the same promise when it opens: arriving from a show's page then costs
 // no extra round trip, and going back to an episode paints from memory.
 
-import type { WatchData } from "./watch-data";
+import type { WatchData, WireProvider } from "./watch-data";
 
 export type WatchResult = { ok: true; data: WatchData } | { ok: false; missing?: boolean; busy?: boolean };
+export type ServersResult = { ok: true; providers: WireProvider[]; partial: boolean } | { ok: false; busy?: boolean };
 
 type Entry = { at: number; promise: Promise<WatchResult>; data?: WatchData };
 
@@ -47,4 +48,19 @@ export function loadWatchData(id: number, force = false): Promise<WatchResult> {
     if (!r.ok && entries.get(id) === entry) entries.delete(id);
   });
   return entry.promise;
+}
+
+/** Just the servers that were still answering (a few KB), for a later look. */
+export function loadWatchServers(id: number): Promise<ServersResult> {
+  return fetch(`/api/watch/${id}?servers=1`, {
+    cache: "no-store",
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(12_000),
+  })
+    .then(async (res): Promise<ServersResult> => {
+      if (!res.ok) return { ok: false, busy: true };
+      const data = (await res.json()) as { providers: WireProvider[]; partial: boolean };
+      return { ok: true, providers: data.providers ?? [], partial: !!data.partial };
+    })
+    .catch((): ServersResult => ({ ok: false, busy: true }));
 }

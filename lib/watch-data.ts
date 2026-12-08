@@ -43,7 +43,7 @@ export type WatchData = {
 /** How long the page waits for the episode lists before showing what is ready. */
 const LISTS_MS = 4000;
 /** Servers get this long to answer before the player starts with the ones that did. */
-const LISTS_BUDGET_MS = 2500;
+const LISTS_BUDGET_MS = 1200;
 /** Episode titles, stills and the player's backdrop are nice to have: never hold the page for them. */
 const EXTRAS_MS = 2200;
 /** Walking prequels/sequels is a nicety too. */
@@ -84,6 +84,20 @@ function seasonList(m: MediaDetail, chain: Awaited<ReturnType<typeof getSeasonCh
   }));
 }
 
+function toWire(providers: Awaited<ReturnType<typeof episodesWithin>>["providers"]): WireProvider[] {
+  return providers.map((p) => {
+    const dubs = p.episodes.filter((e) => e.dub).map((e) => e.number);
+    return {
+      id: p.id,
+      name: p.name,
+      audio: p.audio,
+      tags: p.tags,
+      numbers: p.episodes.map((e) => e.number),
+      ...(dubs.length ? { dubs } : {}),
+    };
+  });
+}
+
 /** The watch page's data, or null when AniList doesn't know the id. */
 export async function getWatchData(id: number): Promise<WatchData | null> {
   // A stalled proxy must fail quickly so the browser can retry, not hold this answer for 25s.
@@ -106,18 +120,6 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     .slice(0, 10)
     .map((r) => side(r));
 
-  const wire: WireProvider[] = (batch?.providers ?? []).map((p) => {
-    const dubs = p.episodes.filter((e) => e.dub).map((e) => e.number);
-    return {
-      id: p.id,
-      name: p.name,
-      audio: p.audio,
-      tags: p.tags,
-      numbers: p.episodes.map((e) => e.number),
-      ...(dubs.length ? { dubs } : {}),
-    };
-  });
-
   return {
     anime: {
       id: m.id,
@@ -132,10 +134,18 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     },
     related,
     recommendations,
-    providers: wire,
+    providers: toWire(batch?.providers ?? []),
     partial: !batch?.complete,
     meta: meta ?? {},
     art: art ?? { backdrop: m.bannerImage ?? m.coverImage.extraLarge ?? null, logo: null },
     seasons: seasonList(m, chain ?? []),
   };
+}
+
+/** Just the servers, for the page's quiet second look after it has started playing. */
+export async function getWatchServers(id: number): Promise<{ providers: WireProvider[]; partial: boolean } | null> {
+  const m = await withTimeout(getAnime(id), 7000, "watch anime");
+  if (!m) return null;
+  const batch = await raceTimeout(episodesWithin(toAnimeRef(m), LISTS_BUDGET_MS), LISTS_MS, "episode lists");
+  return { providers: toWire(batch?.providers ?? []), partial: !batch?.complete };
 }

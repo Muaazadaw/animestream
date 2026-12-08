@@ -3,8 +3,8 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import WatchShell from "@/components/WatchShell";
-import { loadWatchData, peekWatchData } from "@/lib/watch-client";
-import type { WatchData } from "@/lib/watch-data";
+import { loadWatchData, loadWatchServers, peekWatchData } from "@/lib/watch-client";
+import type { WatchData, WireProvider } from "@/lib/watch-data";
 import WatchClient from "./WatchClient";
 import type { Audio } from "@/lib/storage";
 
@@ -19,26 +19,18 @@ type Props = {
 const TRIES = 4;
 
 /** Add servers that answered later to what the page already shows, keeping the provider order. */
-function mergeWatch(a: WatchData, b: WatchData): WatchData {
+function mergeProviders(a: WatchData, providers: WireProvider[], partial: boolean): WatchData {
   const byId = new Map(a.providers.map((p) => [p.id, p]));
-  for (const p of b.providers) {
+  for (const p of providers) {
     const old = byId.get(p.id);
     if (!old || p.numbers.length >= old.numbers.length) byId.set(p.id, p);
   }
-  const order = new Map(b.providers.map((p, i) => [p.id, i]));
+  const order = new Map(providers.map((p, i) => [p.id, i]));
   const fallback = new Map(a.providers.map((p, i) => [p.id, i]));
-  const providers = [...byId.values()].sort(
+  const merged = [...byId.values()].sort(
     (x, y) => (order.get(x.id) ?? fallback.get(x.id) ?? 999) - (order.get(y.id) ?? fallback.get(y.id) ?? 999),
   );
-  const moreMeta = Object.keys(b.meta).length >= Object.keys(a.meta).length;
-  return {
-    ...a,
-    providers,
-    partial: b.partial,
-    meta: moreMeta ? b.meta : a.meta,
-    art: b.art.logo || b.art.backdrop ? b.art : a.art,
-    seasons: b.seasons.length >= a.seasons.length ? b.seasons : a.seasons,
-  };
+  return { ...a, providers: merged, partial };
 }
 
 /**
@@ -77,9 +69,9 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
           // Some servers were still answering: add them without touching playback.
           if (result.data.partial) {
             followUp = setTimeout(async () => {
-              const more = await loadWatchData(id, true);
+              const more = await loadWatchServers(id);
               if (!alive || !more.ok) return;
-              setData((cur) => (cur ? mergeWatch(cur, more.data) : more.data));
+              setData((cur) => (cur ? mergeProviders(cur, more.providers, more.partial) : cur));
             }, 3200);
           }
           return;
