@@ -9,7 +9,7 @@
 import { getAnime, getSeasonChain, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "./anilist";
 import type { SideMedia } from "@/components/SideMediaList";
 import { getEpisodeMeta, getShowArt, type EpisodeMeta } from "./extras";
-import { episodesFor, toAnimeRef, type Audio } from "./sources";
+import { episodesWithin, toAnimeRef, type Audio } from "./sources";
 import { raceTimeout, withTimeout } from "./timeout";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
@@ -33,6 +33,8 @@ export type WatchData = {
   related: SideMedia[];
   recommendations: SideMedia[];
   providers: WireProvider[];
+  /** True when some servers are still answering: the page asks again shortly to add them. */
+  partial: boolean;
   meta: Record<number, EpisodeMeta>;
   art: { backdrop: string | null; logo: string | null };
   seasons: Season[];
@@ -40,6 +42,8 @@ export type WatchData = {
 
 /** How long the page waits for the episode lists before showing what is ready. */
 const LISTS_MS = 4000;
+/** Servers get this long to answer before the player starts with the ones that did. */
+const LISTS_BUDGET_MS = 2500;
 /** Episode titles, stills and the player's backdrop are nice to have: never hold the page for them. */
 const EXTRAS_MS = 2200;
 /** Walking prequels/sequels is a nicety too. */
@@ -86,8 +90,8 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
   const m = await withTimeout(getAnime(id), 7000, "watch anime");
   if (!m) return null;
 
-  const [providers, meta, art, chain] = await Promise.all([
-    raceTimeout(episodesFor(toAnimeRef(m)), LISTS_MS, "episode lists"),
+  const [batch, meta, art, chain] = await Promise.all([
+    raceTimeout(episodesWithin(toAnimeRef(m), LISTS_BUDGET_MS), LISTS_MS, "episode lists"),
     raceTimeout(getEpisodeMeta(m), EXTRAS_MS, "episode details"),
     raceTimeout(getShowArt(m), EXTRAS_MS, "show art"),
     raceTimeout(getSeasonChain(m), SEASONS_MS, "seasons"),
@@ -102,7 +106,7 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     .slice(0, 10)
     .map((r) => side(r));
 
-  const wire: WireProvider[] = (providers ?? []).map((p) => {
+  const wire: WireProvider[] = (batch?.providers ?? []).map((p) => {
     const dubs = p.episodes.filter((e) => e.dub).map((e) => e.number);
     return {
       id: p.id,
@@ -129,6 +133,7 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     related,
     recommendations,
     providers: wire,
+    partial: !batch?.complete,
     meta: meta ?? {},
     art: art ?? { backdrop: m.bannerImage ?? m.coverImage.extraLarge ?? null, logo: null },
     seasons: seasonList(m, chain ?? []),

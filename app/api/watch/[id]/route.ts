@@ -18,7 +18,9 @@ export async function GET(_req: Request, { params }: { params: Promise<{ id: str
     return NextResponse.json(data, {
       headers: {
         "Cache-Control":
-          data.providers.length > 0 ? "private, max-age=60, stale-while-revalidate=120" : "no-store",
+          data.providers.length > 0 && !data.partial
+            ? "private, max-age=60, stale-while-revalidate=120"
+            : "no-store",
       },
     });
   } catch (e) {

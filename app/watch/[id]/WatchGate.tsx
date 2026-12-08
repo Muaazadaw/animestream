@@ -18,6 +18,29 @@ type Props = {
 /** How many times a busy server is retried before the page offers a button. */
 const TRIES = 4;
 
+/** Add servers that answered later to what the page already shows, keeping the provider order. */
+function mergeWatch(a: WatchData, b: WatchData): WatchData {
+  const byId = new Map(a.providers.map((p) => [p.id, p]));
+  for (const p of b.providers) {
+    const old = byId.get(p.id);
+    if (!old || p.numbers.length >= old.numbers.length) byId.set(p.id, p);
+  }
+  const order = new Map(b.providers.map((p, i) => [p.id, i]));
+  const fallback = new Map(a.providers.map((p, i) => [p.id, i]));
+  const providers = [...byId.values()].sort(
+    (x, y) => (order.get(x.id) ?? fallback.get(x.id) ?? 999) - (order.get(y.id) ?? fallback.get(y.id) ?? 999),
+  );
+  const moreMeta = Object.keys(b.meta).length >= Object.keys(a.meta).length;
+  return {
+    ...a,
+    providers,
+    partial: b.partial,
+    meta: moreMeta ? b.meta : a.meta,
+    art: b.art.logo || b.art.backdrop ? b.art : a.art,
+    seasons: b.seasons.length >= a.seasons.length ? b.seasons : a.seasons,
+  };
+}
+
 /**
  * The browser half of the watch page: paint the page's shape at once, then hand over to the
  * player when /api/watch/<id> answers (usually already warm from the show's detail page).
@@ -29,6 +52,7 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
 
   useEffect(() => {
     let alive = true;
+    let followUp: ReturnType<typeof setTimeout> | undefined;
     const warm = peekWatchData(id);
     if (warm) {
       setData(warm);
@@ -50,6 +74,14 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
             continue;
           }
           setData(result.data);
+          // Some servers were still answering: add them without touching playback.
+          if (result.data.partial) {
+            followUp = setTimeout(async () => {
+              const more = await loadWatchData(id, true);
+              if (!alive || !more.ok) return;
+              setData((cur) => (cur ? mergeWatch(cur, more.data) : more.data));
+            }, 3200);
+          }
           return;
         }
         if (result.missing) {
@@ -65,6 +97,7 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
 
     return () => {
       alive = false;
+      if (followUp) clearTimeout(followUp);
     };
   }, [id, attempt]);
 

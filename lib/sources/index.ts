@@ -140,24 +140,62 @@ function providerEpisodes(p: SourceProvider, anime: AnimeRef): Promise<EpisodeIn
  * a few seconds, keeps loading in the background, and shows up on the next visit.
  */
 export async function episodesFor(anime: AnimeRef): Promise<ProviderEpisodes[]> {
-  const results = await Promise.all(
-    enabledProviders().map(async (p) => {
-      const base = { id: p.id, name: p.name, audio: p.audio ?? (["sub"] as Audio[]), tags: p.tags ?? [] };
-      if (paused(p.id)) return { ...base, episodes: [] };
-      const job = providerEpisodes(p, anime);
-      background(job);
-      try {
-        const episodes = await withTimeout(job, EPISODES_TIMEOUT_MS, p.id);
-        // A provider that can dub but marks every episode of this show undubbed has no dub for it.
-        const noDub = base.audio.includes("dub") && episodes.length > 0 && episodes.every((e) => e.dub === false);
-        return { ...base, audio: noDub ? base.audio.filter((a) => a !== "dub") : base.audio, episodes };
-      } catch (e) {
-        console.error(`[sources] ${p.id} getEpisodes failed`, String(e).slice(0, 200));
-        return { ...base, episodes: [] };
+  return (await episodesWithin(anime)).providers;
+}
+
+export type EpisodesBatch = { providers: ProviderEpisodes[]; complete: boolean };
+
+/**
+ * The same lists, but allowed to answer before every provider has: after `budgetMs` it returns
+ * the ones that did (in provider order) and `complete: false`, while the rest keep loading in the
+ * background. The watch page uses this so a fast server starts the player without waiting for
+ * the slowest one; a later request picks up the rest from cache.
+ */
+export async function episodesWithin(anime: AnimeRef, budgetMs = 0): Promise<EpisodesBatch> {
+  const all = enabledProviders();
+  const order = new Map(all.map((p, i) => [p.id, i]));
+  const done = new Map<string, ProviderEpisodes>();
+  let settled = 0;
+
+  const jobs = all.map(async (p) => {
+    const base = { id: p.id, name: p.name, audio: p.audio ?? (["sub"] as Audio[]), tags: p.tags ?? [] };
+    if (paused(p.id)) {
+      settled++;
+      return;
+    }
+    const job = providerEpisodes(p, anime);
+    background(job);
+    try {
+      const episodes = await withTimeout(job, EPISODES_TIMEOUT_MS, p.id);
+      // A provider that can dub but marks every episode of this show undubbed has no dub for it.
+      const noDub = base.audio.includes("dub") && episodes.length > 0 && episodes.every((e) => e.dub === false);
+      if (episodes.length > 0) {
+        done.set(p.id, { ...base, audio: noDub ? base.audio.filter((a) => a !== "dub") : base.audio, episodes });
       }
+    } catch (e) {
+      console.error(`[sources] ${p.id} getEpisodes failed`, String(e).slice(0, 200));
+    } finally {
+      settled++;
+    }
+  });
+
+  const listed = () => [...done.values()].sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0));
+
+  if (budgetMs <= 0) {
+    await Promise.all(jobs);
+    return { providers: listed(), complete: true };
+  }
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    Promise.all(jobs),
+    new Promise<void>((resolve) => {
+      timer = setTimeout(resolve, budgetMs);
     }),
-  );
-  return results.filter((r) => r.episodes.length > 0);
+  ]);
+  if (timer) clearTimeout(timer);
+  const complete = settled === all.length;
+  return { providers: listed(), complete };
 }
 
 export type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
