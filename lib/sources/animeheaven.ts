@@ -71,7 +71,7 @@ async function fileSize(url: string): Promise<number> {
   const params = new URLSearchParams({ u: url, s: await signature(url), probe: "1" });
   const res = await ownWorker(`${SITE}/api/aheaven?${params}`, {
     cache: "no-store",
-    signal: AbortSignal.timeout(12_000),
+    signal: AbortSignal.timeout(5_000),
   });
   if (!res?.ok) return 0;
   const info = (await res.json().catch(() => null)) as { status?: number; length?: number } | null;
@@ -166,7 +166,7 @@ async function starts(url: string): Promise<boolean> {
   const res = await ownWorker(`${SITE}${await videoLink(url)}`, {
     headers: { Range: "bytes=0-1023" },
     cache: "no-store",
-    signal: AbortSignal.timeout(10_000),
+    signal: AbortSignal.timeout(6_000),
   });
   if (!res || !(res.ok || res.status === 206)) return false;
   // Read only the first chunk: some hosts ignore Range and would send the whole episode.
@@ -194,11 +194,12 @@ async function playableFile(urls: string[]): Promise<string | null> {
     ...sized.filter((c) => c.bytes === 0),
     ...sized.filter((c) => c.bytes > 0 && c.bytes < REAL_FILE_BYTES),
   ].map((c) => c.url);
-  // Check only the best few: a host that can't start a file now is a dead end for this episode.
-  for (const url of ordered.slice(0, 4)) {
-    if (await starts(url)) return url;
-  }
-  return null;
+  // Check the best few at once (reading only each file's first chunk): a host that can't start
+  // this episode is a dead end, and trying them in turn would make the wait add up.
+  const checks = await Promise.all(
+    ordered.slice(0, 6).map(async (url) => ({ url, ok: await starts(url).catch(() => false) })),
+  );
+  return checks.find((c) => c.ok)?.url ?? null;
 }
 
 export const animeHeavenProvider: SourceProvider = {
