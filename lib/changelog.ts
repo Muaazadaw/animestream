@@ -9,6 +9,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The watch page opens straight away: its player and episode list appear at once, and the servers' data fills in behind them (it's already being fetched while you're reading the show's page).",
       "Show and manga pages no longer stall for fifteen seconds behind episode stills and cast lists that are still loading — the page appears, and those fill in when they're ready.",
       "A title AniList is briefly rate-limiting now says so and retries by itself, instead of turning the page into \"Something went wrong\".",
+      "KickAssAnime plays again (its playlists moved to a new host), and AnimeHeaven no longer hands the player a dead file: it drops a host that won't start an episode and uses another.",
     ],
   },
   {
