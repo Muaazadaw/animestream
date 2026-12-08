@@ -11,6 +11,7 @@ import { CHAPTER_ID as MANGABUDDY_UK_ID } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as WEEBCENTRAL_ID } from "@/lib/manga/weebcentral";
 import { CHAPTER_ID as MANGAKATANA_ID } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID } from "@/lib/manga/mangapill";
+import { CHAPTER_ID as MANGAFIRE_ID } from "@/lib/manga/mangafire";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
 import BusyRetry from "@/components/BusyRetry";
 
@@ -56,12 +57,12 @@ export default async function ReadPage({ params }: Props) {
   const id = decodeURIComponent((await params).id);
   if (isExternalKey(id)) return external(id, chapterId);
 
-  // Chapters from sources that were removed (MangaFire "mf-…", MangaDot "md-…"), e.g. in Continue
+  // Chapters from sources that were removed (MangaDot "md-…"), e.g. in Continue
   // reading: back to the manga's page to pick the chapter from another source.
-  if (/^(?:mf|md)-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
+  if (/^md-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
 
   const novel = NOVEL_CHAPTER_ID.test(chapterId);
-  if (!novel && ![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
+  if (!novel && ![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, MANGAFIRE_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
 
   // One look at the title serves every branch below; a rate-limited AniList gets a retry
   // instead of the generic error screen.

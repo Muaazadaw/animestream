@@ -3,14 +3,16 @@ import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
+import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
 
-// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy or Atsumaru image URL> → the image
+// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, MangaFire or Atsumaru image URL> → the image
 // MangaKatana's image server answers one connection slowly and browsers open at most
 // six to it, so a chapter crawls in. Through here the browser can ask for every page
 // at once (HTTP/2), the server fetches them side by side, and the edge cache keeps
-// them for the next reader. MangaPill's, MangaBuddy's and Atsumaru's image servers refuse any
-// Referer but their own, which only a server can send. Only those sites' image URLs are accepted.
+// them for the next reader. MangaPill's, MangaBuddy's, MangaFire's and Atsumaru's image
+// servers refuse any Referer but their own, which only a server can send. Only those sites'
+// image URLs are accepted.
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 
@@ -19,6 +21,7 @@ function refererFor(url: string): string | null {
   if (isMangaPillImage(url)) return MANGAPILL_REFERER;
   if (isMangaBuddyImage(url) || isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
+  if (isMangaFireImage(url)) return MANGAFIRE_REFERER;
   return null;
 }
 
@@ -35,7 +38,10 @@ export async function GET(req: Request) {
     cache: "no-store",
   }).catch(() => null);
   // Atsumaru turns Cloudflare away: its pictures come through the relay on Render instead.
-  if (!res?.ok && isAtsumaruImage(url) && relayConfigured()) res = await relayed(url, ATSUMARU_REFERER, 20_000);
+  // MangaFire's page CDN does the same (and blocks cross-site browser requests), so its pictures
+  // fall back to the relay too.
+  if (!res?.ok && (isAtsumaruImage(url) || isMangaFireImage(url)) && relayConfigured())
+    res = await relayed(url, isMangaFireImage(url) ? MANGAFIRE_REFERER : ATSUMARU_REFERER, 20_000);
   if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
 
   // MangaKatana labels everything application/octet-stream; go by the extension instead.

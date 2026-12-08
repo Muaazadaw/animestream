@@ -8,6 +8,7 @@ import { getChapters as getMangaBuddyUkChapters } from "@/lib/manga/mangabuddy1"
 import { getChapters as getWeebCentralChapters } from "@/lib/manga/weebcentral";
 import { getChapters as getMangaKatanaChapters } from "@/lib/manga/mangakatana";
 import { getChapters as getMangaPillChapters } from "@/lib/manga/mangapill";
+import { getChapters as getMangaFireChapters } from "@/lib/manga/mangafire";
 import { getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import type { SourceChapters } from "@/lib/manga/sources";
 import { cached } from "@/lib/cache";
@@ -68,7 +69,7 @@ export async function GET(req: Request) {
   }
 
   const mdId = await withTimeout(findMangaDexId(m.id, m.title), SOURCE_WAIT_MS, "mangadex id").catch(() => null);
-  const [mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, atsumaru, titles] = await Promise.all([
+  const [mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, mangafire, atsumaru, titles] = await Promise.all([
     mdId ? scraped("mangadex", id, () => getChapters(mdId)) : [],
     scraped("asura", id, () => getAsuraChapters(m.title)),
     scraped("mangakatana", id, () => getMangaKatanaChapters(m.title)),
@@ -76,11 +77,12 @@ export async function GET(req: Request) {
     scraped("mangabuddy", id, () => getMangaBuddyChapters(m.title)),
     scraped("mangabuddy1", id, () => getMangaBuddyUkChapters(m.title)),
     scraped("weebcentral", id, () => getWeebCentralChapters(m.title)),
+    scraped("mangafire", id, () => getMangaFireChapters(m.title)),
     scraped("atsumaru", id, () => getAtsumaruChapters(m.title, m.startDate?.year ?? null)),
     mdId ? withTimeout(getChapterTitles(mdId), SOURCE_WAIT_MS, "mangadex titles").catch(() => new Map<string, string>()) : new Map<string, string>(),
   ]);
   const sources: SourceChapters = {};
-  for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, atsumaru }) as [keyof SourceChapters, Chapter[]][]) {
+  for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, mangafire, atsumaru }) as [keyof SourceChapters, Chapter[]][]) {
     if (list.length) sources[key] = list.map((c) => (c.title ? c : { ...c, title: titles.get(String(parseFloat(c.number))) ?? null }));
   }
   return ok({ sources });

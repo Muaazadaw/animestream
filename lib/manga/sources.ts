@@ -11,6 +11,7 @@ export const MANGA_SOURCES = [
   { id: "mangabuddy", name: "MangaBuddy" },
   { id: "mangabuddy1", name: "MangaBuddy UK" },
   { id: "weebcentral", name: "WeebCentral" },
+  { id: "mangafire", name: "MangaFire" },
   { id: "atsumaru", name: "Atsumaru" },
 ] as const;
 
@@ -26,6 +27,7 @@ const PREFIXES: Record<string, MangaSourceId> = {
   bd: "mangabuddy",
   mu: "mangabuddy1",
   wc: "weebcentral",
+  mf: "mangafire",
   at: "atsumaru",
   an: "atsumaru",
 };

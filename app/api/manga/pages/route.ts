@@ -6,6 +6,7 @@ import { CHAPTER_ID as ATSUMARU_ID, getChapterPages as getAtsumaruPages } from "
 import { CHAPTER_ID as MANGABUDDY_ID, getChapterPages as getMangaBuddyPages } from "@/lib/manga/mangabuddy";
 import { CHAPTER_ID as MANGABUDDY_UK_ID, getChapterPages as getMangaBuddyUkPages } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as MANGAKATANA_ID, getChapterPages as getMangaKatanaPages } from "@/lib/manga/mangakatana";
+import { CHAPTER_ID as MANGAFIRE_ID, getChapterPages as getMangaFirePages } from "@/lib/manga/mangafire";
 import { CHAPTER_ID as MANGAPILL_ID, getChapterPages as getMangaPillPages } from "@/lib/manga/mangapill";
 import { CHAPTER_ID as WEEBCENTRAL_ID, getChapterPages as getWeebCentralPages } from "@/lib/manga/weebcentral";
 
@@ -19,12 +20,15 @@ const SCRAPED = [
   // MangaBuddy UK's and WeebCentral's images load directly.
   { id: MANGABUDDY_UK_ID, pages: getMangaBuddyUkPages, proxy: false, group: null },
   { id: WEEBCENTRAL_ID, pages: getWeebCentralPages, proxy: false, group: null },
+  // MangaFire's page CDN blocks browsers' cross-site requests and Cloudflare's egress alike, so
+  // its images go through us (direct, then the relay).
+  { id: MANGAFIRE_ID, pages: getMangaFirePages, proxy: true, group: null },
   { id: ASURA_ID, pages: getAsuraPages, proxy: false, group: "Asura Scans" },
   // Atsumaru's CDN refuses many browsers' requests from other sites, so its images go through us.
   { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },
 ];
 
-// GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | bd-… | at-…> → { pages, saver }
+// GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | bd-… | mf-… | at-…> → { pages, saver }
 export async function GET(req: Request) {
   const chapter = new URL(req.url).searchParams.get("chapter") ?? "";
 

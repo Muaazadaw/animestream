@@ -45,7 +45,10 @@ let busyUntil = 0;
 // KickAssAnime rotates its manifest host (bl., hls. …) but its segments stay on bl1.* hosts,
 // which the Worker fetches itself.
 // Atsumaru (manga): its API and image server answer 403 to Cloudflare Workers.
-const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe"];
+const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe", "mangafire.to"];
+// MangaFire's page CDN (o48.mfcdn3.xyz …) blocks Cloudflare Workers; its covers (s.mfcdn.nl)
+// don't, but both are the same family and pages come through the relay when needed.
+const RELAY_MANGAFIRE = /(^|\.)mfcdn\d*\.(?:xyz|nl|com|net)$/i;
 const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
 const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
@@ -161,7 +164,7 @@ async function relay(url, referer, range) {
     return { status: 400, body: { error: "Bad url" } };
   }
   const kickass = RELAY_KICKASS.test(target.hostname) && !RELAY_KICKASS_SEGMENTS.test(target.hostname);
-  if (target.protocol !== "https:" || (!RELAY_HOSTS.includes(target.hostname) && !kickass))
+  if (target.protocol !== "https:" || (!RELAY_HOSTS.includes(target.hostname) && !kickass && !RELAY_MANGAFIRE.test(target.hostname)))
     return { status: 400, body: { error: "Host not allowed" } };
 
   const headers = {
