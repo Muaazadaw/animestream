@@ -6,7 +6,7 @@
 import type { MediaTitle } from "../anilist";
 import type { LatestItem } from "./latest";
 import type { Chapter } from "./mangadex";
-import { proxied } from "../sources/util";
+import { relayConfigured, relayed } from "../relay";
 import { norm } from "./text";
 
 const BASE = "https://atsu.moe";
@@ -23,14 +23,21 @@ const HEADERS = {
  */
 export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
-// Atsumaru refuses Cloudflare's servers (403), so on the live site its API only works from a
-// home connection; a refusal just means no results.
+// Atsumaru refuses Cloudflare's servers (403). Direct is tried first (it works from a home
+// connection); after one refusal this Worker isolate asks through the relay on Render instead
+// (lib/relay), whose address Atsumaru accepts.
+let directBlocked = false;
+
 async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
   const headers = referer ? { ...HEADERS, Referer: referer } : HEADERS;
   const json = async (res: Response | null) =>
     res?.ok && res.headers.get("content-type")?.includes("json") ? ((await res.json().catch(() => null)) as T | null) : null;
-  const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
-  return json(res);
+  if (!directBlocked || !relayConfigured()) {
+    const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
+    if (res?.status !== 403 || !relayConfigured()) return json(res);
+    directBlocked = true;
+  }
+  return json(await relayed(`${BASE}${path}`, referer ?? `${BASE}/`, 15_000));
 }
 
 type AtDoc = {
@@ -126,11 +133,11 @@ export async function chapterList(id: string, prefix: "at" | "an"): Promise<Chap
 
 export const REFERER = `${BASE}/`;
 
-/** True for a page image on Atsumaru's CDN (served through /api/manga/image). */
+/** True for a page image on Atsumaru's CDN or a poster on its site (served through /api/manga/image). */
 export function isImageUrl(url: string): boolean {
   try {
     const u = new URL(url);
-    return u.protocol === "https:" && u.hostname === "cdn.atsu.moe";
+    return u.protocol === "https:" && (u.hostname === "cdn.atsu.moe" || (u.hostname === "atsu.moe" && u.pathname.startsWith("/static/")));
   } catch {
     return false;
   }
@@ -179,14 +186,14 @@ export type AtTitle = {
 
 /**
  * The poster's URL. Atsumaru's image server refuses many browsers loading it from another site
- * (and refuses Cloudflare, so our own image route can't fetch it), so posters go through the
- * HLS route with Atsumaru's Referer.
+ * (and refuses Cloudflare), so posters go through our image route, which fetches them with
+ * Atsumaru's Referer (through the relay when Cloudflare is turned away).
  */
 export async function posterUrl(t: AtTitle): Promise<string | null> {
   const p = typeof t.poster === "string" ? t.poster : t.poster?.image;
   if (!p) return null;
   const url = /^https:\/\//.test(p) ? p : `${BASE}/${p.startsWith("/static/") ? p.slice(1) : `static/${p.replace(/^\//, "")}`}`;
-  return proxied(url, { Referer: `${BASE}/` });
+  return `/api/manga/image?u=${encodeURIComponent(url)}`;
 }
 
 /** Catalogue search (comics and novels; "Other" entries are fan works). */

@@ -44,7 +44,8 @@ let busyUntil = 0;
 // few KB; the cap keeps a stray big file from draining the free plan's bandwidth.
 // KickAssAnime rotates its manifest host (bl., hls. …) but its segments stay on bl1.* hosts,
 // which the Worker fetches itself.
-const RELAY_HOSTS = ["beta.cno.to"];
+// Atsumaru (manga): its API and image server answer 403 to Cloudflare Workers.
+const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe"];
 const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
 const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;

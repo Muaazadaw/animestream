@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
@@ -26,13 +27,15 @@ export async function GET(req: Request) {
   const referer = refererFor(url);
   if (!referer) return NextResponse.json({ error: "Not a manga page image" }, { status: 400 });
 
-  const res = await fetch(url, {
+  let res = await fetch(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
       Referer: referer,
     },
     cache: "no-store",
   }).catch(() => null);
+  // Atsumaru turns Cloudflare away: its pictures come through the relay on Render instead.
+  if (!res?.ok && isAtsumaruImage(url) && relayConfigured()) res = await relayed(url, ATSUMARU_REFERER, 20_000);
   if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
 
   // MangaKatana labels everything application/octet-stream; go by the extension instead.

@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { anilistEndpoint } from "@/lib/anilist-endpoint";
-import { relayConfigured } from "@/lib/relay";
+import { relayConfigured, relayed } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
 
 // GET /api/health → { storage, redis, anilist, relay }
@@ -64,10 +64,19 @@ export async function GET() {
       })
     : null;
 
+  // Atsumaru turns Cloudflare away, so it's reached through that relay: one small search says whether it works.
+  const atsumaru = relayBase
+    ? await timed(async () => {
+        const res = await relayed("https://atsu.moe/collections/manga/documents/search?q=solo&query_by=title&per_page=1", "https://atsu.moe/", 30_000);
+        return { status: res.status, body: (await res.text()).slice(0, 60) };
+      })
+    : null;
+
   return NextResponse.json({
     storage: configured ? "redis" : "file",
     redis,
     anilist: { viaProxy: url !== "https://graphql.anilist.co", ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
+    atsumaru: atsumaru ? { ms: atsumaru.ms, ...("value" in atsumaru ? atsumaru.value : { error: atsumaru.error }) } : null,
     relay: relay && relayBase
       ? { configured: true, host: new URL(relayBase).host, ms: relay.ms, ...("value" in relay ? relay.value : { error: relay.error }) }
       : { configured: relayConfigured() },
