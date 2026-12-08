@@ -160,15 +160,36 @@ function videoCandidates(html: string, key: string): string[] {
   return [...byUrl.entries()].sort((a, b) => a[1] - b[1]).map(([url]) => url);
 }
 
+/** Whether the file really starts a video: some hosts answer the size probe and then hand out a
+ * dead link or an error page, and a player given one of those just spins. */
+async function starts(url: string): Promise<boolean> {
+  const res = await ownWorker(`${SITE}${await videoLink(url)}`, {
+    headers: { Range: "bytes=0-1023" },
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  });
+  if (!res || !(res.ok || res.status === 206)) return false;
+  const buf = new Uint8Array(await res.arrayBuffer());
+  if (buf.length === 0) return false;
+  // A real MP4 begins with its container ("ftyp"); an error page begins with markup.
+  return !/^(?:<!doctype|<html|<head|error)/i.test(new TextDecoder().decode(buf.subarray(0, 8)));
+}
+
 /** The first candidate that really is a full episode (some hosts serve the site's splash clip). */
 async function playableFile(urls: string[]): Promise<string | null> {
   const sized = await Promise.all(urls.slice(0, 6).map(async (url) => ({ url, bytes: await fileSize(url) })));
-  return (
-    sized.find((c) => c.bytes >= REAL_FILE_BYTES)?.url ??
-    sized.find((c) => c.bytes > 0)?.url ??
-    urls[0] ??
-    null
-  );
+  const ordered = [
+    ...sized.filter((c) => c.bytes >= REAL_FILE_BYTES),
+    // A zero-byte probe means the size check failed, not that the file is small: try it before
+    // a host that reported a splash-clip size.
+    ...sized.filter((c) => c.bytes === 0),
+    ...sized.filter((c) => c.bytes > 0 && c.bytes < REAL_FILE_BYTES),
+  ].map((c) => c.url);
+  // Check only the best few: a host that can't start a file now is a dead end for this episode.
+  for (const url of ordered.slice(0, 4)) {
+    if (await starts(url)) return url;
+  }
+  return null;
 }
 
 export const animeHeavenProvider: SourceProvider = {
