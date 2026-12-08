@@ -169,10 +169,19 @@ async function starts(url: string): Promise<boolean> {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res || !(res.ok || res.status === 206)) return false;
-  const buf = new Uint8Array(await res.arrayBuffer());
-  if (buf.length === 0) return false;
+  // Read only the first chunk: some hosts ignore Range and would send the whole episode.
+  const reader = res.body?.getReader();
+  let first: Uint8Array | undefined;
+  try {
+    first = (await reader?.read())?.value;
+  } catch {
+    return false;
+  } finally {
+    await reader?.cancel().catch(() => null);
+  }
+  if (!first || first.length === 0) return false;
   // A real MP4 begins with its container ("ftyp"); an error page begins with markup.
-  return !/^(?:<!doctype|<html|<head|error)/i.test(new TextDecoder().decode(buf.subarray(0, 8)));
+  return !/^(?:<!doctype|<html|<head|error)/i.test(new TextDecoder().decode(first.subarray(0, 8)));
 }
 
 /** The first candidate that really is a full episode (some hosts serve the site's splash clip). */
