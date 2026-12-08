@@ -63,7 +63,13 @@ export default async function MangaPage({ params }: Props) {
   const key = decodeURIComponent((await params).id);
   // A title that isn't on AniList, read straight from a source (unless the source knows its AniList page).
   if (isExternalKey(key)) {
-    const e = await raceTimeout(getExternal(key), DETAIL_WAIT_MS, "external manga");
+    let e: Awaited<ReturnType<typeof getExternal>>;
+    try {
+      e = await withTimeout(getExternal(key), DETAIL_WAIT_MS, "external manga");
+    } catch (err) {
+      console.error("[manga] source failed", String(err).slice(0, 200));
+      return <BusyRetry what="this manga" />;
+    }
     if (!e) notFound();
     if (e.anilistId) redirect(`/manga/${e.anilistId}`);
     return <ExternalManga m={e} />;

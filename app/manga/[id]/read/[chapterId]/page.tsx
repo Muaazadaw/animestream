@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import NovelReader from "@/components/NovelReader";
 import Reader from "@/components/Reader";
-import { getManga, titleOf } from "@/lib/anilist";
+import { getManga, titleOf, type MediaDetail } from "@/lib/anilist";
 import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
 import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
@@ -11,18 +11,24 @@ import { CHAPTER_ID as MANGABUDDY_UK_ID } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as WEEBCENTRAL_ID } from "@/lib/manga/weebcentral";
 import { CHAPTER_ID as MANGAKATANA_ID } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAPILL_ID } from "@/lib/manga/mangapill";
+import { raceTimeout, withTimeout } from "@/lib/timeout";
+import BusyRetry from "@/components/BusyRetry";
 
 type Props = { params: Promise<{ id: string; chapterId: string }> };
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = decodeURIComponent((await params).id);
-  const title = isExternalKey(id) ? (await getExternal(id).catch(() => null))?.title : (await getManga(Number(id)).then((m) => m && titleOf(m.title)));
+  const [external, numeric] = await Promise.all([
+    isExternalKey(id) ? raceTimeout(getExternal(id), 2500, "manga metadata") : null,
+    isExternalKey(id) ? null : raceTimeout(getManga(Number(id)), 2500, "manga metadata"),
+  ]);
+  const title = isExternalKey(id) ? external?.title : numeric && titleOf(numeric.title);
   return title ? { title: `Read ${title}` } : {};
 }
 
 /** A title that isn't on AniList (see lib/manga/external): its details stand in for AniList's. */
 async function external(key: string, chapterId: string) {
-  const e = await getExternal(key).catch(() => null);
+  const e = await raceTimeout(getExternal(key), 6000, "external manga");
   if (!e) notFound();
   const manga = { id: e.key, title: e.title, cover: e.cover, format: e.format, countryOfOrigin: e.countryOfOrigin, type: "MANGA" as const, chapters: null };
   if (NOVEL_CHAPTER_ID.test(chapterId)) {
@@ -50,11 +56,32 @@ export default async function ReadPage({ params }: Props) {
   const id = decodeURIComponent((await params).id);
   if (isExternalKey(id)) return external(id, chapterId);
 
+  // Chapters from sources that were removed (MangaFire "mf-…", MangaDot "md-…"), e.g. in Continue
+  // reading: back to the manga's page to pick the chapter from another source.
+  if (/^(?:mf|md)-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
+
+  const novel = NOVEL_CHAPTER_ID.test(chapterId);
+  if (!novel && ![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
+
+  // One look at the title serves every branch below; a rate-limited AniList gets a retry
+  // instead of the generic error screen.
+  const numeric = Number(id);
+  if (!Number.isInteger(numeric)) notFound();
+  let m: MediaDetail | null;
+  try {
+    m = await withTimeout(getManga(numeric), 6000, "manga chapter");
+  } catch (e) {
+    console.error("[manga] chapter failed", String(e).slice(0, 200));
+    return <BusyRetry what="this chapter" />;
+  }
+  if (!m) notFound();
+
   // Novel chapters are text: render them here, with the neighbouring chapters for navigation.
-  if (NOVEL_CHAPTER_ID.test(chapterId)) {
-    const m = await getManga(Number(id));
-    if (!m) notFound();
-    const [chapter, list] = await Promise.all([getNovelChapter(chapterId), getNovelChapters(m.title, m.startDate?.year ?? null)]);
+  if (novel) {
+    const [chapter, list] = await Promise.all([
+      getNovelChapter(chapterId),
+      getNovelChapters(m.title, m.startDate?.year ?? null),
+    ]);
     if (!chapter) notFound();
     const i = list.findIndex((c) => c.id === chapterId);
     const nav = (c: (typeof list)[number] | undefined) => (c ? { id: c.id, number: c.number } : null);
@@ -70,12 +97,6 @@ export default async function ReadPage({ params }: Props) {
     );
   }
 
-  // Chapters from sources that were removed (MangaFire "mf-…", MangaDot "md-…"), e.g. in Continue
-  // reading: back to the manga's page to pick the chapter from another source.
-  if (/^(?:mf|md)-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
-  if (![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
-  const m = await getManga(Number(id));
-  if (!m) notFound();
   return (
     <Reader
       chapterId={chapterId}
