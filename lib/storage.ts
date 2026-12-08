@@ -378,6 +378,8 @@ export type Prefs = {
   /** Start playing as soon as an episode opens. */
   autoStart: boolean;
   autoSkip: boolean;
+  /** Clicking a time (like 5:05) in a comment jumps the player to it. */
+  commentSeek: boolean;
   audio?: Audio;
   hideSpoilers: boolean;
   /** Starting server for shows without their own choice; "" = automatic (first available). */
@@ -413,6 +415,7 @@ const DEFAULT_PREFS: Prefs = {
   autoplay: true,
   autoStart: true,
   autoSkip: false,
+  commentSeek: true,
   hideSpoilers: true,
   preferredSource: "",
   sourceFor: {},

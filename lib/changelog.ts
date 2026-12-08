@@ -5,6 +5,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-07",
     items: [
+      "Click a time in a comment (like 5:05) and the player jumps to it. It's on by default; turn it off in Settings → Playback (Jump to comment times).",
+      "Fixed the Anime tab of the comments showing \"Invalid episodeChapterNumber\".",
       "Comments are a card under the show with ANIME and EP buttons to pick the thread; on phones it's a slim \"Comment…\" bar that opens the comments in a sheet from the bottom.",
       "The controls under the player use a cleaner font and stay slim: the toggles are one thin row (it scrolls sideways on phones), long server names are cut off with …, and the Shortcuts and Lights buttons are gone.",
       "The Provider list only shows servers that have the audio you picked (Sub or Dub), working ones first. A server that has no such episode, or just failed, is greyed out, and the extra \"dub\" tag is gone.",

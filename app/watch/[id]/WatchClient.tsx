@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Menu, { Icon, MenuItem } from "@/components/Menu";
 import ArtPlayerView from "@/components/ArtPlayerView";
-import CommunityComments from "@/components/CommunityComments";
+import CommunityComments, { TIMESTAMP_EVENT } from "@/components/CommunityComments";
 import EmbedPlayer from "@/components/EmbedPlayer";
 import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
@@ -207,6 +207,26 @@ export default function WatchClient({ anime, related, recommendations, providers
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [sheet]);
+  // Clicking a time in a comment (5:05) jumps the player there, unless that's turned off in Settings.
+  // Embedded players (an iframe) can't be steered from here, so for those nothing happens.
+  useEffect(() => {
+    const onTimestamp = (e: Event) => {
+      if (!getPrefs().commentSeek) return;
+      const time = (e as CustomEvent<{ time: number }>).detail?.time;
+      const video = document.querySelector<HTMLVideoElement>(".player video");
+      if (!video || !Number.isFinite(time)) return;
+      const go = () => {
+        video.currentTime = video.duration ? Math.min(time, Math.max(0, video.duration - 0.5)) : time;
+        video.play().catch(() => {});
+      };
+      if (video.readyState >= 1) go();
+      else video.addEventListener("loadedmetadata", go, { once: true });
+      document.querySelector(".player-wrap, .player")?.scrollIntoView({ behavior: "smooth", block: "center" });
+    };
+    window.addEventListener(TIMESTAMP_EVENT, onTimestamp);
+    return () => window.removeEventListener(TIMESTAMP_EVENT, onTimestamp);
+  }, []);
+
   const openEpisodes = () => {
     if (window.matchMedia("(max-width: 760px)").matches) setSheet(true);
     else document.querySelector(".side")?.scrollIntoView({ behavior: "smooth", block: "start" });

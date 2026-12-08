@@ -18,6 +18,8 @@ const WIDGET = `${ORIGIN}/embed-widget`;
 /** Space kept for the widget before it reports how tall it is. */
 const PLACEHOLDER_PX = 160;
 const NARROW = "(max-width: 760px)";
+/** Fired on `window` when a time in a comment is clicked: `detail.time` is the moment, in seconds. */
+export const TIMESTAMP_EVENT = "comments:timestamp-click";
 
 type Scope = "episode" | "anime";
 
@@ -40,16 +42,18 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
-    const config = {
-      AniList_ID: String(anilistId),
-      mediaType: type,
-      ...(scope === "episode" ? { episodeChapterNumber: String(episode) } : {}),
-    };
+    // The show's own thread is "episode 0" to the widget.
+    const config = { AniList_ID: String(anilistId), mediaType: type, episodeChapterNumber: scope === "anime" ? "0" : String(episode) };
     const send = () => el.contentWindow?.postMessage({ type: "anime-community:init", config }, ORIGIN);
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== ORIGIN || e.source !== el.contentWindow) return;
-      const data = (e.data ?? {}) as { type?: string; height?: unknown };
+      const data = (e.data ?? {}) as { type?: string; height?: unknown; time?: unknown };
       if (data.type === "anime-community:ready") send();
+      // A time in a comment (5:05) was clicked: tell the page, which decides whether to seek.
+      if (data.type === "TAC-TIMESTAMP-CLICK") {
+        const time = Number(data.time);
+        if (Number.isFinite(time) && time >= 0) window.dispatchEvent(new CustomEvent(TIMESTAMP_EVENT, { detail: { time } }));
+      }
       if (data.type === "anime-community:resize") {
         const h = Number(data.height);
         if (Number.isFinite(h) && h >= 0) setHeight(Math.min(h, 20_000));

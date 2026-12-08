@@ -725,6 +725,9 @@ function WatchingSection() {
         <Row title="Auto next episode" desc="Continue to the next episode when one ends." where="device">
           <Switch checked={prefs.autoplay} onChange={(v) => update({ autoplay: v })} label="Auto next episode" />
         </Row>
+        <Row title="Jump to comment times" desc="Clicking a time in a comment (like 5:05) skips the player to that moment." where="device">
+          <Switch checked={prefs.commentSeek} onChange={(v) => update({ commentSeek: v })} label="Jump to comment times" />
+        </Row>
       </Group>
       <Group title="Watch page">
         <Row title="Episode list layout" desc="The default layout for episode lists. Auto uses the grid for long shows." where="device">
