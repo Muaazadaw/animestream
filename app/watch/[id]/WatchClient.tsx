@@ -29,7 +29,6 @@ import {
   type Audio,
   type SavedAnime,
 } from "@/lib/storage";
-import { openSettings } from "@/lib/settings-modal";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
 
@@ -197,15 +196,6 @@ export default function WatchClient({ anime, related, recommendations, providers
     ro.observe(el);
     return () => ro.disconnect();
   }, [stream, playerKind, loading]);
-
-  // Lights off: everything but the player dims (tap the dark area or Esc to bring it back).
-  const [lightsOff, setLightsOff] = useState(false);
-  useEffect(() => {
-    if (!lightsOff) return;
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setLightsOff(false);
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [lightsOff]);
 
   // Phones: the episode list opens as a sheet from the bottom (the Episodes button), and
   // closes on picking an episode, tapping outside, Esc or swiping the handle down.
@@ -465,7 +455,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   const epTitle = currentMeta?.title ?? (current?.title && current.title !== `Episode ${ep}` ? current.title : null);
 
   return (
-    <div className={`watch container ${lightsOff ? "is-lights-off" : ""}`}>
+    <div className="watch container">
       <div className="watch__crumbs">
         <Link href="/">Home</Link> / <Link href={`/anime/${anime.id}`}>{anime.title}</Link> / Episode {ep}
       </div>
@@ -590,12 +580,6 @@ export default function WatchClient({ anime, related, recommendations, providers
             <WatchToggle on={prefs.autoplay} onClick={() => updatePrefs({ autoplay: !prefs.autoplay })} title="Play the next episode when one ends">
               Auto Next
             </WatchToggle>
-            <button className="watch__toggle" onClick={() => openSettings("keys-player")}>
-              <Icon name="command" size={13} /> Shortcuts
-            </button>
-            <button className={`watch__toggle ${lightsOff ? "is-on" : ""}`} onClick={() => setLightsOff((l) => !l)}>
-              <Icon name="bulb" size={13} /> Lights {lightsOff ? "On" : "Off"}
-            </button>
             <button
               className="watch__toggle"
               onClick={() => setPlayerKind(PLAYERS[(PLAYERS.findIndex((p) => p.id === playerKind) + 1) % PLAYERS.length].id)}
@@ -604,7 +588,6 @@ export default function WatchClient({ anime, related, recommendations, providers
               <Icon name="play" size={13} /> {PLAYERS.find((p) => p.id === playerKind)?.label}
             </button>
           </div>
-          {lightsOff ? <div className="watch__lights" onClick={() => setLightsOff(false)} /> : null}
 
           <div className="watch__bar">
             <div className="watch__title">
@@ -644,7 +627,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 label={
                   <>
                     <Icon name={audio === "dub" ? "mic" : "cc"} />
-                    {audio === "dub" ? "Dub" : "Sub"}
+                    <span className="menu__text">{audio === "dub" ? "Dub" : "Sub"}</span>
                     <Icon name="chevron" size={14} />
                   </>
                 }
@@ -675,7 +658,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 label={
                   <>
                     <Icon name="bolt" />
-                    {provider.name}
+                    <span className="menu__text">{provider.name}</span>
                     <Icon name="chevron" size={14} />
                   </>
                 }
@@ -715,7 +698,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                   label={
                     <>
                       <Icon name="list" />
-                      {servers[serverIdx].label}
+                      <span className="menu__text">{servers[serverIdx].label}</span>
                       <Icon name="chevron" size={14} />
                     </>
                   }

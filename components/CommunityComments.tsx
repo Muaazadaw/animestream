@@ -3,16 +3,23 @@
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Menu";
 
-// Comments from The Anime Community (https://theanimecommunity.com): one comment section per
-// episode, hosted by them, with their own sign-up and log-in (separate from Mayoi's). It's the same
-// embed their `embed.js` builds: an iframe on /embed-widget that is handed the show and episode
-// over postMessage and reports its height back. Done here directly so their script doesn't run on
-// Mayoi's pages; the iframe is cross-origin, so it can't see or touch the rest of the page.
+// Comments from The Anime Community (https://theanimecommunity.com): one comment section for the
+// show and one per episode, hosted by them, with their own sign-up and log-in (separate from
+// Mayoi's). It's the same embed their `embed.js` builds: an iframe on /embed-widget that is handed
+// the show and episode over postMessage and reports its height back. Done here directly so their
+// script doesn't run on Mayoi's pages; the iframe is cross-origin, so it can't see or touch the
+// rest of the page.
+//
+// Wide screens: a card under the show details, with ANIME / EP n buttons to pick which thread.
+// Phones: a slim "Comment…" card that opens the thread in a sheet from the bottom.
 
 const ORIGIN = "https://theanimecommunity.com";
 const WIDGET = `${ORIGIN}/embed-widget`;
 /** Space kept for the widget before it reports how tall it is. */
 const PLACEHOLDER_PX = 160;
+const NARROW = "(max-width: 760px)";
+
+type Scope = "episode" | "anime";
 
 type Props = {
   /** AniList id of the show. */
@@ -24,21 +31,20 @@ type Props = {
   askFirst?: boolean;
 };
 
-export default function CommunityComments({ anilistId, episode, type = "anime", askFirst = false }: Props) {
+/** The embedded thread: the show's own comments, or the episode's. */
+function Widget({ anilistId, episode, type, scope }: { anilistId: number | string; episode: number; type: "anime" | "manga"; scope: Scope }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
-  const [asked, setAsked] = useState(false);
-  const show = !askFirst || asked;
-
-  // A new episode asks again, so one episode's thread doesn't open ahead of the next.
-  useEffect(() => setAsked(false), [anilistId, episode]);
-  useEffect(() => setHeight(null), [anilistId, episode, show]);
+  useEffect(() => setHeight(null), [anilistId, episode, scope]);
 
   useEffect(() => {
-    if (!show) return;
     const el = frame.current;
     if (!el) return;
-    const config = { AniList_ID: String(anilistId), episodeChapterNumber: String(episode), mediaType: type };
+    const config = {
+      AniList_ID: String(anilistId),
+      mediaType: type,
+      ...(scope === "episode" ? { episodeChapterNumber: String(episode) } : {}),
+    };
     const send = () => el.contentWindow?.postMessage({ type: "anime-community:init", config }, ORIGIN);
     const onMessage = (e: MessageEvent) => {
       if (e.origin !== ORIGIN || e.source !== el.contentWindow) return;
@@ -55,33 +61,127 @@ export default function CommunityComments({ anilistId, episode, type = "anime", 
       window.removeEventListener("message", onMessage);
       el.removeEventListener("load", send);
     };
-  }, [anilistId, episode, type, show]);
+  }, [anilistId, episode, type, scope]);
+
+  return (
+    <iframe
+      // Another episode, or the other thread, is a fresh widget.
+      key={`${anilistId}:${episode}:${type}:${scope}`}
+      ref={frame}
+      src={WIDGET}
+      title="The Anime Community comments"
+      loading="lazy"
+      referrerPolicy="origin"
+      allowTransparency
+      scrolling="no"
+      className="community__frame"
+      style={{ height: height ?? PLACEHOLDER_PX, opacity: height === null ? 0.4 : 1 }}
+    />
+  );
+}
+
+export default function CommunityComments({ anilistId, episode, type = "anime", askFirst = false }: Props) {
+  const [scope, setScope] = useState<Scope>("episode");
+  const [asked, setAsked] = useState(false);
+  const [narrow, setNarrow] = useState(false);
+  const [sheet, setSheet] = useState(false);
+  const touch = useRef(0);
+  const unit = type === "manga" ? "Ch" : "Ep";
+
+  // A new episode asks again, so one episode's thread doesn't open ahead of the next. The show's
+  // own thread isn't about an episode, so it needs no asking.
+  useEffect(() => setAsked(false), [anilistId, episode]);
+  const show = !askFirst || asked || scope === "anime";
+
+  useEffect(() => {
+    const q = window.matchMedia(NARROW);
+    const update = () => setNarrow(q.matches);
+    update();
+    q.addEventListener("change", update);
+    return () => q.removeEventListener("change", update);
+  }, []);
+
+  // The sheet closes on Esc, and the page behind it doesn't scroll while it's open.
+  useEffect(() => {
+    if (!sheet) return;
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
+    window.addEventListener("keydown", onKey);
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prev;
+    };
+  }, [sheet]);
+  useEffect(() => {
+    if (!narrow) setSheet(false);
+  }, [narrow]);
+
+  const tabs = (
+    <div className="community__tabs" role="tablist">
+      <button type="button" role="tab" aria-selected={scope === "anime"} className={scope === "anime" ? "is-on" : ""} onClick={() => setScope("anime")}>
+        <Icon name="chat" size={13} /> Anime
+      </button>
+      <button type="button" role="tab" aria-selected={scope === "episode"} className={scope === "episode" ? "is-on" : ""} onClick={() => setScope("episode")}>
+        <Icon name="chat" size={13} /> {unit} {episode}
+      </button>
+    </div>
+  );
+
+  const thread = show ? (
+    <Widget anilistId={anilistId} episode={episode} type={type} scope={scope} />
+  ) : (
+    <button type="button" className="community__gate" onClick={() => setAsked(true)}>
+      <Icon name="eyeOff" size={16} />
+      <span>
+        <strong>Comments are hidden</strong>
+        <em>They can contain spoilers for {type === "manga" ? "chapter" : "episode"} {episode}. Show anyway</em>
+      </span>
+    </button>
+  );
+
+  if (narrow) {
+    return (
+      <section className="community community--compact" aria-label="Comments">
+        <button type="button" className="community__open" onClick={() => setSheet(true)}>
+          <strong>Comments</strong>
+          <span>Comment…</span>
+        </button>
+        {sheet ? (
+          <>
+            <div className="community__backdrop" onClick={() => setSheet(false)} />
+            <div className="community__sheet" role="dialog" aria-label="Comments">
+              <div
+                className="sheet-handle community__handle"
+                onTouchStart={(e) => (touch.current = e.touches[0].clientY)}
+                onTouchEnd={(e) => e.changedTouches[0].clientY - touch.current > 60 && setSheet(false)}
+              >
+                <span />
+              </div>
+              <div className="community__sheethead">
+                {tabs}
+                <button type="button" className="community__x" onClick={() => setSheet(false)} aria-label="Close comments">
+                  <Icon name="close" size={16} />
+                </button>
+              </div>
+              <div className="community__scroll">{thread}</div>
+            </div>
+          </>
+        ) : null}
+      </section>
+    );
+  }
 
   return (
     <section className="community" aria-label="Comments">
-      {show ? (
-        <iframe
-          // A new episode is a fresh widget.
-          key={`${anilistId}:${episode}:${type}`}
-          ref={frame}
-          src={WIDGET}
-          title="The Anime Community comments"
-          loading="lazy"
-          referrerPolicy="origin"
-          allowTransparency
-          scrolling="no"
-          className="community__frame"
-          style={{ height: height ?? PLACEHOLDER_PX, opacity: height === null ? 0.4 : 1 }}
-        />
-      ) : (
-        <button type="button" className="community__gate" onClick={() => setAsked(true)}>
-          <Icon name="eyeOff" size={16} />
-          <span>
-            <strong>Comments are hidden</strong>
-            <em>They can contain spoilers for episode {episode}. Show anyway</em>
-          </span>
-        </button>
-      )}
+      <header className="community__head">
+        <div>
+          <span className="community__by">The Anime Community</span>
+          <h2>Comments</h2>
+        </div>
+        {tabs}
+      </header>
+      {thread}
     </section>
   );
 }

@@ -430,21 +430,28 @@ body { padding-left: var(--rail); }
   backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform 0.2s, background 0.2s;
 }
 .pcover:hover .pcover__play { transform: scale(1.08); background: rgba(255, 255, 255, 0.24); }
-/* Watch: quick toggles under the player (Autoplay, Auto Skip, Auto Next, Shortcuts, Lights, player). */
-.watch__toggles { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; padding: 4px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); width: fit-content; max-width: 100%; }
-.watch__toggle {
-  display: inline-flex; align-items: center; gap: 6px; padding: 5px 9px; border: 0; border-radius: 7px; background: none;
-  color: var(--muted); font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap;
+/* Watch: quick toggles under the player (Autoplay, Auto Skip, Auto Next, player). One slim row with
+   no box; on a narrow screen it scrolls sideways and fades out at the edge instead of wrapping. */
+.watch__toggles {
+  display: flex; flex-wrap: nowrap; gap: 2px; margin-top: 6px; padding: 0; width: 100%; max-width: 100%;
+  overflow-x: auto; scrollbar-width: none; font-family: var(--font-controls), system-ui, sans-serif;
+  -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 28px), transparent);
 }
-.watch__toggle:hover { color: var(--text); background: var(--bg-3); }
-.watch__toggle.is-on { color: #c9b8ff; }
-.watch__tick { width: 11px; height: 11px; border-radius: 3px; background: var(--muted); opacity: 0.55; flex-shrink: 0; }
+.watch__toggles::-webkit-scrollbar { display: none; }
+@media (min-width: 900px) { .watch__toggles { -webkit-mask-image: none; mask-image: none; width: fit-content; } }
+.watch__toggle {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 9px; border: 0; border-radius: 6px; background: none; flex: none;
+  color: var(--muted); font: inherit; font-size: 12px; font-weight: 500; letter-spacing: 0; cursor: pointer; white-space: nowrap;
+}
+.watch__toggle:hover { color: var(--text); background: var(--bg-2); }
+.watch__toggle.is-on { color: var(--text); }
+.watch__tick { width: 10px; height: 10px; border-radius: 3px; background: var(--muted); opacity: 0.5; flex-shrink: 0; }
 .watch__toggle.is-on .watch__tick { background: var(--accent-2); opacity: 1; }
-/* Lights off: dim everything except the player and the toggle row. */
-.watch__lights { position: fixed; inset: 0; z-index: 70; background: rgba(0, 0, 0, 0.9); cursor: pointer; animation: episodes-fade 0.25s ease; }
-.watch.is-lights-off .watch__main .player-wrap,
-.watch.is-lights-off .watch__main > .player,
-.watch.is-lights-off .watch__toggles { position: relative; z-index: 71; }
+/* Watch controls: the same clean sans throughout (menus, episode buttons). */
+.watch__menus, .watch__epnav, .watch__menus .menu__pop { font-family: var(--font-controls), system-ui, sans-serif; }
+.watch__menus .menu__btn { font-size: 13px; font-weight: 500; }
+/* A long server name is cut off with … instead of wrapping into a tall button. */
+.menu__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* Watch: "X wasn't loading, so it switched to Y" (tap to dismiss). */
 .watch__switch {
   display: flex; align-items: center; gap: 8px; width: 100%; margin-bottom: 10px; padding: 9px 12px; border-radius: 10px; cursor: pointer;
@@ -2566,7 +2573,39 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 }
 
 /* Community comments (The Anime Community's widget, in an iframe) under the show card. */
-.community { margin-top: 16px; }
+/* Comments (The Anime Community): a card on wide screens, a slim "Comment…" bar plus a bottom sheet on phones. */
+.community { margin-top: 16px; padding: 14px 16px 6px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); font-family: var(--font-controls), system-ui, sans-serif; }
+.community__head { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.community__by { display: block; font-size: 12px; font-weight: 500; color: var(--muted); }
+.community__head h2 { margin: 2px 0 0; font-size: 18px; font-weight: 700; letter-spacing: -0.01em; }
+.community__tabs { display: inline-flex; gap: 8px; flex-shrink: 0; }
+.community__tabs button {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 12px; border-radius: 9px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--muted); font: inherit; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.02em;
+}
+.community__tabs button:hover { color: var(--text); border-color: var(--accent-2); }
+.community__tabs button.is-on { color: var(--text); border-color: var(--accent-2); background: rgba(150, 120, 255, 0.14); }
+.community--compact { padding: 0; background: none; border: 0; }
+.community__open {
+  display: flex; flex-direction: column; align-items: stretch; gap: 10px; width: 100%; padding: 14px 16px; border-radius: 14px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; text-align: left;
+}
+.community__open strong { font-size: 17px; font-weight: 700; }
+.community__open span { padding: 11px 14px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 14px; }
+.community__backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.55); animation: episodes-fade 0.2s ease; }
+.community__sheet {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; flex-direction: column; height: min(88dvh, 760px);
+  padding: 0 12px calc(8px + var(--safe-bottom)); border-radius: 22px 22px 0 0; border-top: 1px solid #26262d; background: #17171c;
+  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.24s ease; font-family: var(--font-controls), system-ui, sans-serif;
+}
+.community__handle { flex-shrink: 0; }
+.community__sheethead { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 4px 0 10px; }
+.community__sheethead .community__tabs { flex: 1; }
+.community__sheethead .community__tabs button { flex: 1; justify-content: center; height: 40px; }
+.community__x { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
+.community__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.community__scroll .community__gate { margin-top: 8px; }
+@media (prefers-reduced-motion: reduce) { .community__sheet, .community__backdrop { animation: none; } }
 .community__frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; transition: height 0.25s ease, opacity 0.2s; }
 .community__gate { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .community__gate:hover { border-color: var(--accent-2); background: var(--bg-3); }

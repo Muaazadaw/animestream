@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from "next";
-import { Roboto } from "next/font/google";
+import { Geist, Roboto } from "next/font/google";
 import AppearanceClient from "@/components/AppearanceClient";
 import FooterLinks from "@/components/FooterLinks";
 import PwaClient from "@/components/PwaClient";
@@ -29,6 +29,8 @@ export const viewport: Viewport = {
 
 // Subtitle font (the usual fansub face); only exposed as a CSS variable.
 const captionFont = Roboto({ subsets: ["latin"], weight: ["700"], variable: "--font-caption", display: "swap" });
+// The watch page's controls (audio / server menus, episode buttons, toggles) use Geist, a clean variable sans.
+const controlsFont = Geist({ subsets: ["latin"], variable: "--font-controls", display: "swap" });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
@@ -38,7 +40,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: APPEARANCE_SCRIPT }} />
         <script dangerouslySetInnerHTML={{ __html: DEVICE_SCRIPT }} />
       </head>
-      <body className={captionFont.variable}>
+      <body className={`${captionFont.variable} ${controlsFont.variable}`}>
         <SyncClient />
         <AppearanceClient />
         <PwaClient />
