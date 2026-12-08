@@ -17,27 +17,42 @@ import { RowSkeleton } from "@/components/Skeletons";
 import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds, type EpisodeMeta } from "@/lib/extras";
 import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { background } from "@/lib/cache";
+import { raceTimeout, withTimeout } from "@/lib/timeout";
 import { episodesFor, toAnimeRef } from "@/lib/sources";
+import BusyRetry from "@/components/BusyRetry";
+import WatchWarm from "@/components/WatchWarm";
 
 type Props = { params: Promise<{ id: string }> };
 
+/** The detail is the page's reason to exist, but a stalled AniList shouldn't hang it. */
+const DETAIL_WAIT_MS = 6000;
+/** Extra sections (episode titles, cast, links, art) stream in: give them a moment, then move on. */
+const EXTRA_WAIT_MS = 2500;
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const m = await getAnime(Number((await params).id));
+  const m = await raceTimeout(getAnime(Number((await params).id)), 2500, "anime metadata");
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
 }
 
 async function AnimeLinks({ id, idMal, title }: { id: number; idMal: number | null; title: string }) {
-  const ids = await getSiteIds(id, idMal).catch(() => ({ mal: idMal }));
+  const ids = (await raceTimeout(getSiteIds(id, idMal), EXTRA_WAIT_MS, "site ids")) ?? { mal: idMal };
   return <InfoLinks kind="anime" id={id} title={title} ids={ids} />;
 }
 
 async function AnimeCharacters({ id }: { id: number }) {
-  const characters = await getCharacters(id).catch(() => []);
+  const characters = (await raceTimeout(getCharacters(id), EXTRA_WAIT_MS * 2, "characters")) ?? [];
   return characters.length > 0 ? <Characters characters={characters} /> : null;
 }
 
-// Episode titles and stills (ani.zip), shared by the episode strip and the artwork.
-const episodeMeta = cache((m: MediaDetail) => getEpisodeMeta(m).catch(() => ({}) as Record<number, EpisodeMeta>));
+// Episode titles and stills (ani.zip), shared by the episode strip and the artwork. ani.zip can
+// take as long as it likes for a title it has never seen: the strip renders without them first
+// (episode numbers only) and the details arrive on the next visit, cached.
+const episodeMeta = cache(
+  (m: MediaDetail) =>
+    raceTimeout(getEpisodeMeta(m), EXTRA_WAIT_MS, "episode details").then(
+      (r) => r ?? ({} as Record<number, EpisodeMeta>),
+    ),
+);
 
 /** The aired episodes, newest first, as thumbnails that open the player. */
 async function AnimeEpisodes({ m }: { m: MediaDetail }) {
@@ -63,7 +78,7 @@ async function AnimeEpisodes({ m }: { m: MediaDetail }) {
 
 async function AnimeArtwork({ m }: { m: MediaDetail }) {
   const artwork = await episodeMeta(m)
-    .then((eps) => getArtwork(m, eps))
+    .then((eps) => raceTimeout(getArtwork(m, eps), EXTRA_WAIT_MS, "artwork"))
     .catch(() => null);
   return artwork ? <Artwork images={artwork} /> : null;
 }
@@ -71,7 +86,15 @@ async function AnimeArtwork({ m }: { m: MediaDetail }) {
 export default async function AnimePage({ params }: Props) {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) notFound();
-  const m = await getAnime(id);
+  let m: MediaDetail | null;
+  try {
+    m = await withTimeout(getAnime(id), DETAIL_WAIT_MS, "anime");
+  } catch (e) {
+    // AniList rate-limited this one (a title nobody has opened yet): offer a retry instead of
+    // the generic "something went wrong" screen.
+    console.error("[anime] detail failed", String(e).slice(0, 200));
+    return <BusyRetry />;
+  }
   if (!m) notFound();
 
   // Warm the player's episode lists while the page is being read, so pressing an episode does
@@ -224,6 +247,8 @@ export default async function AnimePage({ params }: Props) {
           </Row>
         ) : null}
       </div>
+      {/* Warms the player's data while the visitor reads, so Watch opens instantly. */}
+      {aired > 0 ? <WatchWarm id={m.id} /> : null}
     </div>
   );
 }

@@ -459,6 +459,9 @@ body { padding-left: var(--rail); }
   color: var(--text); font-size: 13px; text-align: left;
 }
 .watch__switch svg { color: #c9b8ff; flex-shrink: 0; }
+/* Watch page shell (components/WatchShell): the line under the spinner while data arrives. */
+.watch-shell__note { font-size: 14px; max-width: 80%; text-align: center; margin: 0; }
+.watch-shell__note strong { color: var(--text); }
 /* Seek-bar frame preview (useSeekPreview): placed by script just above the player's own
    time tooltip, inside the player area so the control strip can't clip it. */
 .seek-preview {

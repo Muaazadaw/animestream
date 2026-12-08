@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-08",
+    items: [
+      "The watch page opens straight away: its player and episode list appear at once, and the servers' data fills in behind them (it's already being fetched while you're reading the show's page).",
+      "Show and manga pages no longer stall for fifteen seconds behind episode stills and cast lists that are still loading — the page appears, and those fill in when they're ready.",
+      "A title AniList is briefly rate-limiting now says so and retries by itself, instead of turning the page into \"Something went wrong\".",
+    ],
+  },
+  {
     date: "2026-12-07",
     items: [
       "Manga that aren't on AniList now always show in Latest Updates → New with their own page, instead of waiting until AniList had been asked about each one; what AniList says is remembered between visits, so new titles settle faster.",

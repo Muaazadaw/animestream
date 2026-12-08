@@ -12,17 +12,24 @@ import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, 
 import { catalogInfo } from "@/lib/manga/catalogs";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
+import { raceTimeout, withTimeout } from "@/lib/timeout";
+import BusyRetry from "@/components/BusyRetry";
 import ExternalManga from "./ExternalManga";
 
 type Props = { params: Promise<{ id: string }> };
 
+/** A page that can't be rendered without this: long enough for a slow proxy, short enough to fail over. */
+const DETAIL_WAIT_MS = 6000;
+/** External lookups (site ids, MangaDex, cast) fill in after the page, or not at all. */
+const EXTRA_WAIT_MS = 2500;
+
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const key = decodeURIComponent((await params).id);
   if (isExternalKey(key)) {
-    const e = await getExternal(key).catch(() => null);
+    const e = await raceTimeout(getExternal(key), EXTRA_WAIT_MS, "manga metadata");
     return e ? { title: e.title } : {};
   }
-  const m = await getManga(Number(key));
+  const m = await raceTimeout(getManga(Number(key)), 2500, "manga metadata");
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
 }
 
@@ -30,18 +37,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
   const names = [m.title.english, m.title.romaji, m.title.native].filter((t): t is string => !!t);
   const [siteIds, catalog] = await Promise.all([
-    getMangaSiteIds(m.idMal).catch(() => ({ mal: m.idMal ?? null })),
-    findMangaDexId(m.id, m.title)
-      .catch(() => null)
-      .then((md) => catalogInfo(names, { mangadex: md, mal: m.idMal ?? null }, m.id))
-      .catch(() => null),
+    raceTimeout(getMangaSiteIds(m.idMal), EXTRA_WAIT_MS, "manga site ids"),
+    raceTimeout(
+      findMangaDexId(m.id, m.title)
+        .then((md) => catalogInfo(names, { mangadex: md, mal: m.idMal ?? null }, m.id)),
+      EXTRA_WAIT_MS,
+      "manga catalog",
+    ),
   ]);
-  return <InfoLinks kind="manga" id={m.id} title={title} ids={siteIds} more={catalog?.links} />;
+  return <InfoLinks kind="manga" id={m.id} title={title} ids={siteIds ?? { mal: m.idMal ?? null }} more={catalog?.links} />;
 }
 
 /** Characters take a few requests; they fill in after the rest of the page. */
 async function MangaCharacters({ id }: { id: number }) {
-  const characters = await getCharacters(id).catch(() => []);
+  const characters = (await raceTimeout(getCharacters(id), EXTRA_WAIT_MS * 2, "characters")) ?? [];
   return characters.length > 0 ? <Characters characters={characters} manga /> : null;
 }
 
@@ -54,14 +63,21 @@ export default async function MangaPage({ params }: Props) {
   const key = decodeURIComponent((await params).id);
   // A title that isn't on AniList, read straight from a source (unless the source knows its AniList page).
   if (isExternalKey(key)) {
-    const e = await getExternal(key).catch(() => null);
+    const e = await raceTimeout(getExternal(key), DETAIL_WAIT_MS, "external manga");
     if (!e) notFound();
     if (e.anilistId) redirect(`/manga/${e.anilistId}`);
     return <ExternalManga m={e} />;
   }
   const id = Number(key);
   if (!Number.isInteger(id)) notFound();
-  const m = await getManga(id);
+  let m: MediaDetail | null;
+  try {
+    m = await withTimeout(getManga(id), DETAIL_WAIT_MS, "manga");
+  } catch (e) {
+    // Rate-limited AniList for a title nobody has opened yet: retry instead of a generic error.
+    console.error("[manga] detail failed", String(e).slice(0, 200));
+    return <BusyRetry what="this manga" />;
+  }
   if (!m) notFound();
 
   const title = titleOf(m.title);
