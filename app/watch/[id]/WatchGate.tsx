@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import WatchShell from "@/components/WatchShell";
-import { loadWatchData, loadWatchServers, peekWatchData } from "@/lib/watch-client";
+import { loadWatchData, loadWatchServers } from "@/lib/watch-client";
 import type { WatchData, WireProvider } from "@/lib/watch-data";
 import WatchClient from "./WatchClient";
 import type { Audio } from "@/lib/storage";
@@ -45,16 +45,12 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
   useEffect(() => {
     let alive = true;
     let followUp: ReturnType<typeof setTimeout> | undefined;
-    const warm = peekWatchData(id);
-    if (warm) {
-      setData(warm);
-      return;
-    }
-    setData(null);
     setState("loading");
 
     (async () => {
       for (let i = 0; i < TRIES; i++) {
+        // The first call joins the request the detail page may already have started (lib/watch-client),
+        // so arriving from a show's page usually answers without a round trip of its own.
         const result = await loadWatchData(id, i > 0);
         if (!alive) return;
         if (result.ok) {

@@ -9,18 +9,12 @@ import type { WatchData, WireProvider } from "./watch-data";
 export type WatchResult = { ok: true; data: WatchData } | { ok: false; missing?: boolean; busy?: boolean };
 export type ServersResult = { ok: true; providers: WireProvider[]; partial: boolean } | { ok: false; busy?: boolean };
 
-type Entry = { at: number; promise: Promise<WatchResult>; data?: WatchData };
+type Entry = { at: number; promise: Promise<WatchResult> };
 
 /** How long a remembered answer is reused; the server caches the lists for 10 minutes anyway. */
 const TTL = 5 * 60 * 1000;
 
 const entries = new Map<number, Entry>();
-
-/** The answer already in memory for this title, if it is still warm. */
-export function peekWatchData(id: number): WatchData | null {
-  const e = entries.get(id);
-  return e?.data && Date.now() - e.at < TTL ? e.data : null;
-}
 
 /** Everything the watch page needs; concurrent callers share one request. */
 export function loadWatchData(id: number, force = false): Promise<WatchResult> {
@@ -37,7 +31,6 @@ export function loadWatchData(id: number, force = false): Promise<WatchResult> {
       if (res.status === 404) return { ok: false, missing: true };
       if (!res.ok) return { ok: false, busy: true };
       const data = (await res.json()) as WatchData;
-      entry.data = data;
       return { ok: true, data };
     })
     .catch((): WatchResult => ({ ok: false, busy: true }));
