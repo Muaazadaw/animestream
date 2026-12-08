@@ -5,6 +5,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-07",
     items: [
+      "Episode comments now open by themselves. If you'd rather keep them closed until you ask (they can contain spoilers), turn on Settings → Browsing → Hide comments.",
       "Click a time in a comment (like 5:05) and the player jumps to it. It's on by default; turn it off in Settings → Playback (Jump to comment times).",
       "Fixed the Anime tab of the comments showing \"Invalid episodeChapterNumber\".",
       "Comments are a card under the show with ANIME and EP buttons to pick the thread; on phones it's a slim \"Comment…\" bar that opens the comments in a sheet from the bottom.",

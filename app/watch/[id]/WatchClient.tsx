@@ -117,7 +117,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   const [startAt, setStartAt] = useState<number | undefined>();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [prefs, setPrefsState] = useState({ autoplay: true, autoStart: true, autoSkip: false, hideSpoilers: true });
+  const [prefs, setPrefsState] = useState({ autoplay: true, autoStart: true, autoSkip: false, hideSpoilers: true, hideComments: false });
   // The show's backdrop (never an episode still) for the loading screen and the spoiler cover.
   const coverArt = art.backdrop ?? anime.banner;
   // With spoilers hidden, the player shows that cover instead of the episode's still and waits
@@ -151,7 +151,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   // On first mount: restore prefs, preferred server/audio and last-watched episode.
   useEffect(() => {
     const p = getPrefs();
-    setPrefsState({ autoplay: p.autoplay, autoStart: p.autoStart, autoSkip: p.autoSkip, hideSpoilers: p.hideSpoilers });
+    setPrefsState({ autoplay: p.autoplay, autoStart: p.autoStart, autoSkip: p.autoSkip, hideSpoilers: p.hideSpoilers, hideComments: p.hideComments });
     const a = initialAudio ?? p.audio ?? "sub";
     setAudio(a);
     // This show's own server choice first, then the preferred server from Settings.
@@ -396,7 +396,7 @@ export default function WatchClient({ anime, related, recommendations, providers
     () =>
       onPrefsChange(() => {
         const p = getPrefs();
-        setPrefsState({ autoplay: p.autoplay, autoStart: p.autoStart, autoSkip: p.autoSkip, hideSpoilers: p.hideSpoilers });
+        setPrefsState({ autoplay: p.autoplay, autoStart: p.autoStart, autoSkip: p.autoSkip, hideSpoilers: p.hideSpoilers, hideComments: p.hideComments });
         if (p.episodeLayout !== "auto") setView(p.episodeLayout);
       }),
     [],
@@ -808,7 +808,7 @@ export default function WatchClient({ anime, related, recommendations, providers
           </div>
 
           {/* The Anime Community's comments for this episode (asks first when spoilers are hidden). */}
-          <CommunityComments anilistId={anime.id} episode={ep} askFirst={prefs.hideSpoilers} />
+          <CommunityComments anilistId={anime.id} episode={ep} askFirst={prefs.hideComments} />
         </div>
 
         <aside className="side">

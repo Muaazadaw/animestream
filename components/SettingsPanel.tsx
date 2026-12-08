@@ -605,6 +605,9 @@ function BrowsingSection() {
       <Row title="Hide spoilers" desc="Blur stills and hide descriptions of episodes you haven't reached yet." where="device">
         <Switch checked={prefs.hideSpoilers} onChange={(v) => update({ hideSpoilers: v })} label="Hide spoilers" />
       </Row>
+      <Row title="Hide comments" desc="Keep an episode's comments closed until you ask to see them, since they can contain spoilers." where="device">
+        <Switch checked={prefs.hideComments} onChange={(v) => update({ hideComments: v })} label="Hide comments" />
+      </Row>
       <Row title="Open anime on" desc="Where clicking an anime card takes you: its info page, or straight to watching." where="device">
         <Segmented value={prefs.openOn} options={[["info", "Info"], ["watch", "Watch"]]} onChange={(v) => update({ openOn: v })} />
       </Row>

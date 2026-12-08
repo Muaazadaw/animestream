@@ -382,6 +382,8 @@ export type Prefs = {
   commentSeek: boolean;
   audio?: Audio;
   hideSpoilers: boolean;
+  /** Keep an episode's comments closed until asked (they can contain spoilers). */
+  hideComments: boolean;
   /** Starting server for shows without their own choice; "" = automatic (first available). */
   preferredSource: string;
   /** Server picked per show (anime id → provider id); takes priority. */
@@ -417,6 +419,7 @@ const DEFAULT_PREFS: Prefs = {
   autoSkip: false,
   commentSeek: true,
   hideSpoilers: true,
+  hideComments: false,
   preferredSource: "",
   sourceFor: {},
   episodeLayout: "auto",
