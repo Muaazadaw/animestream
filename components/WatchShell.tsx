@@ -1,18 +1,22 @@
 import Link from "next/link";
+import ShellFill from "./ShellFill";
 
 /**
  * The watch page's shape before its data arrives: the player box, the controls' place and the
  * episode list, so opening an episode never shows a blank screen. Used as the route's loading
- * screen and by the browser-side loader.
+ * screen and by the browser-side loader. The player box carries the show's title logo filling
+ * up (no spinner or loading text), over its backdrop, once the page knows which show it is.
  */
 export default function WatchShell({
   title,
   episode,
   message = "Loading episode…",
+  art,
 }: {
   title?: string;
   episode?: number | null;
   message?: string;
+  art?: { backdrop: string | null; logo: string | null } | null;
 }) {
   return (
     <div className="watch container" aria-busy="true" aria-label={message}>
@@ -23,17 +27,8 @@ export default function WatchShell({
       </div>
       <div className="watch__layout">
         <div className="watch__main">
-          <div className="player player--placeholder">
-            <div className="spinner" />
-            <div className="watch-shell__note muted">
-              {title ? (
-                <>
-                  {message} <strong>{title}</strong>
-                </>
-              ) : (
-                message
-              )}
-            </div>
+          <div className="player player--placeholder" style={art?.backdrop ? { backgroundImage: `url(${art.backdrop})` } : undefined}>
+            {title ? <ShellFill logo={art?.logo ?? null} title={title} /> : null}
           </div>
           <div className="watch__controls">
             <div className="watch__title">

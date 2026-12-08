@@ -13,6 +13,8 @@ type Props = {
   initialEp: number | null;
   initialSource: string | null;
   initialAudio: Audio | null;
+  /** The show's title and art when the server knew them in time, for the loading screen. */
+  shell?: { title: string; backdrop: string | null; logo: string | null } | null;
 };
 
 /** How many times a busy server is retried before the page offers a button. */
@@ -37,7 +39,7 @@ function mergeProviders(a: WatchData, providers: WireProvider[], partial: boolea
  * The browser half of the watch page: paint the page's shape at once, then hand over to the
  * player when /api/watch/<id> answers (usually already warm from the show's detail page).
  */
-export default function WatchGate({ id, initialEp, initialSource, initialAudio }: Props) {
+export default function WatchGate({ id, initialEp, initialSource, initialAudio, shell }: Props) {
   const [data, setData] = useState<WatchData | null>(null);
   const [state, setState] = useState<"loading" | "slow" | "busy" | "missing">("loading");
   const [attempt, setAttempt] = useState(0);
@@ -145,6 +147,8 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio }
   // browser as soon as the answer lands (often under a second).
   return (
     <WatchShell
+      title={shell?.title}
+      art={shell}
       episode={initialEp}
       message={state === "slow" ? "Still finding a server…" : "Loading episode…"}
     />

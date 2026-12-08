@@ -16,6 +16,7 @@ import type { ProviderEpisodes } from "@/lib/sources";
 import type { EpisodeInfo, Stream } from "@/lib/sources/types";
 import LogoFill from "@/components/LogoFill";
 import { COVER_START } from "@/components/PlayerCover";
+import { SHELL_FILL } from "@/components/ShellFill";
 import {
   getHistory,
   getLists,
@@ -123,7 +124,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   const spoilerSafe = prefs.hideSpoilers;
   // The loading screen's logo fill while a server looks up the stream: there's nothing to measure,
   // so it eases towards where the cover's buffering fill takes over.
-  const [findFill, setFindFill] = useState(0);
+  const [findFill, setFindFill] = useState(SHELL_FILL);
   const [filter, setFilter] = useState("");
   const [chunk, setChunk] = useState(0);
   const [desc, setDesc] = useState(false);
@@ -379,7 +380,7 @@ export default function WatchClient({ anime, related, recommendations, providers
 
   useEffect(() => {
     if (!loading) return;
-    setFindFill(0);
+    setFindFill(SHELL_FILL);
     const t = setInterval(() => setFindFill((p) => p + (COVER_START - p) * 0.06), 200);
     return () => clearInterval(t);
   }, [loading]);
