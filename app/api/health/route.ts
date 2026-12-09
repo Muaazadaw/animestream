@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { anilistEndpoint } from "@/lib/anilist-endpoint";
-import { relayConfigured, relayed } from "@/lib/relay";
+import { searchTitles as searchMangaFire } from "@/lib/manga/mangafire";
+import { homeRelayConfigured, relayConfigured, relayed } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
 
 // GET /api/health → { storage, redis, anilist, relay }
@@ -72,7 +73,14 @@ export async function GET() {
       })
     : null;
 
+  // MangaFire's API answers neither Cloudflare nor (maybe) Render: run its real search and say how many titles came back.
+  const mangafire = await timed(async () => {
+    const hits = await searchMangaFire("one piece");
+    return { titles: hits.length, home: homeRelayConfigured(), render: relayConfigured() };
+  });
+
   return NextResponse.json({
+    mangafire: { ms: mangafire.ms, ...("value" in mangafire ? mangafire.value : { error: mangafire.error }) },
     storage: configured ? "redis" : "file",
     redis,
     anilist: { viaProxy: url !== "https://graphql.anilist.co", ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
