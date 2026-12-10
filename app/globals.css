@@ -2680,3 +2680,18 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .rfield--select .fsel { width: 190px; }
 .rfield--select .fsel--native { height: 44px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.07); }
 .rfield__note { align-self: flex-end; padding-bottom: 14px; }
+
+/* Search filters as one labelled grid: every field has its name above it, six to a row. */
+.sfgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; align-items: end; }
+@media (max-width: 1000px) { .sfgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 560px) { .sfgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.ffield, .sfgrid .rfield { display: flex; flex-direction: column; gap: 7px; min-width: 0; }
+.ffield__label, .sfgrid .rfield__label { font-size: 13px; font-weight: 700; color: #d6d6e2; }
+.ffield__label--tools { display: flex; justify-content: space-around; font-size: 12px; font-weight: 600; color: var(--muted); }
+.sfgrid .fsel__btn, .sfgrid .fsel--native { height: 44px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.07); }
+.sfgrid .fsel__btn:hover, .sfgrid .fsel.is-open .fsel__btn, .sfgrid .fsel--native:hover { background: rgba(255, 255, 255, 0.1); }
+.sfgrid .fsel.is-set .fsel__btn, .sfgrid .fsel--native.is-set { background: rgba(164, 139, 255, 0.16); }
+.sfgrid .rfield__row input { flex: 1; width: auto; min-width: 0; }
+.sfgrid .sfilters__tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.sfgrid .sfilters__tool { width: 100%; height: 44px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.07); }
+.sfilters__adultbox { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-size: 13px; }

@@ -11,12 +11,15 @@ type Option = { value: string; label: string; group?: string };
 
 function MultiSelect({
   label,
+  empty,
   options,
   value,
   onChange,
   searchable,
 }: {
   label: string;
+  /** What the button says while nothing is picked (defaults to the label). */
+  empty?: string;
   options: Option[];
   value: string[];
   onChange: (v: string[]) => void;
@@ -33,7 +36,7 @@ function MultiSelect({
   }, [open]);
 
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
-  const text = value.length === 0 ? label : value.length === 1 ? options.find((o) => o.value === value[0])?.label ?? value[0] : `${label} · ${value.length}`;
+  const text = value.length === 0 ? (empty ?? label) : value.length === 1 ? options.find((o) => o.value === value[0])?.label ?? value[0] : `${label} · ${value.length}`;
 
   return (
     <div className={`fsel ${open ? "is-open" : ""} ${value.length ? "is-set" : ""}`} ref={ref}>
@@ -115,6 +118,16 @@ function RangeField({
   );
 }
 
+/** A filter with its name above it. */
+function Field({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="ffield">
+      <span className="ffield__label">{label}</span>
+      {children}
+    </div>
+  );
+}
+
 function Select({ label, options, value, onChange }: { label: string; options: Option[]; value: string; onChange: (v: string) => void }) {
   return (
     <label className={`fsel fsel--native ${value ? "is-set" : ""}`}>
@@ -172,69 +185,80 @@ export default function SearchFilters({
 
   return (
     <div className={`sfilters ${pending ? "is-pending" : ""}`}>
-      <div className="sfilters__row">
-        <MultiSelect label="Genres" options={genres} value={list("genres")} onChange={(v) => setList("genres", v)} />
-        <MultiSelect label="Tags" options={tags} value={list("tags")} onChange={(v) => setList("tags", v)} searchable />
-        <MultiSelect label="Formats" options={formats} value={list("formats")} onChange={(v) => setList("formats", v)} />
-        <Select label="Status" options={statuses} value={values.status ?? ""} onChange={(v) => set("status", v)} />
-        <Select label="Country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
-        <Select label={sortLabel} options={sorts} value={values.sort ?? ""} onChange={(v) => set("sort", v)} />
-        <div className="sfilters__tools">
-          <button
-            type="button"
-            className="sfilters__tool"
-            title="Reset filters"
-            disabled={!active}
-            onClick={() => apply({ q: values.q ?? "", type: values.type ?? "" })}
-          >
-            <Icon name="rewatch" size={15} />
-          </button>
-          <button type="button" className="sfilters__tool" title={expanded ? "Fewer filters" : "More filters"} onClick={() => setExpanded(!expanded)}>
-            <span style={{ display: "inline-flex", transform: expanded ? "rotate(180deg)" : undefined }}>
-              <Icon name="chevron" size={15} />
-            </span>
-          </button>
-        </div>
-      </div>
-      {expanded ? (
-        <div className="sfilters__ranges">
-          <RangeField
-            label="Release year"
-            from={values.yearFrom ?? values.year ?? ""}
-            to={values.yearTo ?? values.year ?? ""}
-            placeholders={["From", "To"]}
-            onCommit={(f, t) => apply({ ...values, year: "", yearFrom: f, yearTo: t })}
-          />
-          <RangeField
-            label="Average score"
-            from={values.score ?? ""}
-            to={values.scoreMax ?? ""}
-            placeholders={["Min", "Max"]}
-            max={100}
-            onCommit={(f, t) => apply({ ...values, score: f, scoreMax: t })}
-          />
-          {values.type === "manga" ? (
-            <RangeField
-              label="Chapters"
-              from={values.chapters ?? ""}
-              to={values.chaptersMax ?? ""}
-              placeholders={["Min", "Max"]}
-              onCommit={(f, t) => apply({ ...values, chapters: f, chaptersMax: t })}
-            />
-          ) : null}
-          <div className="rfield rfield--select">
-            <span className="rfield__label">Source</span>
-            <Select label="Any source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
+      <div className="sfgrid">
+        <Field label="Genres">
+          <MultiSelect label="Genres" empty="Any genre" options={genres} value={list("genres")} onChange={(v) => setList("genres", v)} />
+        </Field>
+        <Field label="Tags">
+          <MultiSelect label="Tags" empty="Any tag" options={tags} value={list("tags")} onChange={(v) => setList("tags", v)} searchable />
+        </Field>
+        <Field label="Format">
+          <MultiSelect label="Formats" empty="Any format" options={formats} value={list("formats")} onChange={(v) => setList("formats", v)} />
+        </Field>
+        <Field label="Status">
+          <Select label="Any status" options={statuses} value={values.status ?? ""} onChange={(v) => set("status", v)} />
+        </Field>
+        <Field label="Sort by">
+          <Select label={sortLabel} options={sorts} value={values.sort ?? ""} onChange={(v) => set("sort", v)} />
+        </Field>
+        <div className="ffield">
+          <span className="ffield__label ffield__label--tools">
+            <span>Reset</span>
+            <span>{expanded ? "Collapse" : "Expand"}</span>
+          </span>
+          <div className="sfilters__tools">
+            <button type="button" className="sfilters__tool" title="Reset filters" disabled={!active} onClick={() => apply({ q: values.q ?? "", type: values.type ?? "" })}>
+              <Icon name="rewatch" size={15} />
+            </button>
+            <button type="button" className="sfilters__tool" title={expanded ? "Fewer filters" : "More filters"} onClick={() => setExpanded(!expanded)}>
+              <span style={{ display: "inline-flex", transform: expanded ? "rotate(180deg)" : undefined }}>
+                <Icon name="chevron" size={15} />
+              </span>
+            </button>
           </div>
-          {seasons.length ? (
-            <div className="rfield rfield--select">
-              <span className="rfield__label">Season</span>
-              <Select label="Any season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} />
-            </div>
-          ) : null}
-          <span className="sfilters__note rfield__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
         </div>
-      ) : null}
+        {expanded ? (
+          <>
+            <RangeField
+              label="Release year"
+              from={values.yearFrom ?? values.year ?? ""}
+              to={values.yearTo ?? values.year ?? ""}
+              placeholders={["From", "To"]}
+              onCommit={(f, t) => apply({ ...values, year: "", yearFrom: f, yearTo: t })}
+            />
+            <RangeField
+              label="Average score"
+              from={values.score ?? ""}
+              to={values.scoreMax ?? ""}
+              placeholders={["Min", "Max"]}
+              max={100}
+              onCommit={(f, t) => apply({ ...values, score: f, scoreMax: t })}
+            />
+            {values.type === "manga" ? (
+              <RangeField
+                label="Chapters"
+                from={values.chapters ?? ""}
+                to={values.chaptersMax ?? ""}
+                placeholders={["Min", "Max"]}
+                onCommit={(f, t) => apply({ ...values, chapters: f, chaptersMax: t })}
+              />
+            ) : (
+              <Field label="Season">
+                <Select label="Any season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} />
+              </Field>
+            )}
+            <Field label="Source">
+              <Select label="Any source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
+            </Field>
+            <Field label="Country of origin">
+              <Select label="Any country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
+            </Field>
+            <Field label="Adult content">
+              <div className="sfilters__adultbox">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</div>
+            </Field>
+          </>
+        ) : null}
+      </div>
     </div>
   );
 }

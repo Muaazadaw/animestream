@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "The search filters are one tidy grid with each filter's name above it (Genres, Tags, Format, Status, Sort by, Reset / Collapse, then Release year, Average score, Chapters or Season, Source, Country, Adult content).",
       "Search no longer has page buttons: results load as you scroll. Release year, average score and chapters are now From – To boxes, and the title count shows MangaBaka's real number for manga (AniList stops counting at 5,000, so anime and filtered searches show 5,000+).",
       "When AniList is busy, a manga / manhwa / manhua search now waits a little longer and then retries by itself (\"AniList is a little busy — trying again…\") instead of stopping at an error. The Average Score slider got bigger handles, value bubbles and a Reset.",
       "Manga and manhwa from other sources are mixed into manga search results: MangaBaka's catalogue follows the filters you pick (format, status, genre, sort, page) even without typing a name, and a name search also adds MangaPill, MangaKatana, MangaBuddy, WeebCentral and the rest.",
