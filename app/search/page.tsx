@@ -5,7 +5,7 @@ import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
-import { searchExternal } from "@/lib/manga/external";
+import { browseExternal, type Browse } from "@/lib/manga/external";
 import { norm } from "@/lib/manga/text";
 import { raceTimeout } from "@/lib/timeout";
 import {
@@ -60,8 +60,8 @@ const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
  * Manga searches also list titles that aren't on AniList, read straight from a source (first
  * page only); AniList's own results' names tell which titles are already listed above.
  */
-async function OffAniList({ q, novel, names, adult }: { q: string; novel: boolean; names: string[]; adult: boolean }) {
-  const external = await searchExternal(q, novel, new Set(names.map(norm)), adult).catch(() => []);
+async function OffAniList({ browse, names }: { browse: Browse; names: string[] }) {
+  const external = (await browseExternal(browse, new Set(names.map(norm))).catch(() => null))?.hits ?? [];
   if (!external.length) return names.length ? null : <p className="empty">Nothing matched. Try fewer filters.</p>;
   return (
     <section className="search-page__off">
@@ -147,7 +147,9 @@ export default async function SearchPage({ searchParams }: Props) {
   const failed = characterId ? !anime : media ? !anime : !people;
   const characterName = anime && "name" in anime ? anime.name : null;
   const novelSearch = csv(sp.formats).includes("NOVEL");
-  const externalSearch = !!(manga && sp.q && page === 1 && !characterId);
+  // Manga searches also list titles from other sources (MangaBaka's catalogue, and the sites' own searches
+  // on a first-page name search). Filters MangaBaka can't apply (score, tags, source, country, chapters) turn them off.
+  const externalSearch = !!(manga && !characterId && !sp.score && !sp.scoreMax && !sp.tags && !sp.source && !sp.country && !sp.chapters);
   const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
   // How many titles the search matched on AniList (the off-AniList matches below it aren't counted).
@@ -307,7 +309,20 @@ export default async function SearchPage({ searchParams }: Props) {
       {externalSearch ? (
         // Streams in after AniList's results, so they don't wait for it.
         <Suspense fallback={null}>
-          <OffAniList q={sp.q!} novel={novelSearch} names={aniListNames} adult={manga && csv(sp.genres).includes(ADULT_GENRE)} />
+          <OffAniList
+            browse={{
+              q: sp.q,
+              formats: csv(sp.formats),
+              status: sp.status,
+              genres: csv(sp.genres),
+              year: Number(sp.year) || undefined,
+              sort: sp.sort,
+              page,
+              adult: manga && csv(sp.genres).includes(ADULT_GENRE),
+              novel: novelSearch,
+            }}
+            names={aniListNames}
+          />
         </Suspense>
       ) : null}
 

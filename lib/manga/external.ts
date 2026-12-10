@@ -6,7 +6,7 @@
 // instead. Server only.
 
 import * as atsumaru from "./atsumaru";
-import { catalogInfo, getBaka, searchBaka, type KnownIds, type Site } from "./catalogs";
+import { browseBaka, catalogInfo, getBaka, searchBaka, type BakaFilter, type BakaTitle, type KnownIds, type Site } from "./catalogs";
 import * as asura from "./asura";
 import { bakaRating, coverWorks } from "./covers";
 import * as mangabuddy from "./mangabuddy";
@@ -376,7 +376,7 @@ async function ownChapters(key: string, prefix: string, id: string): Promise<Sou
  * of AniList's own results for the same search: a source title going by one of them is already
  * listed there. MangaBuddy and MangaDex also say outright when a title is on AniList.
  */
-export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>, adult = false): Promise<ExternalHit[]> {
+export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>, adult = false, bakaTitles?: BakaTitle[]): Promise<ExternalHit[]> {
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
@@ -391,7 +391,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
     novel ? [] : settle(mangafire.searchTitles(q)),
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
-    novel ? [] : settle(searchBaka(q, 20, adult)),
+    bakaTitles ?? (novel ? [] : await settle(searchBaka(q, 20, adult))),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -469,4 +469,46 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     seen.add(k);
     return true;
   });
+}
+
+/** The search page's filters, as far as MangaBaka can apply them. */
+export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; year?: number; sort?: string; page: number; adult: boolean; novel: boolean };
+
+const BAKA_TYPE: Record<string, string> = { MANGA: "manga", MANHWA: "manhwa", MANHUA: "manhua", NOVEL: "novel" };
+const BAKA_STATUS: Record<string, string> = { RELEASING: "releasing", FINISHED: "completed", HIATUS: "hiatus", CANCELLED: "cancelled", NOT_YET_RELEASED: "upcoming" };
+const BAKA_SORT: Record<string, string> = {
+  POPULARITY_DESC: "popularity_desc",
+  TRENDING_DESC: "trending_7d",
+  SCORE_DESC: "score_desc",
+  START_DATE_DESC: "published_start_date_desc",
+  START_DATE: "published_start_date_asc",
+  TITLE_ROMAJI: "name_asc",
+  TITLE_ENGLISH: "name_asc",
+  TITLE_ROMAJI_DESC: "name_desc",
+  CHAPTERS_DESC: "chapters_desc",
+};
+
+/**
+ * Manga and manhwa from outside AniList for a search page: MangaBaka browsed with the page's filters
+ * (type, status, genre, sort, page), plus — for a name search on the first page — every site's own search.
+ * Titles AniList already shows (by name; and, when filtering without a name, any it links) are left out.
+ */
+export async function browseExternal(b: Browse, onAniList: Set<string>): Promise<{ hits: ExternalHit[]; hasNext: boolean }> {
+  const filter: BakaFilter = {
+    type: b.formats.length === 1 ? BAKA_TYPE[b.formats[0]] : undefined,
+    status: b.status ? BAKA_STATUS[b.status] : undefined,
+    genre: b.genres.filter((g) => g !== "Adult")[0]?.toLowerCase().replace(/ /g, "_").replace(/_of_/, "_of_"),
+    sort: b.sort ? BAKA_SORT[b.sort] : b.q ? undefined : "popularity_desc",
+    page: b.page,
+  };
+  const baka = await withTimeout(browseBaka(b.q ?? "", b.adult, filter), 8000, "baka browse").catch(() => ({ titles: [] as BakaTitle[], hasNext: false }));
+  const titles = b.year ? baka.titles.filter((t) => t.year === b.year) : baka.titles;
+  if (b.q && b.page === 1) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
+  const hits: ExternalHit[] = [];
+  for (const t of titles) {
+    // Filtering without a name: anything MangaBaka links to AniList is on AniList's own pages.
+    if (t.anilistId || t.names.some((n) => onAniList.has(norm(n)))) continue;
+    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format });
+  }
+  return { hits, hasNext: baka.hasNext };
 }

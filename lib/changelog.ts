@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "Manga and manhwa from other sources are mixed into manga search results: MangaBaka's catalogue follows the filters you pick (format, status, genre, sort, page) even without typing a name, and a name search also adds MangaPill, MangaKatana, MangaBuddy, WeebCentral and the rest.",
       "The Score filter is now a two-handle Average Score slider (Min / Max, 0–100) instead of a list of minimums.",
       "Search shows how many titles matched (like \"67,332 titles\") next to the page number.",
       "Hard-sub servers that don't really have an episode are no longer offered for it: Sun H-Sub now lists only the episodes it actually has, and AnimeGG no longer picks the dubbed copy of a show (it had no video), which is why some episodes failed and switched servers.",
