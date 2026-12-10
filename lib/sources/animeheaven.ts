@@ -238,15 +238,34 @@ export const animeHeavenProvider: SourceProvider = {
     if (quick?.file && /^https:\/\/[a-z0-9]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;=]+$/i.test(quick.file)) {
       return { sources: [{ url: await videoLink(quick.file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
     }
-    const hit = await findShow(anime);
-    if (!hit) return null;
-    const show = await page(hit.path, 600);
-    const key = show ? episodeKey(show, episode) : null;
-    if (!key) return null;
-    const gate = await page("gate.php", 0, `key=${key}`);
-    const urls = gate ? videoCandidates(gate, key) : [];
-    const file = urls.length ? await playableFile(urls) : null;
-    if (!file) return null;
-    return { sources: [{ url: await videoLink(file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
+    return legacyStream(anime, episode);
   },
 };
+
+/** The step-by-step lookup from the Worker itself (raw sockets): the fallback, and the "before" in the speed check. */
+async function legacyStream(anime: AnimeRef, episode: number): Promise<Stream | null> {
+  const hit = await findShow(anime);
+  if (!hit) return null;
+  const show = await page(hit.path, 600);
+  const key = show ? episodeKey(show, episode) : null;
+  if (!key) return null;
+  const gate = await page("gate.php", 0, `key=${key}`);
+  const urls = gate ? videoCandidates(gate, key) : [];
+  const file = urls.length ? await playableFile(urls) : null;
+  if (!file) return null;
+  return { sources: [{ url: await videoLink(file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
+}
+
+/**
+ * Times both ways of finding one AnimeHeaven episode (for /api/health): the Render service's single call, and the
+ * old chain run from the Worker. Reports how long each took and whether it found a file, never the file itself.
+ */
+export async function timeLookups(anime: AnimeRef, episode: number) {
+  const titles = titlesOf(anime).slice(0, 4);
+  const t0 = Date.now();
+  const quick = await relayJson<{ file: string | null }>("/aheaven", { op: "resolve", titles, episode }, 30_000);
+  const quickMs = Date.now() - t0;
+  const t1 = Date.now();
+  const old = await legacyStream(anime, episode).catch(() => null);
+  return { render: { ms: quickMs, found: !!quick?.file }, workerChain: { ms: Date.now() - t1, found: !!old } };
+}

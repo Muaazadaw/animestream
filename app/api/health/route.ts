@@ -1,5 +1,7 @@
 import { NextResponse } from "next/server";
 import { anilistEndpoint } from "@/lib/anilist-endpoint";
+import { timeLookups } from "@/lib/sources/animeheaven";
+import { animeRef } from "@/lib/sources";
 import { searchTitles as searchMangaFire } from "@/lib/manga/mangafire";
 import { homeRelayConfigured, relayConfigured, relayed } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
@@ -79,7 +81,19 @@ export async function GET() {
     return { titles: hits.length, home: homeRelayConfigured(), render: relayConfigured() };
   });
 
+  // AnimeHeaven: how long finding one episode takes the new way (one call to Render) and the old way (step by step from the Worker).
+  const heaven = new URL(req.url).searchParams.has("aheaven")
+    ? await timed(async () => {
+        const anime = await animeRef(125367);
+        if (!anime) return null;
+        const first = await timeLookups(anime, 8);
+        const second = await timeLookups(anime, 8);
+        return { first, second };
+      })
+    : null;
+
   return NextResponse.json({
+    ...(heaven ? { animeheaven: "value" in heaven ? heaven.value : { error: heaven.error } } : {}),
     mangafire: { ms: mangafire.ms, ...("value" in mangafire ? mangafire.value : { error: mangafire.error }) },
     storage: configured ? "redis" : "file",
     redis,
