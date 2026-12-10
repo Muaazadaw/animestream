@@ -356,7 +356,7 @@ export type SearchParams = {
   minScore?: number;
   /** Manga only: at least this many chapters. */
   minChapters?: number;
-  /** Manga only: list the adult (18+) titles instead of hiding them. */
+  /** Manga only: list the adult (18+) titles instead of hiding them (the Adult genre; see ADULT_GENRE). */
   adult?: boolean;
   sort?: string;
   page?: number;
@@ -383,7 +383,10 @@ function comicFormats(formats: string[] = [], country?: string): { formats: stri
 export const SEARCH_PER_PAGE = 28;
 
 /** The search filters kept in the URL (besides q / type / page). */
-export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters", "adult"];
+export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters"];
+
+/** Picking this genre in a manga search lists the adult (18+) titles, which stay hidden otherwise. */
+export const ADULT_GENRE = "Adult";
 
 /** The search query and its variables, shared by the server page and its in-browser fallback. */
 export function searchAnimeRequest(p: SearchParams) {
@@ -403,7 +406,8 @@ export function searchAnimeRequest(p: SearchParams) {
     variables: {
       type: p.type ?? "ANIME",
       search: p.search || undefined,
-      genres: p.genres?.length ? p.genres : undefined,
+      // "Adult" isn't an AniList genre: it only switches the search to adult titles.
+      genres: p.genres?.filter((g) => g !== ADULT_GENRE).length ? p.genres.filter((g) => g !== ADULT_GENRE) : undefined,
       tags: p.tags?.length ? p.tags : undefined,
       formats: fc.formats.length ? fc.formats : undefined,
       status: p.status || undefined,

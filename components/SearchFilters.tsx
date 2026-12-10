@@ -2,7 +2,7 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { SEARCH_FILTER_KEYS } from "@/lib/anilist";
+import { ADULT_GENRE, SEARCH_FILTER_KEYS } from "@/lib/anilist";
 import { Icon } from "./Menu";
 
 export type FilterValues = Record<string, string>;
@@ -175,19 +175,7 @@ export default function SearchFilters({
               onChange={(v) => set("chapters", v)}
             />
           )}
-          {values.type === "manga" ? (
-            // Adult (18+) manga stay hidden everywhere unless this is on; then only they are listed.
-            <button
-              type="button"
-              className={`sfilters__adult ${values.adult === "1" ? "is-on" : ""}`}
-              aria-pressed={values.adult === "1"}
-              onClick={() => set("adult", values.adult === "1" ? "" : "1")}
-            >
-              18+
-            </button>
-          ) : (
-            <span className="sfilters__note">Non-adult only</span>
-          )}
+          <span className="sfilters__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
         </div>
       ) : null}
     </div>

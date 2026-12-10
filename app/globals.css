@@ -1442,8 +1442,6 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 .sfilters__tool { display: grid; place-items: center; width: 40px; height: 38px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); cursor: pointer; }
 .sfilters__tool:hover:not(:disabled) { color: var(--text); border-color: var(--accent-2); }
 .sfilters__tool:disabled { opacity: 0.4; cursor: default; }
-.sfilters__adult { align-self: center; height: 34px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg-2); color: var(--muted); font-size: 13px; font-weight: 700; cursor: pointer; }
-.sfilters__adult.is-on { background: #c0334d; border-color: #c0334d; color: #fff; }
 .sfilters__note { align-self: center; font-size: 13px; color: var(--muted); padding: 0 6px; }
 
 .fsel { position: relative; min-width: 0; }
