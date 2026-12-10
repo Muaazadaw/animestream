@@ -116,7 +116,8 @@ export default function Header() {
   // The sign-in, invite and admin screens are full-page cards without the site chrome.
   if (/^\/(gate|admin|settings\/anilist)(\/|$)/.test(pathname)) return null;
   // The manga reader is full screen with its own controls.
-  if (/^\/manga\/\d+\/read\//.test(pathname)) return null;
+  // (Titles that aren't on AniList have keys like "mu-deadpool-2016", not numbers.)
+  if (/^\/manga\/[^/]+\/read\//.test(pathname)) return null;
 
   return (
     <>
