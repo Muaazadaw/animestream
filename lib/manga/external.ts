@@ -50,7 +50,10 @@ export type ExternalManga = {
 };
 
 /** A search result: enough for a card. */
-export type ExternalHit = Pick<ExternalManga, "key" | "title" | "cover" | "format" | "year" | "sourceName">;
+export type ExternalHit = Pick<ExternalManga, "key" | "title" | "cover" | "format" | "year" | "sourceName"> & {
+  /** 0–100, when a database (MangaBaka) rates it. */
+  score?: number | null;
+};
 
 // MangaBuddy's covers want its Referer, like its pages.
 const bdCover = (u?: string | null) => (u && mangabuddy.isCoverUrl(u) ? `/api/manga/image?u=${encodeURIComponent(u)}` : null);
@@ -451,7 +454,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   // opens AniList's page; it is listed here only when AniList's own results didn't include it.
   for (const t of mb) {
     if (known(t.names)) continue;
-    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format });
+    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format, score: t.score });
   }
   // Several sites return loosely related titles for any search ("The Balls of the Elves" for
   // "The Discarded Former Knight…"): keep the ones that carry most of the words asked for.
@@ -517,7 +520,7 @@ export async function browseExternal(b: Browse, onAniList: Set<string>): Promise
   for (const t of titles) {
     // Filtering without a name: anything MangaBaka links to AniList is on AniList's own pages.
     if (t.anilistId || t.names.some((n) => onAniList.has(norm(n)))) continue;
-    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format });
+    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format, score: t.score });
   }
   return { hits, hasNext: baka.hasNext };
 }

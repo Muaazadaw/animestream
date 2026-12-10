@@ -62,7 +62,7 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
   return (
     <>
       {pages.length ? (
-        <div className="latest__grid search-more">
+        <>
           {pages.flatMap((p) => [
             ...p.media.map((m) => {
               const eps = manga ? m.chapters : (m.episodes ?? airedEpisodes(m));
@@ -94,17 +94,17 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
               <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
                 <span className="pcard__img">
                   <Cover src={h.cover} title={h.title} />
+                  {h.score ? <span className="pcard__score">★ {(h.score / 10).toFixed(1)}</span> : null}
                 </span>
                 <span className="chips">
                   <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
                   {h.year ? <span>{h.year}</span> : null}
-                  <span>{h.sourceName}</span>
                 </span>
                 <span className="pcard__title">{h.title}</span>
               </Link>
             )),
           ])}
-        </div>
+        </>
       ) : null}
       {more ? (
         <div ref={sentinel} className="search-more__end" aria-live="polite">

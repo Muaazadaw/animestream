@@ -72,25 +72,24 @@ async function ResultCount({ anilistTotal, browse }: { anilistTotal: number; bro
  */
 async function OffAniList({ browse, names }: { browse: Browse; names: string[] }) {
   const external = (await browseExternal(browse, new Set(names.map(norm))).catch(() => null))?.hits ?? [];
-  if (!external.length) return names.length ? null : <p className="empty">Nothing matched. Try fewer filters.</p>;
+  if (!external.length) return names.length ? null : <p className="empty search-page__none">Nothing matched. Try fewer filters.</p>;
+  // Cards only: they go into the same grid as AniList's, so the rows run on without a gap.
   return (
-    <section className="search-page__off">
-      <div className="latest__grid">
-        {external.map((h) => (
-          <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
-            <span className="pcard__img">
-              <Cover src={h.cover} title={h.title} />
-            </span>
-            <span className="chips">
-              <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
-              {h.year ? <span>{h.year}</span> : null}
-              <span>{h.sourceName}</span>
-            </span>
-            <span className="pcard__title">{h.title}</span>
-          </Link>
-        ))}
-      </div>
-    </section>
+    <>
+      {external.map((h) => (
+        <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
+          <span className="pcard__img">
+            <Cover src={h.cover} title={h.title} />
+            {h.score ? <span className="pcard__score">★ {(h.score / 10).toFixed(1)}</span> : null}
+          </span>
+          <span className="chips">
+            <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
+            {h.year ? <span>{h.year}</span> : null}
+          </span>
+          <span className="pcard__title">{h.title}</span>
+        </Link>
+      ))}
+    </>
   );
 }
 
@@ -283,6 +282,13 @@ export default async function SearchPage({ searchParams }: Props) {
               </Link>
             );
           })}
+          {externalSearch ? (
+            // Streams in after AniList's results, so they don't wait for it.
+            <Suspense fallback={null}>
+              <OffAniList browse={browse} names={aniListNames} />
+            </Suspense>
+          ) : null}
+          {!characterId && !failed ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} /> : null}
         </div>
       ) : (
         <div className="latest__grid">
@@ -304,18 +310,6 @@ export default async function SearchPage({ searchParams }: Props) {
           ))}
         </div>
       )}
-
-      {externalSearch ? (
-        // Streams in after AniList's results, so they don't wait for it.
-        <Suspense fallback={null}>
-          <OffAniList
-            browse={browse}
-            names={aniListNames}
-          />
-        </Suspense>
-      ) : null}
-
-      {media && !characterId && !failed && !empty ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} /> : null}
 
       {!media || characterId ? (page > 1 || hasNext) : false ? (
         <div className="pager">

@@ -2695,3 +2695,16 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .sfgrid .sfilters__tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .sfgrid .sfilters__tool { width: 100%; height: 44px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.07); }
 .sfilters__adultbox { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-size: 13px; }
+/* The sentinel / end notes of the endless scroll sit under the whole grid, not in one cell. */
+.latest__grid > .search-more__end, .latest__grid > .search-more__done, .latest__grid > .search-page__none { grid-column: 1 / -1; }
+/* Average score slider inside the filter grid. */
+.sslider { display: flex; flex-direction: column; gap: 6px; height: 44px; justify-content: center; padding: 0 4px; }
+.sslider__track { position: relative; height: 20px; margin: 0 9px; }
+.sslider__track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
+.sslider__fill { position: absolute; top: 7px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #6d4cff, #a48bff); }
+.sslider__track input { position: absolute; left: -9px; top: 0; width: calc(100% + 18px); height: 20px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+.sslider__track input::-webkit-slider-runnable-track { background: none; }
+.sslider__track input::-moz-range-track { background: none; }
+.sslider__track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: all; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #6d4cff; cursor: grab; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
+.sslider__track input::-moz-range-thumb { pointer-events: all; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #6d4cff; cursor: grab; }
+.sslider__vals { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #7fb4ff; margin: 2px 0 0; }

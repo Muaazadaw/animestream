@@ -118,6 +118,33 @@ function RangeField({
   );
 }
 
+/** The average score as a two-handle slider, 0–100, in the grid like the other filters; applies when a handle is let go. */
+function ScoreSlider({ min, max, onCommit }: { min: number; max: number; onCommit: (min: number, max: number) => void }) {
+  const [lo, setLo] = useState(min);
+  const [hi, setHi] = useState(max);
+  useEffect(() => {
+    setLo(min);
+    setHi(max);
+  }, [min, max]);
+  const commit = () => (lo !== min || hi !== max) && onCommit(lo, hi);
+  return (
+    <div className="ffield">
+      <span className="ffield__label">Average score</span>
+      <div className="sslider">
+        <div className="sslider__track">
+          <span className="sslider__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
+          <input type="range" min={0} max={100} value={lo} aria-label="Minimum score" onChange={(e) => setLo(Math.min(Number(e.target.value), hi))} onPointerUp={commit} onKeyUp={commit} />
+          <input type="range" min={0} max={100} value={hi} aria-label="Maximum score" onChange={(e) => setHi(Math.max(Number(e.target.value), lo))} onPointerUp={commit} onKeyUp={commit} />
+        </div>
+        <div className="sslider__vals">
+          <span>Min: {lo}</span>
+          <span>Max: {hi}</span>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** A filter with its name above it. */
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -226,13 +253,10 @@ export default function SearchFilters({
               placeholders={["From", "To"]}
               onCommit={(f, t) => apply({ ...values, year: "", yearFrom: f, yearTo: t })}
             />
-            <RangeField
-              label="Average score"
-              from={values.score ?? ""}
-              to={values.scoreMax ?? ""}
-              placeholders={["Min", "Max"]}
-              max={100}
-              onCommit={(f, t) => apply({ ...values, score: f, scoreMax: t })}
+            <ScoreSlider
+              min={Number(values.score) || 0}
+              max={Number(values.scoreMax) || 100}
+              onCommit={(a, b) => apply({ ...values, score: a > 0 ? String(a) : "", scoreMax: b < 100 ? String(b) : "" })}
             />
             {values.type === "manga" ? (
               <RangeField

@@ -22,6 +22,8 @@ type Baka = {
   state?: string | null;
   merged_with?: number | null;
   original_language?: string | null;
+  /** MangaBaka's rating, 0–100. */
+  rating?: number | null;
   description?: string | null;
   cover?: { x350?: { x1?: string } | null; raw?: { url?: string } | null } | null;
   genres?: string[] | null;
@@ -57,6 +59,8 @@ export type BakaTitle = {
   mangaupdates: string | null;
   mangadex: string | null;
   mal: string | null;
+  /** MangaBaka's rating, 0–100, or null when it has none. */
+  score: number | null;
 };
 
 function toBakaTitle(b: Baka): BakaTitle {
@@ -80,6 +84,7 @@ function toBakaTitle(b: Baka): BakaTitle {
     mangaupdates: id("manga_updates"),
     mangadex: id("mangadex"),
     mal: id("my_anime_list"),
+    score: typeof b.rating === "number" && b.rating > 0 ? b.rating : null,
   };
 }
 
