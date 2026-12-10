@@ -22,6 +22,14 @@ function refererFor(url: string): string | null {
   if (isMangaBuddyImage(url) || isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
   if (isMangaFireImage(url)) return MANGAFIRE_REFERER;
+  // Covers of MangaBuddy UK and WeebCentral, for the browser-side fallback (components/ImageRescue).
+  try {
+    const u = new URL(url);
+    if (u.protocol === "https:" && /\.(?:webp|jpe?g|png)$/i.test(u.pathname)) {
+      if (/(^|\.)sags2mobile\.com$/i.test(u.hostname)) return "https://mangabuddy1.co.uk/";
+      if (/(^|\.)compsci88\.com$/i.test(u.hostname)) return "https://weebcentral.com/";
+    }
+  } catch {}
   return null;
 }
 

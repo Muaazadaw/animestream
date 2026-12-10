@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "Latest Updates → New shows real times for MangaBuddy UK titles (they all said \"1m ago\" and crowded the top), and a cover that fails to load from MangaBuddy UK or WeebCentral is fetched for you instead of leaving a blank card.",
       "The home banner and the player's loading screen show the show's logo again; the big bold title text is for the show page, and for any show without a logo.",
       "MangaFire is now only a chapter source: titles, covers and Latest Updates come from the other manga sites, and MangaFire's chapters are added to a title's list when it has the same manga (including manga that aren't on AniList), so a MangaFire that's offline never leaves a dead card.",
       "If a cover, banner or logo can't be loaded from AniList or TMDB by your browser, Mayoi now fetches that picture for you instead of leaving a broken image.",

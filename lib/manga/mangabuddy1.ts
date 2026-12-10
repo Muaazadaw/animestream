@@ -34,13 +34,18 @@ export function typeOf(kind: string | null | undefined): string {
   return "Manga";
 }
 
+const SITE_OFFSET_MS = 7 * 3600_000;
+
 /** Newest chapters from the first few latest-updates pages (adult titles, most of them, left out). */
 export async function getLatestItems(pages = 3): Promise<LatestItem[]> {
   const htmls = await Promise.all(Array.from({ length: pages }, (_, i) => get(`/latest-updates${i ? `?page=${i + 1}` : ""}`, 300)));
   const items: LatestItem[] = [];
   for (const card of htmls.flatMap((html) => (html ?? "").split("data-time=").slice(1))) {
     if (/nsfw-overlay|nsfw-blur/.test(card.slice(0, 2500))) continue;
-    const at = card.match(/^"([^"]+)"/)?.[1];
+    const raw = card.match(/^"([^"]+)"/)?.[1];
+    // The site stamps these with its own local time (UTC+7) but writes "Z": read as UTC they land
+    // hours in the future, so every card said "1m ago" and sorted above everything else.
+    const at = raw && Number.isFinite(Date.parse(raw)) ? new Date(Math.min(Date.parse(raw) - SITE_OFFSET_MS, Date.now())).toISOString() : null;
     const title = card.match(/title="([^"]+)"\s+href="https:\/\/mangabuddy1\.co\.uk\/series\/[^"]+"/)?.[1];
     const href = card.match(/href="https:\/\/mangabuddy1\.co\.uk\/series\/([a-z0-9-]+)(?:\.[A-Za-z0-9]+)?"/)?.[1];
     const chapter = card.match(/\/series\/[^"/]+\/(chapter-[a-z0-9-]+)"/)?.[1];

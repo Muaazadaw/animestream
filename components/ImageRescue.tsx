@@ -8,6 +8,8 @@ import { useEffect } from "react";
 // Listens at the document, so every <img> on every page is covered without touching each one.
 
 const HOSTS = new Set(["s4.anilist.co", "image.tmdb.org"]);
+// Manga sources' covers: the same retry, through the manga image route (it sends their Referer).
+const MANGA_HOST = /(^|\.)(?:sags2mobile|compsci88)\.com$/i;
 
 export default function ImageRescue() {
   useEffect(() => {
@@ -20,12 +22,13 @@ export default function ImageRescue() {
       } catch {
         return;
       }
-      if (!HOSTS.has(url.hostname)) return;
+      const manga = MANGA_HOST.test(url.hostname);
+      if (!HOSTS.has(url.hostname) && !manga) return;
       img.dataset.rescued = "1";
       // A responsive image (srcset) would pick the same failing address again.
       img.removeAttribute("srcset");
       img.removeAttribute("sizes");
-      img.src = `/api/cover?u=${encodeURIComponent(url.href)}`;
+      img.src = `${manga ? "/api/manga/image" : "/api/cover"}?u=${encodeURIComponent(url.href)}`;
     };
     // Image errors don't bubble, but they can be caught on the way down.
     document.addEventListener("error", onError, true);
