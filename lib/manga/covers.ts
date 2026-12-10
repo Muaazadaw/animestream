@@ -5,7 +5,7 @@
 // up by the title's name and kept (lib/cache.ts), so each name is asked about once.
 
 import { cached } from "../cache";
-import { catalogInfo } from "./catalogs";
+import { catalogInfo, searchBaka } from "./catalogs";
 import { norm } from "./text";
 
 /**
@@ -26,6 +26,25 @@ export async function coverWorks(url: string | null | undefined): Promise<boolea
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether the databases consider a title safe, adult (18+), or don't know it. A site that doesn't
+ * mark its adult titles (MangaBuddy UK's doujinshi) shows up as "unknown": nothing lists it, so it
+ * is treated as adult and only appears in an adult search. Looked up once per name and kept.
+ */
+export function bakaRating(name: string): Promise<"safe" | "adult" | "unknown"> {
+  const key = `manga:rating:${norm(name).slice(0, 120)}`;
+  const same = (n: string[]) => n.some((x) => norm(x) === norm(name));
+  return cached(
+    key,
+    { fresh: 14 * 86400, keep: 60 * 86400, freshFor: (r) => (r === "unknown" ? 86400 : 14 * 86400), persist: (r) => r !== "unknown" },
+    async (): Promise<"safe" | "adult" | "unknown"> => {
+      if ((await searchBaka(name, 8, false).catch(() => [])).some((t) => same(t.names))) return "safe";
+      if ((await searchBaka(name, 8, true).catch(() => [])).some((t) => same(t.names))) return "adult";
+      return "unknown";
+    },
+  ).catch(() => "unknown" as const);
 }
 
 /** A cover for this title from MangaBaka or MangaUpdates, by name, or null. */

@@ -8,7 +8,7 @@
 import * as atsumaru from "./atsumaru";
 import { catalogInfo, getBaka, searchBaka, type KnownIds, type Site } from "./catalogs";
 import * as asura from "./asura";
-import { coverWorks } from "./covers";
+import { bakaRating, coverWorks } from "./covers";
 import * as mangabuddy from "./mangabuddy";
 import * as mangabuddy1 from "./mangabuddy1";
 import * as mangadex from "./mangadex";
@@ -273,8 +273,6 @@ export async function getExternal(key: string): Promise<ExternalManga | null> {
     coverWorks(src.cover),
   ]);
   const anilistId = src.anilistId ?? info?.anilistId ?? null;
-  // Adult titles stay hidden, as AniList's are (unless they're on AniList, where the page goes).
-  if (adult && !anilistId) return null;
   return {
     ...src,
     anilistId,
@@ -378,7 +376,7 @@ async function ownChapters(key: string, prefix: string, id: string): Promise<Sou
  * of AniList's own results for the same search: a source title going by one of them is already
  * listed there. MangaBuddy and MangaDex also say outright when a title is on AniList.
  */
-export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>): Promise<ExternalHit[]> {
+export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>, adult = false): Promise<ExternalHit[]> {
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
@@ -393,31 +391,32 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
     novel ? [] : settle(mangafire.searchTitles(q)),
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
-    novel ? [] : settle(searchBaka(q, 20)),
+    novel ? [] : settle(searchBaka(q, 20, adult)),
   ]);
 
   const hits: ExternalHit[] = [];
-  // Adult titles stay hidden, as AniList's are. MangaBuddy's and Atsumaru's searches don't
+  // Adult (18+) titles stay hidden, as AniList's are, unless this is an adult search: then they are all
+  // that is listed (the sites that don't carry adult titles add nothing). MangaBuddy's and Atsumaru's searches don't
   // include their AniList links: look at the details of the ones left.
-  const bdLeft = bd.filter((t) => !t.is_adult && !known([t.name, ...names(t.alt_names)])).slice(0, 8);
+  const bdLeft = bd.filter((t) => !!t.is_adult === adult && !known([t.name, ...names(t.alt_names)])).slice(0, 8);
   const atLeft = at
-    .filter((t) => (t.medium === "Novel") === novel && !t.isAdult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]))
+    .filter((t) => (t.medium === "Novel") === novel && !!t.isAdult === adult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]))
     .slice(0, 8);
   const [bdFull, atFull] = await Promise.all([
     Promise.all(bdLeft.map((t) => mangabuddy.getTitle(t.id).catch(() => null))),
     Promise.all(atLeft.map((t) => atsumaru.getTitle(t.id).catch(() => null))),
   ]);
   bdLeft.forEach((t, i) => {
-    if (bdFull[i] && (mangabuddy.anilistIdOf(bdFull[i]!) || bdFull[i]!.is_adult)) return;
+    if (bdFull[i] && (mangabuddy.anilistIdOf(bdFull[i]!) || !!bdFull[i]!.is_adult !== adult)) return;
     const genres = names(t.genres);
     hits.push({ key: `bd-${t.id}`, title: t.name, cover: bdCover(t.cover), year: yearOf(t.release_date), sourceName: "MangaBuddy", format: formatOf(genres.find((g) => /manhwa|manhua/i.test(g))).format });
   });
-  for (const t of md) {
+  for (const t of adult ? [] : md) {
     if (t.anilistId || known([t.title, ...t.altTitles])) continue;
     hits.push({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format });
   }
   for (const [i, t] of atLeft.entries()) {
-    if (atFull[i]?.anilistId || atFull[i]?.isAdult) continue;
+    if (atFull[i]?.anilistId || !!atFull[i]?.isAdult !== adult) continue;
     hits.push({
       key: `${novel ? "an" : "at"}-${t.id}`,
       title: t.englishTitle || t.title,
@@ -428,20 +427,24 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     });
   }
   // The scraped sites don't say what's on AniList: anything going by one of AniList's names is.
-  for (const t of mp.slice(0, 8)) {
+  for (const t of adult ? [] : mp.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });
   }
-  for (const t of mk.slice(0, 8)) {
+  for (const t of adult ? [] : mk.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `mk-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaKatana", format: "MANGA" });
   }
-  for (const t of mu.slice(0, 8)) {
-    if (known([t.title])) continue;
+  // MangaBuddy UK doesn't mark its adult titles: a title the databases call safe is listed as normal; one
+  // they call adult or don't know at all (its doujinshi) only in an adult search.
+  const muLeft = mu.slice(0, 8).filter((t) => !known([t.title]));
+  const muRating = await Promise.all(muLeft.map((t) => bakaRating(t.title)));
+  muLeft.forEach((t, i) => {
+    if ((muRating[i] !== "safe") !== adult) return;
     hits.push({ key: `mu-${t.slug}`, title: t.title, cover: t.image ?? null, year: null, sourceName: "MangaBuddy UK", format: formatOf(t.kind).format });
-  }
-  for (const t of wc.slice(0, 8)) {
+  });
+  for (const t of adult ? [] : wc.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
   }
-  for (const t of mf.slice(0, 10)) {
+  for (const t of adult ? [] : mf.slice(0, 10)) {
     if (!known([t.title])) hits.push({ key: `mf-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaFire", format: formatOf(t.type).format });
   }
   // MangaBaka's entries last (a title a site already listed keeps that site's card). One AniList has

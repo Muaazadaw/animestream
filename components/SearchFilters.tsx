@@ -175,7 +175,19 @@ export default function SearchFilters({
               onChange={(v) => set("chapters", v)}
             />
           )}
-          <span className="sfilters__note">Non-adult only</span>
+          {values.type === "manga" ? (
+            // Adult (18+) manga stay hidden everywhere unless this is on; then only they are listed.
+            <button
+              type="button"
+              className={`sfilters__adult ${values.adult === "1" ? "is-on" : ""}`}
+              aria-pressed={values.adult === "1"}
+              onClick={() => set("adult", values.adult === "1" ? "" : "1")}
+            >
+              18+
+            </button>
+          ) : (
+            <span className="sfilters__note">Non-adult only</span>
+          )}
         </div>
       ) : null}
     </div>

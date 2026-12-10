@@ -84,17 +84,21 @@ function toBakaTitle(b: Baka): BakaTitle {
 }
 
 const SAFE_RATINGS = new Set(["safe", "suggestive"]);
+const ADULT_RATINGS = new Set(["erotica", "pornographic"]);
 
 /** MangaBaka's search: every manga it knows (hundreds of thousands), minus adult ones and merged duplicates. */
-export async function searchBaka(q: string, limit = 20): Promise<BakaTitle[]> {
+export async function searchBaka(q: string, limit = 20, adult = false): Promise<BakaTitle[]> {
   const res = await json<{ data?: Baka[] }>(`https://api.mangabaka.org/v1/series/search?q=${encodeURIComponent(q)}&limit=${limit}`);
-  return (res?.data ?? []).filter((b) => !b.merged_with && (b.state ?? "active") === "active" && SAFE_RATINGS.has(b.content_rating ?? "safe")).map(toBakaTitle);
+  // Adult (erotica / pornographic) titles only when asked for; otherwise only the safe ones.
+  const ok = adult ? ADULT_RATINGS : SAFE_RATINGS;
+  return (res?.data ?? []).filter((b) => !b.merged_with && (b.state ?? "active") === "active" && ok.has(b.content_rating ?? "safe")).map(toBakaTitle);
 }
 
 /** One MangaBaka title by id, or null (adult ones too: they stay hidden). */
 export async function getBaka(id: number | string): Promise<BakaTitle | null> {
   const b = await bakaById(id);
-  return b && SAFE_RATINGS.has(b.content_rating ?? "safe") ? toBakaTitle(b) : null;
+  // Adult ones open too (they're only listed by an adult search); nothing else links to them.
+  return b ? toBakaTitle(b) : null;
 }
 
 /** The MangaBaka entry for a title: the one with this AniList id, else one going by one of these names. */

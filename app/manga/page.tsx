@@ -7,7 +7,7 @@ import { cached } from "@/lib/cache";
 import { getLatestChapters, type LatestChapter } from "@/lib/manga/mangadex";
 import { getLatestItems as getAsuraLatest } from "@/lib/manga/asura";
 import { recentlyAdded as atsumaruRecentlyAdded } from "@/lib/manga/atsumaru";
-import { coverWorks, fallbackCover } from "@/lib/manga/covers";
+import { bakaRating, coverWorks, fallbackCover } from "@/lib/manga/covers";
 import { matchLatest, type LatestItem as ScrapedItem } from "@/lib/manga/latest";
 import { getLatestItems as getMangaKatanaLatest } from "@/lib/manga/mangakatana";
 import { hotChapters, trendingTitles, type FeedCard } from "@/lib/manga/mangabuddy";
@@ -105,9 +105,11 @@ function mangaFeed(): Promise<Feed> {
     }));
     // A source's cover address that doesn't load (MangaBuddy UK has many) is swapped for the
     // title's cover on MangaBaka / MangaUpdates, looked up once per name and kept.
+    // MangaBuddy UK doesn't mark its adult titles, so one that no database calls safe is dropped (adult search only).
     const fixed = await orFallback(
       Promise.all(
         elsewhere.map(async (c, n) => {
+          if (c.href.startsWith("/manga/mu-") && (await bakaRating(c.title)) !== "safe") return null;
           if (await coverWorks(c.cover)) return c;
           // Only the first few lookups per rebuild: the rest are picked up on the next ones.
           const cover = n < 40 ? await fallbackCover(c.title) : null;
@@ -115,9 +117,10 @@ function mangaFeed(): Promise<Feed> {
         }),
       ),
       9000,
-      elsewhere,
+      // (if this is too slow, MangaBuddy UK's unrated titles are left out rather than shown unchecked)
+      elsewhere.filter((c) => !c.href.startsWith("/manga/mu-")) as (FeedCard | null)[],
       "fallback covers",
-    );
+    ).then((list) => list.filter((c): c is FeedCard => !!c));
     const fresh = [...onAniList, ...fixed].sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
     // An empty feed (every source down) isn't worth keeping: throwing keeps the last good one.
     if (!home.trending.length && !fresh.length) throw new Error("manga home: nothing loaded");

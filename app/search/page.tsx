@@ -59,8 +59,8 @@ const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
  * Manga searches also list titles that aren't on AniList, read straight from a source (first
  * page only); AniList's own results' names tell which titles are already listed above.
  */
-async function OffAniList({ q, novel, names }: { q: string; novel: boolean; names: string[] }) {
-  const external = await searchExternal(q, novel, new Set(names.map(norm))).catch(() => []);
+async function OffAniList({ q, novel, names, adult }: { q: string; novel: boolean; names: string[]; adult: boolean }) {
+  const external = await searchExternal(q, novel, new Set(names.map(norm)), adult).catch(() => []);
   if (!external.length) return names.length ? null : <p className="empty">Nothing matched. Try fewer filters.</p>;
   return (
     <section className="search-page__off">
@@ -124,6 +124,8 @@ export default async function SearchPage({ searchParams }: Props) {
     country: sp.country,
     minScore: Number(sp.score) || undefined,
     minChapters: manga ? Number(sp.chapters) || undefined : undefined,
+    // Adult (18+) manga only appear when the Adult filter is on.
+    adult: manga && sp.adult === "1",
     sort: sp.sort,
     page,
   };
@@ -299,7 +301,7 @@ export default async function SearchPage({ searchParams }: Props) {
       {externalSearch ? (
         // Streams in after AniList's results, so they don't wait for it.
         <Suspense fallback={null}>
-          <OffAniList q={sp.q!} novel={novelSearch} names={aniListNames} />
+          <OffAniList q={sp.q!} novel={novelSearch} names={aniListNames} adult={sp.adult === "1"} />
         </Suspense>
       ) : null}
 
