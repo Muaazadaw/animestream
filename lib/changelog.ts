@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "The home page's Latest Episodes fills every row: a page holds whole rows for however many columns your screen has (it pulls in more episodes instead of leaving a half-empty last row).",
       "Manga search results run on in one grid with no gaps, cards no longer say which site they came from, titles from MangaBaka show its rating (★), and Average score is a slider again.",
       "MangaFire works again (its newest chapters join Latest Updates, its titles show in search, and its chapters and pages load), and AniList requests are shared between two connections so the site hits AniList's limit far less often.",
       "The search filters are one tidy grid with each filter's name above it (Genres, Tags, Format, Status, Sort by, Reset / Collapse, then Release year, Average score, Chapters or Season, Source, Country, Adult content).",

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   prettyEnum,
   statusDot,
@@ -16,6 +16,7 @@ import { Icon } from "./Menu";
 
 const STATUS = listStatuses(false);
 
+/** About how many cards a page holds; the exact number is whole rows of however many columns the grid has. */
 const PER_PAGE = 21;
 
 function ago(airingAt: number) {
@@ -40,8 +41,25 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
     return () => window.removeEventListener(STORAGE_EVENT, sync);
   }, []);
 
-  const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
-  const shown = items.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
+  // How many columns the grid has right now (it depends on the screen and the side column), so a page is
+  // whole rows and the last row is never left half empty.
+  const grid = useRef<HTMLDivElement>(null);
+  const [cols, setCols] = useState(7);
+  useEffect(() => {
+    const el = grid.current;
+    if (!el) return;
+    const measure = () => setCols(Math.max(1, getComputedStyle(el).gridTemplateColumns.split(" ").filter(Boolean).length));
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const perPage = cols * Math.max(3, Math.round(PER_PAGE / cols));
+  const pages = Math.max(1, Math.ceil(items.length / perPage));
+  // The last page shows the final full page's worth (it overlaps the one before) rather than a short row.
+  const start = Math.min(page * perPage, Math.max(0, items.length - perPage));
+  const slice = items.slice(start, start + perPage);
+  const shown = slice.length >= perPage ? slice : slice.slice(0, Math.floor(slice.length / cols) * cols || slice.length);
 
   return (
     <section className="latest">
@@ -69,7 +87,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
           </div>
         ) : null}
       </div>
-      <div className="latest__grid">
+      <div className="latest__grid" ref={grid}>
         {shown.map(({ media: m, episode, airingAt }) => {
           const status = STATUS.find((st) => st.id === listed.get(m.id));
           return (
