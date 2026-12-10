@@ -23,7 +23,7 @@ async function timed<T>(fn: () => Promise<T>): Promise<{ ms: number; value?: T; 
   }
 }
 
-export async function GET() {
+export async function GET(req: Request) {
   const configured = hasRedis();
 
   let redis: Record<string, unknown> = { configured, used: false };
