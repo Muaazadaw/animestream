@@ -67,8 +67,11 @@ const postInflight = new Map();
 // up its share of AniList's per-minute allowance; the proxy's own allowance takes the overflow.
 const lanes = [{ name: "direct", busyUntil: 0, hits: [], fetch: (u, i) => fetch(u, i) }];
 if (proxyAgent) lanes.push({ name: "proxy", busyUntil: 0, hits: [], fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) });
-// How many AniList requests one lane sends per minute before the next lane takes over (AniList allows ~30 right now).
-const LANE_BUDGET = Number(process.env.ANILIST_LANE_BUDGET) || 24;
+// How many AniList requests one lane sends per minute before the next lane takes over: AniList's normal limit is
+// 90 a minute per address. If AniList is enforcing less (it has dropped to 30 for days), the first 429 pulls a lane's
+// budget down to what it had managed, and it creeps back up by 10 each quiet minute.
+const LANE_BUDGET = Number(process.env.ANILIST_LANE_BUDGET) || 90;
+for (const l of lanes) Object.assign(l, { budget: LANE_BUDGET, raisedAt: 0, limitedAt: 0 });
 
 const used = (lane) => {
   const cut = Date.now() - 60_000;
@@ -79,7 +82,13 @@ const used = (lane) => {
 /** The first lane that isn't cooling off and has room in this minute; else the one with the most room. */
 function pickLane() {
   const now = Date.now();
-  for (const l of lanes) if (l.busyUntil <= now && used(l) < LANE_BUDGET) return l;
+  for (const l of lanes) {
+    if (l.budget < LANE_BUDGET && now - l.limitedAt > 60_000 && now - l.raisedAt > 60_000) {
+      l.budget = Math.min(LANE_BUDGET, l.budget + 10);
+      l.raisedAt = now;
+    }
+    if (l.busyUntil <= now && used(l) < l.budget) return l;
+  }
   const sooner = (a, b) => (a.busyUntil !== b.busyUntil ? (a.busyUntil < b.busyUntil ? a : b) : used(a) <= used(b) ? a : b);
   return lanes.reduce(sooner);
 }
@@ -183,7 +192,12 @@ async function sendUpstream(body, auth) {
       if ((upstream.status === 429 || upstream.status >= 500) && attempt < MAX_ATTEMPTS) {
         await upstream.body?.cancel();
         const wait = Math.min(waitHint(upstream, attempt), MAX_WAIT_MS);
-        if (upstream.status === 429) lane.busyUntil = Math.max(lane.busyUntil, Date.now() + wait);
+        if (upstream.status === 429) {
+          lane.busyUntil = Math.max(lane.busyUntil, Date.now() + wait);
+          // What this lane had managed in the last minute is about what AniList allows it right now.
+          lane.budget = Math.max(10, Math.min(lane.budget, used(lane) - 1));
+          lane.limitedAt = Date.now();
+        }
         console.log(`[anilist-proxy] ${lane.name} ${upstream.status}, retrying in ${Math.round(wait)}ms (attempt ${attempt})`);
         failure = null;
         // The other lane may be free right now: no need to wait for this one.
