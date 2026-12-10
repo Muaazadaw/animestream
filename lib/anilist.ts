@@ -397,7 +397,7 @@ export function searchAnimeRequest(p: SearchParams) {
             $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int,
             $minChapters: Int, $adult: Boolean, $sort: [MediaSort], $page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
-        pageInfo { hasNextPage currentPage }
+        pageInfo { hasNextPage currentPage total }
         media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $formats, status: $status,
               seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin: $country,
               averageScore_greater: $minScore, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } }
@@ -442,7 +442,7 @@ export function searchOrder(media: MediaCard[], p: Pick<SearchParams, "search" |
 
 export async function searchAnime(p: SearchParams) {
   const request = searchAnimeRequest(p);
-  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number }; media: MediaCard[] } }>(
+  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number; total?: number }; media: MediaCard[] } }>(
     request.query,
     request.variables,
     600,

@@ -149,6 +149,8 @@ export default async function SearchPage({ searchParams }: Props) {
   const externalSearch = !!(manga && sp.q && page === 1 && !characterId);
   const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
+  // How many titles the search matched on AniList (the off-AniList matches below it aren't counted).
+  const total = anime && "pageInfo" in anime ? (anime.pageInfo as { total?: number }).total ?? 0 : 0;
   // With the off-AniList search still to come, "nothing matched" is its call (see OffAniList).
   const empty = !failed && (media ? anime?.media.length === 0 : people?.people.length === 0) && !externalSearch;
   const thisYear = currentSeason().year;
@@ -237,7 +239,9 @@ export default async function SearchPage({ searchParams }: Props) {
       ) : null}
 
       <div className="search-page__bar">
-        <span className="muted">Page {page}</span>
+        <span className="muted">
+          {total ? `${total.toLocaleString("en-US")} titles · ` : ""}Page {page}
+        </span>
         {pager}
       </div>
 
