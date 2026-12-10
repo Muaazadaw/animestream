@@ -354,6 +354,8 @@ export type SearchParams = {
   country?: string;
   /** Minimum average score, 0–100. */
   minScore?: number;
+  /** Maximum average score, 0–100. */
+  maxScore?: number;
   /** Manga only: at least this many chapters. */
   minChapters?: number;
   /** Manga only: list the adult (18+) titles instead of hiding them (the Adult genre; see ADULT_GENRE). */
@@ -383,7 +385,7 @@ function comicFormats(formats: string[] = [], country?: string): { formats: stri
 export const SEARCH_PER_PAGE = 28;
 
 /** The search filters kept in the URL (besides q / type / page). */
-export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters"];
+export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "year", "sort", "source", "country", "score", "season", "chapters", "scoreMax"];
 
 /** Picking this genre in a manga search lists the adult (18+) titles, which stay hidden otherwise. */
 export const ADULT_GENRE = "Adult";
@@ -394,13 +396,13 @@ export function searchAnimeRequest(p: SearchParams) {
   const fc = comicFormats(p.formats, p.country);
   return {
     query: `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $status: MediaStatus,
-            $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int,
+            $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int, $maxScore: Int,
             $minChapters: Int, $adult: Boolean, $sort: [MediaSort], $page: Int, $perPage: Int) {
       Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage currentPage total }
         media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $formats, status: $status,
               seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin: $country,
-              averageScore_greater: $minScore, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } }
+              averageScore_greater: $minScore, averageScore_lesser: $maxScore, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } }
       }
     }`,
     variables: {
@@ -417,6 +419,8 @@ export function searchAnimeRequest(p: SearchParams) {
       source: p.source || undefined,
       country: fc.country || undefined,
       minScore: p.minScore || undefined,
+      // averageScore_lesser is "below", so one more than the chosen top.
+      maxScore: p.maxScore && p.maxScore < 100 ? p.maxScore + 1 : undefined,
       // chapters_greater is "more than", so one less than the minimum.
       minChapters: p.minChapters ? p.minChapters - 1 : undefined,
       adult: !!p.adult,

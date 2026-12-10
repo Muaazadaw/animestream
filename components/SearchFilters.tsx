@@ -71,6 +71,66 @@ function MultiSelect({
   );
 }
 
+/** Two-handle slider for the average score, 0–100 (Min / Max); applies when a handle is let go. */
+function ScoreRange({ min, max, onCommit }: { min: number; max: number; onCommit: (min: number, max: number) => void }) {
+  const [open, setOpen] = useState(false);
+  const [lo, setLo] = useState(min);
+  const [hi, setHi] = useState(max);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    setLo(min);
+    setHi(max);
+  }, [min, max]);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    return () => document.removeEventListener("mousedown", onDown);
+  }, [open]);
+  const set = min > 0 || max < 100;
+  const commit = () => onCommit(lo, hi);
+  return (
+    <div className={`fsel ${open ? "is-open" : ""} ${set ? "is-set" : ""}`} ref={ref}>
+      <button type="button" className="fsel__btn" onClick={() => setOpen(!open)}>
+        <span>{set ? `Score ${min}–${max}` : "Score"}</span>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open ? (
+        <div className="fsel__pop srange">
+          <div className="srange__title">Average Score</div>
+          <div className="srange__track">
+            <span className="srange__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={lo}
+              aria-label="Minimum score"
+              onChange={(e) => setLo(Math.min(Number(e.target.value), hi))}
+              onPointerUp={commit}
+              onKeyUp={commit}
+            />
+            <input
+              type="range"
+              min={0}
+              max={100}
+              value={hi}
+              aria-label="Maximum score"
+              onChange={(e) => setHi(Math.max(Number(e.target.value), lo))}
+              onPointerUp={commit}
+              onKeyUp={commit}
+            />
+          </div>
+          <div className="srange__vals">
+            <span>Min: {lo}</span>
+            <span>Max: {hi}</span>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function Select({ label, options, value, onChange }: { label: string; options: Option[]; value: string; onChange: (v: string) => void }) {
   return (
     <label className={`fsel fsel--native ${value ? "is-set" : ""}`}>
@@ -158,11 +218,10 @@ export default function SearchFilters({
         <div className="sfilters__row">
           <Select label="Source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
           <Select label="Country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
-          <Select
-            label="Score"
-            options={[90, 80, 70, 60, 50].map((n) => ({ value: String(n), label: `${n}%+` }))}
-            value={values.score ?? ""}
-            onChange={(v) => set("score", v)}
+          <ScoreRange
+            min={Number(values.score) || 0}
+            max={Number(values.scoreMax) || 100}
+            onCommit={(a, b) => apply({ ...values, score: a > 0 ? String(a) : "", scoreMax: b < 100 ? String(b) : "" })}
           />
           {seasons.length ? (
             <Select label="Season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} />

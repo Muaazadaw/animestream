@@ -124,6 +124,7 @@ export default async function SearchPage({ searchParams }: Props) {
     source: sp.source,
     country: sp.country,
     minScore: Number(sp.score) || undefined,
+    maxScore: Number(sp.scoreMax) || undefined,
     minChapters: manga ? Number(sp.chapters) || undefined : undefined,
     // Adult (18+) manga only appear when the Adult genre is picked.
     adult: manga && csv(sp.genres).includes(ADULT_GENRE),

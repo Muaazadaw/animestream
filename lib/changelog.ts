@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "The Score filter is now a two-handle Average Score slider (Min / Max, 0–100) instead of a list of minimums.",
       "Search shows how many titles matched (like \"67,332 titles\") next to the page number.",
       "Hard-sub servers that don't really have an episode are no longer offered for it: Sun H-Sub now lists only the episodes it actually has, and AnimeGG no longer picks the dubbed copy of a show (it had no video), which is why some episodes failed and switched servers.",
       "Every dropdown on the site (Status, Year, Sort, Source, Country, Score, Season, Type, Settings, the episode range…) now opens the same dark menu as the Formats filter, instead of the browser's grey list.",
