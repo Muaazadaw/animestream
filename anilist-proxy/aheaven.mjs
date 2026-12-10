@@ -91,10 +91,14 @@ function videoCandidates(html, key) {
 /** `direct` and `viaProxy` are fetch functions (viaProxy may be null): the proxy is tried if this server's own address is refused. */
 export function makeAnimeHeaven({ direct, viaProxy }) {
   const pages = new Map(); // path → { at, html }: show and search pages, kept 10 minutes
+  const files = new Map(); // "<show>#<episode>" → { at, file }: resolved files, kept 3 minutes
+
+  let proxied = 0; // how many requests had to go through the proxy (shown in the timings, for tuning)
 
   async function request(url, init, timeoutMs) {
     let res = await direct(url, { ...init, signal: AbortSignal.timeout(timeoutMs) }).catch(() => null);
     if ((!res || res.status === 403 || res.status === 400) && viaProxy) {
+      proxied++;
       res = await viaProxy(url, { ...init, signal: AbortSignal.timeout(timeoutMs + 5000) }).catch(() => null);
     }
     return res;
@@ -133,38 +137,43 @@ export function makeAnimeHeaven({ direct, viaProxy }) {
 
   const fileHeaders = { "User-Agent": UA, Referer: `${BASE}/` };
 
-  /** The file's total size from a one-byte range request; 0 when it couldn't be read. */
-  async function fileSize(url) {
-    const res = await request(url, { headers: { ...fileHeaders, Range: "bytes=0-0" } }, 6_000);
-    if (!res || !(res.status === 200 || res.status === 206)) return 0;
-    await res.body?.cancel().catch(() => null);
-    return Number((res.headers.get("content-range") ?? "").split("/")[1]) || Number(res.headers.get("content-length")) || 0;
-  }
-
-  /** Whether the file really starts a video (some hosts answer the size probe and then hand out an error page). */
-  async function starts(url) {
+  /**
+   * One request tells both things: the first kilobyte (a real MP4 starts with its container, an error page with
+   * markup) and, from Content-Range, the file's total size. { ok, bytes } — ok false when it isn't a video.
+   */
+  async function probe(url) {
     const res = await request(url, { headers: { ...fileHeaders, Range: "bytes=0-1023" } }, 6_000);
-    if (!res || !(res.ok || res.status === 206)) return false;
+    if (!res || !(res.ok || res.status === 206)) return { ok: false, bytes: 0 };
+    const bytes = Number((res.headers.get("content-range") ?? "").split("/")[1]) || Number(res.headers.get("content-length")) || 0;
     let first;
     try {
       first = (await res.body?.getReader().read())?.value;
     } catch {
-      return false;
+      return { ok: false, bytes };
     }
     await res.body?.cancel().catch(() => null);
-    if (!first || !first.length) return false;
-    return !/^(?:<!doctype|<html|<head|error)/i.test(new TextDecoder().decode(first.subarray(0, 8)));
+    if (!first || !first.length) return { ok: false, bytes };
+    return { ok: !/^(?:<!doctype|<html|<head|error)/i.test(new TextDecoder().decode(first.subarray(0, 8))), bytes };
   }
 
-  async function playableFile(urls) {
-    const sized = await Promise.all(urls.slice(0, 6).map(async (url) => ({ url, bytes: await fileSize(url) })));
-    const ordered = [
-      ...sized.filter((c) => c.bytes >= REAL_FILE_BYTES),
-      ...sized.filter((c) => c.bytes === 0),
-      ...sized.filter((c) => c.bytes > 0 && c.bytes < REAL_FILE_BYTES),
-    ].map((c) => c.url);
-    const checks = await Promise.all(ordered.slice(0, 6).map(async (url) => ({ url, ok: await starts(url).catch(() => false) })));
-    return checks.find((c) => c.ok)?.url ?? null;
+  /** The first candidate that proves to be a full episode (the others keep going but nobody waits for them);
+   * if none is full size, the first one that is at least a video; else null. */
+  function playableFile(urls) {
+    const cands = urls.slice(0, 6);
+    if (!cands.length) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      let pending = cands.length;
+      const small = [];
+      for (const url of cands) {
+        probe(url)
+          .catch(() => ({ ok: false, bytes: 0 }))
+          .then((r) => {
+            if (r.ok && (r.bytes >= REAL_FILE_BYTES || r.bytes === 0)) resolve(url);
+            else if (r.ok) small.push(url);
+            if (--pending === 0) resolve(small[0] ?? null);
+          });
+      }
+    });
   }
 
   return {
@@ -173,15 +182,35 @@ export function makeAnimeHeaven({ direct, viaProxy }) {
       const html = show ? await page(show.path, { keep: 600_000 }) : null;
       return { numbers: html ? parseEpisodes(html) : [] };
     },
-    async resolve(titles, episode) {
-      const show = await findShow(titles);
-      if (!show) return { file: null };
-      const html = await page(show.path, { keep: 600_000 });
+    /** `hint`: the show's path from an earlier answer, which skips the search. */
+    async resolve(titles, episode, hint) {
+      const t0 = Date.now();
+      const ms = {};
+      const proxiedBefore = proxied;
+      const path = /^anime\.php\?[a-z0-9]+$/i.test(hint ?? "") ? hint : (await findShow(titles))?.path;
+      ms.find = Date.now() - t0;
+      if (!path) return { file: null, show: null, ms };
+      const cacheKey = `${path}#${episode}`;
+      const hit = files.get(cacheKey);
+      if (hit && Date.now() - hit.at < 180_000) return { file: hit.file, show: path, ms: { ...ms, cached: true } };
+      const t1 = Date.now();
+      const html = await page(path, { keep: 600_000 });
+      ms.show = Date.now() - t1;
       const key = html ? episodeKey(html, episode) : null;
-      if (!key) return { file: null };
+      if (!key) return { file: null, show: path, ms };
+      const t2 = Date.now();
       const gate = await page("gate.php", { cookie: `key=${key}` });
+      ms.gate = Date.now() - t2;
       const urls = gate ? videoCandidates(gate, key) : [];
-      return { file: urls.length ? await playableFile(urls) : null };
+      const t3 = Date.now();
+      const file = urls.length ? await playableFile(urls) : null;
+      ms.probe = Date.now() - t3;
+      ms.viaProxy = proxied - proxiedBefore;
+      if (file) {
+        files.set(cacheKey, { at: Date.now(), file });
+        while (files.size > 300) files.delete(files.keys().next().value);
+      }
+      return { file, show: path, ms };
     },
   };
 }

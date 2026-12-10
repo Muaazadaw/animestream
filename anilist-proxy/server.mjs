@@ -312,7 +312,7 @@ createServer(async (req, res) => {
       const titles = Array.isArray(ask.titles) ? ask.titles.filter((t) => typeof t === "string" && t.length < 200).slice(0, 6) : [];
       if (!titles.length) return send(res, 400, { error: "No titles" });
       if (ask.op === "episodes") return send(res, 200, await animeHeaven.episodes(titles));
-      if (ask.op === "resolve" && Number.isFinite(Number(ask.episode))) return send(res, 200, await animeHeaven.resolve(titles, Number(ask.episode)));
+      if (ask.op === "resolve" && Number.isFinite(Number(ask.episode))) return send(res, 200, await animeHeaven.resolve(titles, Number(ask.episode), typeof ask.show === "string" ? ask.show : undefined));
       return send(res, 400, { error: "Unknown op" });
     }
 

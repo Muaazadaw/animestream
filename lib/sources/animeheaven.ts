@@ -11,7 +11,8 @@
 // strm.cx player's iframe can load them without the login.
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { cached } from "../cache";
+import { background, cached } from "../cache";
+import { hasRedis, redisClient } from "../redis";
 import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { decodeHtml, titleScore, titlesOf } from "./util";
@@ -233,14 +234,35 @@ export const animeHeavenProvider: SourceProvider = {
   async getStream(anime: AnimeRef, episode: number, _audio: Audio = "sub"): Promise<Stream | null> {
     // One call to the Render service finds the playable file (a few seconds shorter than the chain below, which
     // is kept as the fallback). Its link works from any address, and the Worker still streams the bytes.
-    const titles = titlesOf(anime).slice(0, 4);
-    const quick = await relayJson<{ file: string | null }>("/aheaven", { op: "resolve", titles, episode }, 25_000);
-    if (quick?.file && /^https:\/\/[a-z0-9]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;=]+$/i.test(quick.file)) {
-      return { sources: [{ url: await videoLink(quick.file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
+    const quick = await resolveFast(anime, episode);
+    if (quick) {
+      // The next episode is the likeliest thing to be asked for: have Render find its file now, so it's ready.
+      background(resolveFast(anime, episode + 1).catch(() => null));
+      return { sources: [{ url: await videoLink(quick), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
     }
     return legacyStream(anime, episode);
   },
 };
+
+const FILE_LINK = /^https:\/\/[a-z0-9]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;=]+$/i;
+
+/**
+ * The episode's file link from one call to the Render service. The show's page address is remembered for a week,
+ * so later episodes skip the search; Render keeps each file link a few minutes, so a repeat or the next
+ * episode (see getStream) is answered at once.
+ */
+async function resolveFast(anime: AnimeRef, episode: number): Promise<string | null> {
+  const showKey = `aheaven:show:${anime.id}`;
+  let show: string | null = null;
+  if (hasRedis()) show = await redisClient().get<string>(showKey).catch(() => null);
+  const out = await relayJson<{ file: string | null; show?: string | null }>(
+    "/aheaven",
+    { op: "resolve", titles: titlesOf(anime).slice(0, 4), episode, ...(show ? { show } : {}) },
+    25_000,
+  );
+  if (out?.show && out.show !== show && hasRedis()) background(redisClient().set(showKey, out.show, { ex: 7 * 86400 }).then(() => null).catch(() => null));
+  return out?.file && FILE_LINK.test(out.file) ? out.file : null;
+}
 
 /** The step-by-step lookup from the Worker itself (raw sockets): the fallback, and the "before" in the speed check. */
 async function legacyStream(anime: AnimeRef, episode: number): Promise<Stream | null> {
@@ -261,11 +283,15 @@ async function legacyStream(anime: AnimeRef, episode: number): Promise<Stream | 
  * old chain run from the Worker. Reports how long each took and whether it found a file, never the file itself.
  */
 export async function timeLookups(anime: AnimeRef, episode: number) {
-  const titles = titlesOf(anime).slice(0, 4);
   const t0 = Date.now();
-  const quick = await relayJson<{ file: string | null }>("/aheaven", { op: "resolve", titles, episode }, 30_000);
+  const raw = await relayJson<{ file: string | null; ms?: Record<string, unknown> }>(
+    "/aheaven",
+    { op: "resolve", titles: titlesOf(anime).slice(0, 4), episode },
+    30_000,
+  );
+  const quick = raw?.file ?? null;
   const quickMs = Date.now() - t0;
   const t1 = Date.now();
   const old = await legacyStream(anime, episode).catch(() => null);
-  return { render: { ms: quickMs, found: !!quick?.file }, workerChain: { ms: Date.now() - t1, found: !!old } };
+  return { render: { ms: quickMs, found: !!quick, steps: raw?.ms ?? null }, workerChain: { ms: Date.now() - t1, found: !!old } };
 }
