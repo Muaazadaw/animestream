@@ -28,6 +28,7 @@
 // retried here with backoff instead of being handed to the user.
 
 import { createServer } from "node:http";
+import { makeAnimeHeaven } from "./aheaven.mjs";
 
 // The optional upstream proxy (see above). `undici` is loaded only if it's installed, so a missing package or a
 // bad value just leaves the proxy off instead of stopping the server.
@@ -109,6 +110,9 @@ const RELAY_MAX_BYTES = 4 * 1024 * 1024;
 const PROXY_ONLY = /(^|\.)(?:mangafire\.to|mfcdn\d*\.(?:xyz|nl|com|net)|atsu\.moe)$/i;
 const RELAY_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+// AnimeHeaven's search → episode → video-file chain, done here in one go (see aheaven.mjs).
+const animeHeaven = makeAnimeHeaven({ direct: (u, i) => fetch(u, i), viaProxy: proxyAgent ? (u, i) => lanes[1].fetch(u, i) : null });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -296,6 +300,21 @@ createServer(async (req, res) => {
 
     const body = await readBody(req);
     if (body === null) return send(res, 413, { error: "Payload too large" });
+
+    // AnimeHeaven lookups (a different job from the AniList forwarding below).
+    if (req.url === "/aheaven") {
+      let ask;
+      try {
+        ask = JSON.parse(body);
+      } catch {
+        return send(res, 400, { error: "Bad JSON" });
+      }
+      const titles = Array.isArray(ask.titles) ? ask.titles.filter((t) => typeof t === "string" && t.length < 200).slice(0, 6) : [];
+      if (!titles.length) return send(res, 400, { error: "No titles" });
+      if (ask.op === "episodes") return send(res, 200, await animeHeaven.episodes(titles));
+      if (ask.op === "resolve" && Number.isFinite(Number(ask.episode))) return send(res, 200, await animeHeaven.resolve(titles, Number(ask.episode)));
+      return send(res, 400, { error: "Unknown op" });
+    }
 
     const out = await forward(body, req.headers.authorization);
     send(res, out.status, out.body, out.headers);

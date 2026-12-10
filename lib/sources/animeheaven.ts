@@ -11,6 +11,8 @@
 // strm.cx player's iframe can load them without the login.
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { cached } from "../cache";
+import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { decodeHtml, titleScore, titlesOf } from "./util";
 
@@ -214,6 +216,14 @@ export const animeHeavenProvider: SourceProvider = {
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    // The Render service does the whole search → show page lookup in one call (see anilist-proxy/aheaven.mjs).
+    const titles = titlesOf(anime).slice(0, 4);
+    const fast = await cached(
+      `aheaven:eps:${anime.id}`,
+      { fresh: 600, keep: 86_400, freshFor: (n: number[] | null) => (n?.length ? 600 : 60), persist: (n: number[] | null) => !!n?.length },
+      async () => (await relayJson<{ numbers: number[] }>("/aheaven", { op: "episodes", titles }, 20_000))?.numbers ?? null,
+    ).catch(() => null);
+    if (fast?.length) return fast.map((number) => ({ number }));
     const hit = await findShow(anime);
     if (!hit) return [];
     const html = await page(hit.path, 600);
@@ -221,6 +231,13 @@ export const animeHeavenProvider: SourceProvider = {
   },
 
   async getStream(anime: AnimeRef, episode: number, _audio: Audio = "sub"): Promise<Stream | null> {
+    // One call to the Render service finds the playable file (a few seconds shorter than the chain below, which
+    // is kept as the fallback). Its link works from any address, and the Worker still streams the bytes.
+    const titles = titlesOf(anime).slice(0, 4);
+    const quick = await relayJson<{ file: string | null }>("/aheaven", { op: "resolve", titles, episode }, 25_000);
+    if (quick?.file && /^https:\/\/[a-z0-9]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;=]+$/i.test(quick.file)) {
+      return { sources: [{ url: await videoLink(quick.file), type: "mp4", quality: "auto", hardSub: true }], subtitles: [] };
+    }
     const hit = await findShow(anime);
     if (!hit) return null;
     const show = await page(hit.path, 600);

@@ -9,6 +9,19 @@ const KEY = process.env.ANILIST_PROXY_KEY ?? "";
 /** Whether the relay is configured at all (its URL and key are Worker secrets). */
 export const relayConfigured = () => !!BASE;
 
+/** A JSON request to one of the relay's own jobs (e.g. "/aheaven"), or null when it's unavailable or errors. */
+export async function relayJson<T>(path: string, body: unknown, timeoutMs = 20_000): Promise<T | null> {
+  if (!BASE) return null;
+  const res = await fetch(`${BASE}${path}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", ...(KEY ? { "x-proxy-key": KEY } : {}) },
+    body: JSON.stringify(body),
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch(() => null);
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+}
+
 /** GET through the relay. `referer` is what the host's own player would send. */
 export function relayed(url: string, referer = "", timeoutMs = 25_000): Promise<Response> {
   if (!BASE) return Promise.resolve(new Response("Relay not configured", { status: 502 }));
