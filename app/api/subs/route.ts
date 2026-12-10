@@ -1,4 +1,4 @@
-import { hlsSignature } from "@/lib/hls-link";
+import { hlsSignature, sameSignature } from "@/lib/hls-link";
 import { BROWSER_UA } from "@/lib/sources/util";
 
 // GET /api/subs?u=<url>&s=<signature>: a WebVTT subtitle file with leftovers of its conversion from
@@ -95,7 +95,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const raw = sp.get("u") ?? "";
   const referer = sp.get("r") ?? "";
-  if (!raw || sp.get("s") !== (await hlsSignature(raw, referer || "subs")))
+  if (!raw || !sameSignature(sp.get("s"), await hlsSignature(raw, referer || "subs")))
     return new Response("Bad signature", { status: 403, headers: CORS });
   let target: URL;
   try {

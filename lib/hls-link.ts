@@ -13,6 +13,14 @@ function hmacKey() {
 }
 
 /** The signature for fetching `url` with `referer` (22 characters, base64url). */
+/** Whether a signature from a link matches the expected one, compared without stopping at the first wrong character. */
+export function sameSignature(given: string | null, expected: string): boolean {
+  if (!given || given.length !== expected.length) return false;
+  let diff = 0;
+  for (let i = 0; i < expected.length; i++) diff |= given.charCodeAt(i) ^ expected.charCodeAt(i);
+  return diff === 0;
+}
+
 export async function hlsSignature(url: string, referer: string): Promise<string> {
   const mac = new Uint8Array(await crypto.subtle.sign("HMAC", await hmacKey(), enc.encode(`${url}\n${referer}`)));
   let s = "";

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { overLimit, tooMany } from "@/lib/rate-limit";
 import {
   ADMIN_ACCOUNT,
   AniListBusy,
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
   }
 
   if (body.action === "signup" || body.action === "login") {
+    if (await overLimit(req, "auth", 15, 600)) return tooMany(600);
     if (!process.env.AUTH_SECRET) {
       return NextResponse.json({ error: "The site isn't set up yet (AUTH_SECRET is missing)." }, { status: 500 });
     }

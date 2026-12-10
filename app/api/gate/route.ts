@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
 import { ADMIN_ACCOUNT, isAdminLogin, startSession } from "@/lib/auth";
 import { checkInvite } from "@/lib/invites";
+import { overLimit, tooMany } from "@/lib/rate-limit";
 import { GATE_COOKIE, signValue, verifyValue } from "@/lib/signed";
 
 const GATE_MAX_AGE = 60 * 60; // an hour to finish signing in with AniList
@@ -18,6 +19,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const secret = process.env.AUTH_SECRET;
   if (!secret) return NextResponse.json({ error: "The site isn't set up yet (AUTH_SECRET is missing)." }, { status: 500 });
+  // Fifteen tries in ten minutes per address is plenty for a person and slow for a guessing script.
+  if (await overLimit(req, "gate", 15, 600)) return tooMany(600);
   const body = (await req.json().catch(() => ({}))) as { user?: string; password?: string };
   const user = (body.user ?? "").trim().toLowerCase();
   if (await isAdminLogin(user, body.password ?? "")) {

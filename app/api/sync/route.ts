@@ -14,6 +14,8 @@ export async function GET() {
 export async function PUT(req: Request) {
   const user = await currentUser();
   if (!user) return NextResponse.json({ error: "Not signed in" }, { status: 401 });
+  // A library is a few hundred KB at most; a huge body is a mistake or abuse, and would fill the shared storage.
+  if (Number(req.headers.get("content-length") ?? 0) > 2_000_000) return NextResponse.json({ error: "That library is too large." }, { status: 413 });
   const incoming = (await req.json().catch(() => null)) as Partial<LibraryState> | null;
   if (!incoming || typeof incoming !== "object") return NextResponse.json({ error: "Bad body" }, { status: 400 });
 

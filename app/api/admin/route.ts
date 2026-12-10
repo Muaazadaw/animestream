@@ -2,6 +2,7 @@ import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { ADMIN_ACCOUNT, deleteAccount, listAccounts, resetPassword, startSession } from "@/lib/auth";
 import { createInvite, listInvites, revokeInvite } from "@/lib/invites";
+import { lockedOut, overLimit, tooMany } from "@/lib/rate-limit";
 
 // Invites and accounts, for the site owner. Every request needs the
 // x-admin-password header to match ADMIN_PASSWORD (a Cloudflare Worker secret).
@@ -22,6 +23,14 @@ function authorized(req: Request): boolean {
   return a.length === b.length && timingSafeEqual(a, b);
 }
 
+/** Null when the admin password is right; otherwise the refusal. Ten wrong passwords in 15 minutes lock that address out for the rest of the window. */
+async function guard(req: Request): Promise<Response | null> {
+  if (await lockedOut(req, "admin-fail", 10)) return tooMany(900);
+  if (authorized(req)) return null;
+  if (await overLimit(req, "admin-fail", 10, 900)) return tooMany(900);
+  return denied();
+}
+
 function denied() {
   return NextResponse.json(
     { error: process.env.ADMIN_PASSWORD ? "Wrong admin password." : "ADMIN_PASSWORD isn't set on the server." },
@@ -30,13 +39,15 @@ function denied() {
 }
 
 export async function GET(req: Request) {
-  if (!authorized(req)) return denied();
+  const refused = await guard(req);
+  if (refused) return refused;
   const [invites, accounts] = await Promise.all([listInvites(), listAccounts()]);
   return NextResponse.json({ invites, accounts });
 }
 
 export async function POST(req: Request) {
-  if (!authorized(req)) return denied();
+  const refused = await guard(req);
+  if (refused) return refused;
   const body = (await req.json().catch(() => ({}))) as { action?: string; name?: string; note?: string; maxUses?: number };
 
   if (body.action === "login") {
@@ -58,7 +69,8 @@ export async function POST(req: Request) {
 }
 
 export async function DELETE(req: Request) {
-  if (!authorized(req)) return denied();
+  const refused = await guard(req);
+  if (refused) return refused;
   const body = (await req.json().catch(() => ({}))) as { user?: string };
   if (!body.user) return NextResponse.json({ error: "Which invite?" }, { status: 400 });
   await revokeInvite(body.user);

@@ -1,4 +1,4 @@
-import { hlsLink, hlsSignature } from "@/lib/hls-link";
+import { hlsLink, hlsSignature, sameSignature } from "@/lib/hls-link";
 import { relayed } from "@/lib/relay";
 import { BROWSER_UA } from "@/lib/sources/util";
 
@@ -93,7 +93,7 @@ export async function GET(req: Request) {
   const sp = new URL(req.url).searchParams;
   const raw = sp.get("u") ?? "";
   const referer = sp.get("r") ?? "";
-  if (!raw || sp.get("s") !== (await hlsSignature(raw, referer))) return new Response("Bad signature", { status: 403, headers: CORS });
+  if (!raw || !sameSignature(sp.get("s"), await hlsSignature(raw, referer))) return new Response("Bad signature", { status: 403, headers: CORS });
   let target: URL;
   try {
     target = new URL(raw);

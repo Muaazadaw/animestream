@@ -28,6 +28,7 @@
 // retried here with backoff instead of being handed to the user.
 
 import { createServer } from "node:http";
+import { timingSafeEqual } from "node:crypto";
 import { makeAnimeHeaven } from "./aheaven.mjs";
 
 // The optional upstream proxy (see above). `undici` is loaded only if it's installed, so a missing package or a
@@ -123,6 +124,9 @@ try {
   // undici isn't installed: the built-in fetch is used
 }
 const animeHeaven = makeAnimeHeaven({ direct: heavenFetch, viaProxy: proxyAgent ? (u, i) => lanes[1].fetch(u, i) : null });
+
+/** Compares a secret in constant time (so the time a wrong guess takes says nothing about how close it was). */
+const keyOk = (given, key) => typeof given === "string" && given.length === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key));
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -292,7 +296,7 @@ createServer(async (req, res) => {
       if (asked.has("u")) {
         const key = process.env.ANILIST_PROXY_KEY;
         if (!key) return send(res, 500, { error: "ANILIST_PROXY_KEY is not set" });
-        if (req.headers["x-proxy-key"] !== key) return send(res, 401, { error: "Unauthorized" });
+        if (!keyOk(req.headers["x-proxy-key"], key)) return send(res, 401, { error: "Unauthorized" });
         const out = await relay(asked.get("u"), asked.get("r") ?? "", req.headers.range);
         if (Buffer.isBuffer(out.body)) {
           res.writeHead(out.status, out.headers ?? { "Content-Type": "application/octet-stream" });
@@ -306,7 +310,7 @@ createServer(async (req, res) => {
 
     const key = process.env.ANILIST_PROXY_KEY;
     if (!key) return send(res, 500, { error: "ANILIST_PROXY_KEY is not set" });
-    if (req.headers["x-proxy-key"] !== key) return send(res, 401, { error: "Unauthorized" });
+    if (!keyOk(req.headers["x-proxy-key"], key)) return send(res, 401, { error: "Unauthorized" });
 
     const body = await readBody(req);
     if (body === null) return send(res, 413, { error: "Payload too large" });

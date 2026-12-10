@@ -27,7 +27,8 @@ export const demoProvider: SourceProvider = {
   name: "Demo (sample video)",
 
   isEnabled() {
-    return process.env.ENABLE_DEMO_SOURCE !== "false";
+    // A sample-video server for trying the player: on while developing, off on the live site unless asked for.
+    return process.env.NODE_ENV === "production" ? process.env.ENABLE_DEMO_SOURCE === "true" : process.env.ENABLE_DEMO_SOURCE !== "false";
   },
 
   async getEpisodes(anime) {

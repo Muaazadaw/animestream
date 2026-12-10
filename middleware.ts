@@ -15,6 +15,24 @@ import {
 /** The site's own address. www, *.workers.dev and old *.vercel.app addresses forward here, so there's one login. */
 const CANONICAL_HOST = process.env.CANONICAL_HOST ?? "mayoi.co";
 
+/**
+ * Browser protections added to every page and API answer: no guessing of file types, no framing of the site by
+ * other sites, a modest referrer, no camera / microphone / location, and HTTPS only. (No Content-Security-Policy:
+ * the players, the comment widget and the many image hosts would need a long, fragile list.)
+ */
+function secured(res: NextResponse, pathname: string, https: boolean): NextResponse {
+  // The signed video / subtitle links are loaded by other sites' players: leave their answers as they are.
+  const media = pathname === "/api/hls" || pathname === "/api/subs";
+  if (!media) {
+    res.headers.set("X-Content-Type-Options", "nosniff");
+    res.headers.set("X-Frame-Options", "SAMEORIGIN");
+  }
+  res.headers.set("Referrer-Policy", "strict-origin-when-cross-origin");
+  res.headers.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+  if (https) res.headers.set("Strict-Transport-Security", "max-age=31536000");
+  return res;
+}
+
 /** Reachable without an account: the sign-in screen and what it needs, and the owner's invite page. */
 const OPEN = [
   /^\/gate(\/|$)/,
@@ -47,7 +65,8 @@ export async function middleware(req: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
 
-  if (OPEN.some((re) => re.test(pathname))) return NextResponse.next();
+  const https = !local && proto === "https";
+  if (OPEN.some((re) => re.test(pathname))) return secured(NextResponse.next(), pathname, https);
 
   const secret = process.env.AUTH_SECRET;
   const session = secret ? await readValue(secret, req.cookies.get(SESSION_COOKIE)?.value) : null;
@@ -62,16 +81,16 @@ export async function middleware(req: NextRequest) {
         sessionCookieOptions(req.nextUrl.protocol === "https:"),
       );
     }
-    return res;
+    return secured(res, pathname, https);
   }
 
   if (pathname.startsWith("/api/")) {
-    return NextResponse.json({ error: "Sign in to use Mayoi." }, { status: 401 });
+    return secured(NextResponse.json({ error: "Sign in to use Mayoi." }, { status: 401 }), pathname, https);
   }
   const url = req.nextUrl.clone();
   url.pathname = "/gate";
   url.search = pathname === "/" ? "" : `?next=${encodeURIComponent(pathname + search)}`;
-  return NextResponse.redirect(url);
+  return secured(NextResponse.redirect(url), pathname, https);
 }
 
 export const config = {
