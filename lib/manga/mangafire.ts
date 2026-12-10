@@ -334,5 +334,5 @@ export function isImageUrl(url: string): boolean {
   }
 }
 
-/** A cover URL as the site shows it: MangaFire's covers load directly. */
-export const cover = (u: string | null | undefined) => (u && isImageUrl(u) ? u : null);
+/** A cover URL as the site shows it: through this site's image route, which has the relay fetch it (browsers and the Worker are refused by its CDN). */
+export const cover = (u: string | null | undefined) => (u && isImageUrl(u) ? `/api/manga/image?u=${encodeURIComponent(u)}` : null);

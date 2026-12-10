@@ -2,17 +2,22 @@
 
 import type { Chapter } from "./mangadex";
 
-/** In default priority order: the first source with a chapter number supplies it. */
+/**
+ * In default priority order: the first source with a chapter number supplies it, and this is the order of the
+ * source picker. MangaFire first, then the others by how complete and how quick they were when timed on a
+ * long-running series (each answered in 0.3–1.7 s; MangaDex is the quickest but only hosts the few official
+ * chapters, so it comes last; Asura and MangaKatana only carry some series).
+ */
 export const MANGA_SOURCES = [
-  { id: "mangadex", name: "MangaDex" },
-  { id: "asura", name: "Asura Scans" },
-  { id: "mangakatana", name: "MangaKatana" },
+  { id: "mangafire", name: "MangaFire" },
+  { id: "mangabuddy1", name: "MangaBuddy UK" },
   { id: "mangapill", name: "MangaPill" },
   { id: "mangabuddy", name: "MangaBuddy" },
-  { id: "mangabuddy1", name: "MangaBuddy UK" },
-  { id: "weebcentral", name: "WeebCentral" },
-  { id: "mangafire", name: "MangaFire" },
   { id: "atsumaru", name: "Atsumaru" },
+  { id: "weebcentral", name: "WeebCentral" },
+  { id: "mangakatana", name: "MangaKatana" },
+  { id: "asura", name: "Asura Scans" },
+  { id: "mangadex", name: "MangaDex" },
 ] as const;
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
