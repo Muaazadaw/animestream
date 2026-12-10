@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Icon } from "./Menu";
 import { browserSearch } from "@/lib/anilist-browser";
@@ -31,8 +32,11 @@ export default function SearchResultsLive({ params }: { params: SearchParams }) 
     const hit = cache.get(key);
     return hit && Date.now() - hit.at < KEEP_MS ? hit.data : null;
   });
+  const router = useRouter();
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Automatic re-asks of the server (see below) after this browser couldn't reach AniList either.
+  const [rounds, setRounds] = useState(0);
 
   useEffect(() => {
     const hit = cache.get(key);
@@ -43,7 +47,11 @@ export default function SearchResultsLive({ params }: { params: SearchParams }) 
     let cancelled = false;
     setFailed(false);
     setData(null);
-    browserSearch(params)
+    // A busy AniList usually answers on a second try; a visitor whose own connection can't reach it gets
+    // the server asked again further down.
+    const ask = (triesLeft: number): Promise<Results> =>
+      browserSearch(params).catch((e) => (triesLeft > 0 ? new Promise<Results>((r) => setTimeout(r, 1500)).then(() => ask(triesLeft - 1)) : Promise.reject(e)));
+    ask(1)
       .then((results) => {
         if (cancelled) return;
         cache.set(key, { at: Date.now(), data: results });
@@ -59,13 +67,32 @@ export default function SearchResultsLive({ params }: { params: SearchParams }) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, attempt]);
 
+  // This browser couldn't get through either. The server's own request to AniList keeps going in the
+  // background and fills its cache, so asking the server again a few times usually finds the answer.
+  useEffect(() => {
+    if (!failed || rounds >= 6) return;
+    const t = setTimeout(() => {
+      setRounds((n) => n + 1);
+      router.refresh();
+    }, 3000 + rounds * 1000);
+    return () => clearTimeout(t);
+  }, [failed, rounds, router]);
+
   if (failed) {
+    const trying = rounds < 6;
     return (
       <div className="search-live search-live--failed">
         <p className="empty">
-          Search couldn&apos;t reach AniList. It may be busy for a moment — your filters are still here.
+          {trying ? "AniList is a little busy — trying again…" : "AniList is a little busy right now. Your filters are still here."}
         </p>
-        <button className="btn btn--primary" onClick={() => setAttempt((n) => n + 1)}>
+        {trying ? <div className="spinner" /> : null}
+        <button
+          className="btn btn--primary"
+          onClick={() => {
+            setRounds(0);
+            setAttempt((n) => n + 1);
+          }}
+        >
           Try again
         </button>
       </div>

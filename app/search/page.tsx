@@ -139,7 +139,7 @@ export default async function SearchPage({ searchParams }: Props) {
     characterId
       ? raceTimeout(characterMedia(characterId, manga ? "MANGA" : "ANIME", page), 1800, "character search")
       : media
-      ? raceTimeout(searchAnime(requestParams), 1800, "search")
+      ? raceTimeout(searchAnime(requestParams), 6000, "search")
       : null,
     !media ? raceTimeout(searchPeople(type as "staff" | "characters", sp.q, page), 1800, "people search") : null,
     media && !characterId ? raceTimeout(getTags(), 1500, "search tags").then((t) => t ?? []) : [],

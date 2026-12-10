@@ -97,9 +97,18 @@ function ScoreRange({ min, max, onCommit }: { min: number; max: number; onCommit
       </button>
       {open ? (
         <div className="fsel__pop srange">
-          <div className="srange__title">Average Score</div>
+          <div className="srange__head">
+            <span className="srange__title">Average Score</span>
+            {set ? (
+              <button type="button" className="srange__reset" onClick={() => (setLo(0), setHi(100), onCommit(0, 100))}>
+                Reset
+              </button>
+            ) : null}
+          </div>
           <div className="srange__track">
             <span className="srange__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
+            <span className="srange__bubble" style={{ left: `${lo}%` }}>{lo}</span>
+            <span className="srange__bubble" style={{ left: `${hi}%` }}>{hi}</span>
             <input
               type="range"
               min={0}
@@ -125,6 +134,7 @@ function ScoreRange({ min, max, onCommit }: { min: number; max: number; onCommit
             <span>Min: {lo}</span>
             <span>Max: {hi}</span>
           </div>
+          <p className="srange__note">Average score out of 100. Applies when you let go.</p>
         </div>
       ) : null}
     </div>
