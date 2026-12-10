@@ -7,6 +7,7 @@ import { cached } from "@/lib/cache";
 import { getLatestChapters, type LatestChapter } from "@/lib/manga/mangadex";
 import { getLatestItems as getAsuraLatest } from "@/lib/manga/asura";
 import { recentlyAdded as atsumaruRecentlyAdded } from "@/lib/manga/atsumaru";
+import { coverWorks, fallbackCover } from "@/lib/manga/covers";
 import { matchLatest, type LatestItem as ScrapedItem } from "@/lib/manga/latest";
 import { getLatestItems as getMangaKatanaLatest } from "@/lib/manga/mangakatana";
 import { hotChapters, trendingTitles, type FeedCard } from "@/lib/manga/mangabuddy";
@@ -64,7 +65,7 @@ const EMPTY_FEED: Feed = {
  * new one is built in the background. Only the very first visit waits.
  */
 function mangaFeed(): Promise<Feed> {
-  return cached("manga:home:feed:v7", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
+  return cached("manga:home:feed:v8", { fresh: 600, keep: 2 * 86400, persist: (f) => JSON.stringify(f).length < 600_000 }, async () => {
     const [home, mangadex, scrapedItems, week, hot] = await Promise.all([
       orFallback(getMangaHome(), 20000, EMPTY_FEED.home, "manga home"),
       orFallback(getLatestChapters(63), 10000, [] as LatestChapter[], "mangadex latest"),
@@ -102,7 +103,22 @@ function mangaFeed(): Promise<Feed> {
       right: null,
       at: i.at,
     }));
-    const fresh = [...onAniList, ...elsewhere].sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
+    // A source's cover address that doesn't load (MangaBuddy UK has many) is swapped for the
+    // title's cover on MangaBaka / MangaUpdates, looked up once per name and kept.
+    const fixed = await orFallback(
+      Promise.all(
+        elsewhere.map(async (c, n) => {
+          if (await coverWorks(c.cover)) return c;
+          // Only the first few lookups per rebuild: the rest are picked up on the next ones.
+          const cover = n < 40 ? await fallbackCover(c.title) : null;
+          return cover ? { ...c, cover } : c;
+        }),
+      ),
+      9000,
+      elsewhere,
+      "fallback covers",
+    );
+    const fresh = [...onAniList, ...fixed].sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
     // An empty feed (every source down) isn't worth keeping: throwing keeps the last good one.
     if (!home.trending.length && !fresh.length) throw new Error("manga home: nothing loaded");
     return { home, fresh, week, hot };

@@ -8,6 +8,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "Manga search lists matches from the other sites without the \"Not on AniList\" heading, drops loosely related titles that don't carry the words you searched, and adds MangaFire's titles whenever MangaFire is reachable.",
+      "A manga whose own site has no working cover now borrows its cover from MangaBaka or MangaUpdates (on its page and on its Latest Updates card) instead of a grey initials tile.",
       "Latest Updates → New shows real times for MangaBuddy UK titles (they all said \"1m ago\" and crowded the top), and a cover that fails to load is fetched again for you; if the source has no picture at all, the card now shows a coloured poster with the title's initials instead of an empty black box.",
       "The home banner and the player's loading screen show the show's logo again; the big bold title text is for the show page, and for any show without a logo.",
       "MangaFire is now only a chapter source: titles, covers and Latest Updates come from the other manga sites, and MangaFire's chapters are added to a title's list when it has the same manga (including manga that aren't on AniList), so a MangaFire that's offline never leaves a dead card.",

@@ -64,9 +64,6 @@ async function OffAniList({ q, novel, names }: { q: string; novel: boolean; name
   if (!external.length) return names.length ? null : <p className="empty">Nothing matched. Try fewer filters.</p>;
   return (
     <section className="search-page__off">
-      <h2>
-        Not on AniList <span className="muted">read straight from the source</span>
-      </h2>
       <div className="latest__grid">
         {external.map((h) => (
           <Link key={h.key} href={`/manga/${h.key}`} className="pcard">

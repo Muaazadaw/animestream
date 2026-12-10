@@ -7,6 +7,7 @@
 
 import * as atsumaru from "./atsumaru";
 import { catalogInfo, type KnownIds, type Site } from "./catalogs";
+import { coverWorks } from "./covers";
 import * as mangabuddy from "./mangabuddy";
 import * as mangabuddy1 from "./mangabuddy1";
 import * as mangadex from "./mangadex";
@@ -247,14 +248,18 @@ export async function getExternal(key: string): Promise<ExternalManga | null> {
   const { adult, ids, ...src } = base;
   // By its main title only: alternative names often include a related series' (see catalogInfo).
   // The extra details are a bonus: if MangaBaka / MangaUpdates are slow, the source's own page shows.
-  const info = await withTimeout(catalogInfo([src.title], ids), 3500, "manga catalog").catch(() => null);
+  const [info, coverOk] = await Promise.all([
+    withTimeout(catalogInfo([src.title], ids), 3500, "manga catalog").catch(() => null),
+    coverWorks(src.cover),
+  ]);
   const anilistId = src.anilistId ?? info?.anilistId ?? null;
   // Adult titles stay hidden, as AniList's are (unless they're on AniList, where the page goes).
   if (adult && !anilistId) return null;
   return {
     ...src,
     anilistId,
-    cover: src.cover ?? info?.cover ?? null,
+    // The source's own cover when it loads, else MangaBaka's / MangaUpdates'.
+    cover: (coverOk ? src.cover : null) ?? info?.cover ?? src.cover ?? null,
     description: info?.description || src.description,
     genres: info?.genres.length ? info.genres : src.genres,
     status: src.status ?? info?.status ?? null,
@@ -328,7 +333,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu, wc] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc, mf] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
@@ -336,6 +341,8 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(mangakatana.searchTitles(q)),
     novel ? [] : settle(mangabuddy1.searchTitles(q)),
     novel ? [] : settle(weebcentral.searchTitles(q)),
+    // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
+    novel ? [] : settle(mangafire.searchTitles(q)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -383,11 +390,22 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   for (const t of wc.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
   }
+  for (const t of mf.slice(0, 10)) {
+    if (!known([t.title])) hits.push({ key: `mf-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaFire", format: formatOf(t.type).format });
+  }
+  // Several sites return loosely related titles for any search ("The Balls of the Elves" for
+  // "The Discarded Former Knight…"): keep the ones that carry most of the words asked for.
+  const words = norm(q).split(" ").filter((w) => w.length > 1);
+  const relevant = (title: string) => {
+    if (words.length < 2) return true;
+    const have = new Set(norm(title).split(" "));
+    return words.filter((w) => have.has(w) || norm(title).includes(w)).length >= Math.ceil(words.length * 0.6);
+  };
   // One card per title: the first source to list it.
   const seen = new Set<string>();
   return hits.filter((h) => {
     const k = norm(h.title);
-    if (seen.has(k)) return false;
+    if (seen.has(k) || !relevant(h.title)) return false;
     seen.add(k);
     return true;
   });
