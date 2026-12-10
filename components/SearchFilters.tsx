@@ -129,18 +129,16 @@ function ScoreSlider({ min, max, onCommit }: { min: number; max: number; onCommi
   const commit = () => (lo !== min || hi !== max) && onCommit(lo, hi);
   return (
     <div className="ffield">
+      <span className="ffield__label">Average score</span>
       <div className="sslider">
-        <div className="sslider__head">
-          <span className="sslider__title">Average Score</span>
-          <span className="sslider__vals">
-            {lo} – {hi}
-          </span>
-        </div>
         <div className="sslider__track">
           <span className="sslider__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
           <input type="range" min={0} max={100} value={lo} aria-label="Minimum score" onChange={(e) => setLo(Math.min(Number(e.target.value), hi))} onPointerUp={commit} onKeyUp={commit} />
           <input type="range" min={0} max={100} value={hi} aria-label="Maximum score" onChange={(e) => setHi(Math.max(Number(e.target.value), lo))} onPointerUp={commit} onKeyUp={commit} />
         </div>
+        <span className="sslider__vals">
+          {lo} – {hi}
+        </span>
       </div>
     </div>
   );
