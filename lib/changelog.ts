@@ -8,6 +8,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "The loading logo no longer has a dark shadow behind it.",
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
+      "Every dropdown on the site (Status, Year, Sort, Source, Country, Score, Season, Type, Settings, the episode range…) now opens the same dark menu as the Formats filter, instead of the browser's grey list.",
       "Adult (18+) manga are hidden everywhere unless you pick the Adult genre in a manga search, which then lists only the adult titles. MangaBuddy UK doesn't mark its adult titles, so any of its titles no database (MangaBaka) recognises is treated as adult and left out of Latest Updates and normal search.",
       "Manga search now includes MangaBaka's whole catalogue: a title no site lists yet still gets a page, and its chapters are looked up on every provider (MangaDex, Asura, MangaKatana, MangaPill, MangaBuddy, MangaBuddy UK, WeebCentral, MangaFire, Atsumaru) by its exact title.",
       "Manga search lists matches from the other sites without the \"Not on AniList\" heading, drops loosely related titles that don't carry the words you searched, and adds MangaFire's titles whenever MangaFire is reachable.",

@@ -2628,3 +2628,20 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .community__gate span { display: flex; flex-direction: column; gap: 2px; }
 .community__gate strong { font-size: 14px; }
 .community__gate em { font-style: normal; font-size: 13px; color: var(--muted); }
+
+/* The menu every <select> opens (components/SelectMenu.tsx): the same look as the Formats filter. */
+.dd__pop {
+  position: fixed; z-index: 500; overflow-y: auto; padding: 6px; border-radius: 10px;
+  background: rgba(22, 20, 28, 0.98); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
+  font-family: var(--font-controls), system-ui, sans-serif; scrollbar-width: thin; animation: pcover-in 0.12s ease-out;
+}
+.dd__group { padding: 8px 8px 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
+.dd__opt {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px;
+  background: none; color: var(--text); font-size: 13px; text-align: left; cursor: pointer;
+}
+.dd__opt span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd__opt.is-at { background: rgba(255, 255, 255, 0.07); }
+.dd__opt.is-selected { color: #d9ccff; font-weight: 700; }
+.dd__opt i { color: #a48bff; font-style: normal; font-size: 12px; }
+.dd__opt:disabled { opacity: 0.4; cursor: default; }

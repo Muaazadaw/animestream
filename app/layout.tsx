@@ -3,6 +3,7 @@ import { Geist, Roboto } from "next/font/google";
 import AppearanceClient from "@/components/AppearanceClient";
 import FooterLinks from "@/components/FooterLinks";
 import ImageRescue from "@/components/ImageRescue";
+import SelectMenu from "@/components/SelectMenu";
 import PwaClient from "@/components/PwaClient";
 import Header from "@/components/Header";
 import ListEditor from "@/components/ListEditor";
@@ -44,6 +45,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
       <body className={`${captionFont.variable} ${controlsFont.variable}`}>
         <SyncClient />
         <ImageRescue />
+        <SelectMenu />
         <AppearanceClient />
         <PwaClient />
         <SettingsModal />
