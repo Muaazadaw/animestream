@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
+import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
@@ -70,8 +71,7 @@ async function OffAniList({ q, novel, names }: { q: string; novel: boolean; name
         {external.map((h) => (
           <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
             <span className="pcard__img">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {h.cover ? <img src={h.cover} alt="" loading="lazy" /> : null}
+              <Cover src={h.cover} title={h.title} />
             </span>
             <span className="chips">
               <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>

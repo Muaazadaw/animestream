@@ -1,3 +1,4 @@
+import Cover from "@/components/Cover";
 import InfoLinks from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import { prettyEnum } from "@/lib/anilist";
@@ -26,8 +27,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
     <div className="detail manga-detail">
       <div className="detail__banner" style={{ backgroundImage: m.cover ? `url(${m.cover})` : undefined }} data-blur="" />
       <div className="container detail__main">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {m.cover ? <img className="detail__cover" src={m.cover} alt={m.title} /> : <div className="detail__cover" />}
+        <Cover className="detail__cover" src={m.cover} title={m.title} />
         <div className="detail__info">
           <div className="hero__chips mchips">
             <span>{format}</span>

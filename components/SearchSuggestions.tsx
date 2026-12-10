@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { browserSuggestions } from "@/lib/anilist-browser";
 import { formatLabel, prettyEnum, type QuickHit } from "@/lib/anilist";
+import Cover from "./Cover";
 
 // Results by type and search text, so typing back over a word doesn't ask again.
 const cache = new Map<string, QuickHit[]>();
@@ -88,8 +89,7 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
       ) : null}
       {hits.map((h) => (
         <Link key={h.id} href={h.type === "MANGA" ? `/manga/${h.id}` : `/anime/${h.id}`} className="ssug__item" role="option" onClick={onPick}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          {h.cover ? <img src={h.cover} alt="" loading="lazy" decoding="async" /> : <span className="ssug__cover" />}
+          <Cover src={h.cover} title={h.title} blankClassName="ssug__cover" />
           <span className="ssug__text">
             <strong>{h.title}</strong>
             <span>{meta(h)}</span>

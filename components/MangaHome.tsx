@@ -6,6 +6,7 @@ import { formatLabel, statusDot, titleOf, type MediaCard } from "@/lib/anilist";
 import { getLists, STORAGE_EVENT, type ListEntry } from "@/lib/storage";
 import type { FeedCard } from "@/lib/manga/mangabuddy";
 import { isManga } from "@/lib/state";
+import Cover from "./Cover";
 import { Icon } from "./Menu";
 
 function ago(iso: string) {
@@ -30,8 +31,7 @@ function MangaPoster({
   return (
     <Link href={href} className="pcard">
       <span className="pcard__img">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" />
+        <Cover src={m.coverImage.large} title={titleOf(m.title)} />
         <span className="mcard__type">{formatLabel(m) || "Manga"}</span>
         {left ? <span className="pcard__ep">{left}</span> : null}
         {right ? <span className="pcard__ago">{right}</span> : null}
@@ -100,8 +100,7 @@ export function ContinueReading() {
         {items.map((l) => (
           <Link key={l.id} href={`/manga/${l.id}`} className="pcard">
             <span className="pcard__img">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={l.cover ?? undefined} alt="" loading="lazy" />
+              <Cover src={l.cover} title={l.title} />
               <span className="pcard__ep">
                 Ch. {l.progress}
                 {l.chapters ? ` / ${l.chapters}` : ""}
@@ -175,8 +174,7 @@ function FeedPoster({ c, right }: { c: FeedCard; right?: string | null }) {
   return (
     <Link href={c.href} className="pcard">
       <span className="pcard__img">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {c.cover ? <img src={c.cover} alt="" loading="lazy" /> : null}
+        <Cover src={c.cover} title={c.title} />
         <span className="mcard__type">{c.type}</span>
         {c.left ? <span className="pcard__ep">{c.left}</span> : null}
         {(right ?? c.right) ? <span className="pcard__ago">{right ?? c.right}</span> : null}
@@ -323,8 +321,7 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
         <div className="lupd__list">
           {shown.map((c) => (
             <Link key={c.key} href={c.href} className="lupd__row">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              {c.cover ? <img src={c.cover} alt="" loading="lazy" /> : <span className="lupd__blank" />}
+              <Cover src={c.cover} title={c.title} />
               <span className="lupd__body">
                 <span className="lupd__type-chip">{c.type}</span>
                 <strong>{c.title}</strong>

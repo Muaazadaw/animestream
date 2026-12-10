@@ -1157,6 +1157,14 @@ video::cue {
 .pcard__img img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.3s; }
 .pcard:hover .pcard__img img { transform: scale(1.05); }
 .pcard__img::after { content: ""; position: absolute; inset: auto 0 0; height: 40%; background: linear-gradient(transparent, rgba(0, 0, 0, 0.75)); }
+/* A cover whose image won't load: a coloured poster with the title's initials (components/Cover). */
+.cover-blank {
+  display: grid; place-items: center; width: 100%; height: 100%;
+  background: linear-gradient(155deg, hsl(var(--h, 250) 30% 24%), hsl(calc(var(--h, 250) + 40) 35% 13%));
+  color: rgba(255, 255, 255, 0.42); font-size: 17px; font-weight: 800; letter-spacing: 0.14em;
+  text-transform: uppercase; user-select: none;
+}
+.cover-blank.detail__cover { aspect-ratio: 2 / 3; height: auto; font-size: 34px; }
 .pcard__ep, .pcard__ago { position: absolute; bottom: 8px; z-index: 1; font-size: 12px; font-weight: 800; }
 .pcard__ep { left: 8px; }
 .pcard__ago { right: 8px; font-weight: 600; }
@@ -2557,7 +2565,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .lupd__list { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 12px; }
 .lupd__row { display: flex; gap: 12px; padding: 10px; border-radius: 12px; background: var(--bg-2); border: 1px solid var(--line); min-width: 0; }
 .lupd__row:hover { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
-.lupd__row img, .lupd__blank { width: 72px; height: 100px; flex: none; object-fit: cover; border-radius: 8px; background: var(--bg-3); }
+.lupd__row img, .lupd__blank, .lupd__row .cover-blank { width: 72px; height: 100px; flex: none; object-fit: cover; border-radius: 8px; background: var(--bg-3); }
+.lupd__row .cover-blank { font-size: 18px; }
 .lupd__body { display: flex; flex-direction: column; gap: 6px; min-width: 0; flex: 1; }
 .lupd__type-chip { align-self: flex-start; padding: 2px 8px; border-radius: 999px; background: var(--bg-3); font-size: 10px; font-weight: 800; letter-spacing: 0.06em; text-transform: uppercase; color: var(--muted); }
 .lupd__body strong { font-size: 14px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }

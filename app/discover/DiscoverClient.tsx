@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
+import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import type { DiscoverDeck } from "@/lib/discover";
 import { likedSeeds } from "@/lib/liked";
@@ -158,10 +159,7 @@ export default function DiscoverClient() {
                     onClick={() => setI(k)}
                     aria-label={`Show ${it.title}`}
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    {it.cover ? (
-                      <img src={it.cover} alt="" loading="lazy" />
-                    ) : null}
+                    <Cover src={it.cover} title={it.title} />
                   </button>
                 );
               })
