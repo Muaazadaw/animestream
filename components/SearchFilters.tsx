@@ -177,6 +177,7 @@ export default function SearchFilters({
         <MultiSelect label="Tags" options={tags} value={list("tags")} onChange={(v) => setList("tags", v)} searchable />
         <MultiSelect label="Formats" options={formats} value={list("formats")} onChange={(v) => setList("formats", v)} />
         <Select label="Status" options={statuses} value={values.status ?? ""} onChange={(v) => set("status", v)} />
+        <Select label="Country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
         <Select label={sortLabel} options={sorts} value={values.sort ?? ""} onChange={(v) => set("sort", v)} />
         <div className="sfilters__tools">
           <button
@@ -195,14 +196,6 @@ export default function SearchFilters({
           </button>
         </div>
       </div>
-      {expanded ? (
-        <div className="sfilters__row">
-          <Select label="Source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
-          <Select label="Country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
-          {seasons.length ? <Select label="Season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} /> : null}
-          <span className="sfilters__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
-        </div>
-      ) : null}
       {expanded ? (
         <div className="sfilters__ranges">
           <RangeField
@@ -229,6 +222,13 @@ export default function SearchFilters({
               onCommit={(f, t) => apply({ ...values, chapters: f, chaptersMax: t })}
             />
           ) : null}
+        </div>
+      ) : null}
+      {expanded ? (
+        <div className="sfilters__row">
+          <Select label="Source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
+          {seasons.length ? <Select label="Season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} /> : null}
+          <span className="sfilters__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
         </div>
       ) : null}
     </div>
