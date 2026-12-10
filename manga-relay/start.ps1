@@ -21,6 +21,29 @@ if (-not (Test-Path $keyFile)) {
 }
 $key = (Get-Content $keyFile -Raw).Trim()
 
+# AnimePahe (and the kwik player it streams from) only answer through a residential proxy: this
+# machine's home address is reset-blocked there, and the challenge itself won't clear from a
+# datacenter. Put the proxy URL in proxy.txt, e.g.
+#   http://user__cr.sg:password@host:port
+# Without it the relay still serves MangaFire, and AnimePahe stays off.
+$proxyFile = Join-Path $store "proxy.txt"
+if (Test-Path $proxyFile) {
+  $env:PAHE_PROXY = (Get-Content $proxyFile -Raw).Trim()
+} else {
+  Write-Host "No proxy.txt: AnimePahe will be off (MangaFire images still work)."
+}
+
+# The AnimePahe half drives a real Chrome through puppeteer-real-browser.
+if (-not (Test-Path (Join-Path $root "node_modules\puppeteer-real-browser"))) {
+  Write-Host "Installing the relay's packages…"
+  Push-Location $root
+  try {
+    npm install --omit=dev 2>&1 | Out-Null
+  } finally {
+    Pop-Location
+  }
+}
+
 if (-not (Test-Path $cloudflared)) {
   Write-Host "Downloading cloudflared…"
   curl.exe -sSL --max-time 180 -o $cloudflared "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe"

@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-10",
+    items: [
+      "AnimePahe is a new server, with both the original audio and the English dub, and usually the sharpest picture of any of them.",
+      "Shows are matched to it by name and year, and its episode list is read from the site's own release pages, so specials, recaps and filler are marked correctly.",
+      "Because AnimePahe only answers a real browser, the site borrows one that already runs on the home relay; if that relay is off, the server simply doesn't appear.",
+    ],
+  },
+  {
     date: "2026-12-08",
     items: [
       "The loading logo no longer has a dark shadow behind it.",

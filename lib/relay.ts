@@ -58,3 +58,24 @@ export function homeRelayed(url: string, timeoutMs = 20_000): Promise<Response> 
     signal: AbortSignal.timeout(timeoutMs),
   }).catch((e) => new Response(`Home relay unreachable (${String(e).slice(0, 60)})`, { status: 502 }));
 }
+
+/**
+ * A JSON answer from one of the home relay's own jobs (its /pahe/* routes), or null when the relay
+ * is not configured, unreachable, slow, or answered with an error. Those jobs drive a real browser
+ * there, so the first one after the relay starts can take ~20 s (the challenge).
+ */
+export async function homeRelayJson<T>(
+  path: string,
+  params: Record<string, string | number> = {},
+  timeoutMs = 25_000,
+): Promise<T | null> {
+  if (!HOME) return null;
+  const q = new URLSearchParams(Object.entries(params).map(([k, v]) => [k, String(v)])).toString();
+  const res = await fetch(`${HOME}${path}${q ? `?${q}` : ""}`, {
+    headers: { Accept: "application/json", "x-manga-key": HOME_KEY },
+    cache: "no-store",
+    signal: AbortSignal.timeout(timeoutMs),
+  }).catch(() => null);
+  if (!res?.ok) return null;
+  return ((await res.json().catch(() => null)) as T | null) ?? null;
+}

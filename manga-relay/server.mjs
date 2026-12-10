@@ -1,10 +1,14 @@
-// A small relay for MangaFire's page images, made to run on a home machine.
+// A small relay for the sources this site can't reach from a datacenter, run on a home machine.
 //
 // MangaFire's page CDN (mfcdn*.xyz) refuses every datacenter it knows — Cloudflare Workers and
 // the Render relay both get a 403 even with the right Referer — but it serves ordinary home
 // connections fine. So the site asks this service instead when it has to show a MangaFire page:
 //
 //   GET /fetch?u=<image url>   with header  x-manga-key: <key>
+//
+// AnimePahe sits behind an interactive Cloudflare challenge that only a real Chrome passes, so
+// the /pahe/* routes below drive one (see pahe.mjs). The owner's home address is reset-blocked
+// there, so that Chrome leaves through the residential proxy in PAHE_PROXY instead.
 //
 // Only mfcdn*, mangafire.to image URLs are accepted, so this can't be used as an open proxy.
 // Run it with `node server.mjs`, then expose it with the Cloudflare tunnel in start.ps1.
@@ -32,6 +36,68 @@ function json(res, status, body) {
   res.end(JSON.stringify(body));
 }
 
+// --- AnimePahe -------------------------------------------------------------------------------
+// The browser module is loaded on first use: without PAHE_PROXY (or without the package
+// installed) the MangaFire half keeps working on its own.
+
+let paheModule = null;
+
+async function pahe() {
+  if (!paheModule) {
+    paheModule = await import("./pahe.mjs");
+    if (paheModule.enabled()) paheModule.warm();
+  }
+  return paheModule;
+}
+
+const SESSION = /^[\w-]{8,64}$/;
+const KWIK = /^https:\/\/kwik\.(?:cx|si|pe|to)\/e\/[\w-]{4,32}$/i;
+
+async function handlePahe(url, res) {
+  let mod;
+  try {
+    mod = await pahe();
+  } catch (e) {
+    return json(res, 501, { error: `AnimePahe is not installed here: ${String(e).slice(0, 120)}` });
+  }
+  const q = url.searchParams;
+  try {
+    switch (url.pathname) {
+      case "/pahe/search": {
+        const text = (q.get("q") ?? "").trim();
+        if (!text) return json(res, 400, { error: "q is required" });
+        return json(res, 200, await mod.api(`/api?m=search&q=${encodeURIComponent(text)}`));
+      }
+      case "/pahe/releases": {
+        const id = q.get("id") ?? "";
+        if (!SESSION.test(id)) return json(res, 400, { error: "Bad id" });
+        const sort = q.get("sort") === "episode_desc" ? "episode_desc" : "episode_asc";
+        const page = Math.min(Math.max(Number(q.get("page") ?? 1) || 1, 1), 60);
+        return json(res, 200, await mod.api(`/api?m=release&id=${encodeURIComponent(id)}&sort=${sort}&page=${page}`));
+      }
+      case "/pahe/play": {
+        const anime = q.get("anime") ?? "";
+        const ep = q.get("ep") ?? "";
+        if (!SESSION.test(anime) || !/^[a-f0-9]{40,64}$/i.test(ep)) return json(res, 400, { error: "Bad ids" });
+        return json(res, 200, await mod.playPage(anime, ep));
+      }
+      case "/pahe/stream": {
+        const target = q.get("u") ?? "";
+        if (!KWIK.test(target)) return json(res, 400, { error: "Host not allowed" });
+        return json(res, 200, await mod.kwikStream(target));
+      }
+      case "/pahe/health": {
+        return json(res, 200, { enabled: mod.enabled(), site: mod.site });
+      }
+      default:
+        return json(res, 404, { error: "Not found" });
+    }
+  } catch (e) {
+    console.error("[manga-relay] pahe", String(e).slice(0, 200));
+    return json(res, 502, { error: String(e).slice(0, 200) });
+  }
+}
+
 createServer(async (req, res) => {
   try {
     const url = new URL(req.url ?? "/", "http://relay");
@@ -42,6 +108,7 @@ createServer(async (req, res) => {
     }
     if (req.method !== "GET" && req.method !== "HEAD") return json(res, 405, { error: "GET only" });
     if (!KEY || req.headers["x-manga-key"] !== KEY) return json(res, 401, { error: "Unauthorized" });
+    if (url.pathname.startsWith("/pahe/")) return handlePahe(url, res);
     if (url.pathname !== "/fetch") return json(res, 404, { error: "Not found" });
 
     let target;
@@ -84,4 +151,18 @@ createServer(async (req, res) => {
 }).listen(PORT, "127.0.0.1", () => {
   console.log(`manga relay listening on http://127.0.0.1:${PORT}`);
   if (!KEY) console.warn("MANGA_IMAGE_KEY is not set: every request will be refused.");
+  // Clear AnimePahe's challenge now, not while someone is waiting for a show to open.
+  if (process.env.PAHE_PROXY) {
+    import("./pahe.mjs")
+      .then((m) => m.warm())
+      .catch((e) => console.warn(`[pahe] not available: ${String(e).slice(0, 160)}`));
+  }
 });
+
+// The AnimePahe browser is a real Chrome window: close it with the relay.
+for (const signal of ["SIGINT", "SIGTERM"]) {
+  process.on(signal, async () => {
+    await paheModule?.close().catch(() => {});
+    process.exit(0);
+  });
+}
