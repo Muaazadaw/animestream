@@ -269,6 +269,22 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
   const m = key.match(KEY);
   if (!m) return {};
   const [, prefix, id] = m;
+  const own = await ownChapters(key, prefix, id);
+  if (prefix === "mf") return own;
+  // MangaFire is only ever a chapter source here: its title is matched by exact name, and it adds
+  // nothing when it can't be reached (see mangafire.ts).
+  const base = await fromSource(key, prefix, id).catch(() => null);
+  if (!base) return own;
+  const fire = await withTimeout(
+    mangafire.getChapters({ english: base.title, romaji: base.altNames[0] ?? null, native: null, userPreferred: base.title }),
+    6000,
+    "mangafire chapters",
+  ).catch(() => [] as Chapter[]);
+  return fire.length ? { ...own, mangafire: fire } : own;
+}
+
+/** The chapters of the title's own source. */
+async function ownChapters(key: string, prefix: string, id: string): Promise<SourceChapters> {
   let list: Chapter[] = [];
   if (prefix === "bd") {
     const t = await mangabuddy.getTitle(id);
@@ -312,7 +328,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu, wc, mf] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
@@ -320,7 +336,6 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(mangakatana.searchTitles(q)),
     novel ? [] : settle(mangabuddy1.searchTitles(q)),
     novel ? [] : settle(weebcentral.searchTitles(q)),
-    novel ? [] : settle(mangafire.searchTitles(q)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -367,9 +382,6 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   }
   for (const t of wc.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
-  }
-  for (const t of mf.slice(0, 10)) {
-    if (!known([t.title])) hits.push({ key: `mf-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaFire", format: formatOf(t.type).format });
   }
   // One card per title: the first source to list it.
   const seen = new Set<string>();

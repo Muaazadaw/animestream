@@ -9,7 +9,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "Opening an episode shows the show's logo filling up (no spinner or \"Loading episode…\" text) from the first moment, over its backdrop; the page and episode list load first, then the episode.",
       "The logo only reaches 100% once the episode is really loaded in the background (about 12 seconds buffered), so pressing play starts at once with no loading afterwards.",
       "The home banner and the player's loading screen show the show's logo again; the big bold title text is for the show page, and for any show without a logo.",
-      "MangaFire's huge library now feeds the manga home and search: its newest chapters join Latest Updates, and its titles that aren't on AniList show up in search and open their own page, with chapters you can read.",
+      "MangaFire is now only a chapter source: titles, covers and Latest Updates come from the other manga sites, and MangaFire's chapters are added to a title's list when it has the same manga (including manga that aren't on AniList), so a MangaFire that's offline never leaves a dead card.",
       "If a cover, banner or logo can't be loaded from AniList or TMDB by your browser, Mayoi now fetches that picture for you instead of leaving a broken image.",
       "Manga pages that AniList is slow to answer for no longer dead-end: a title that has its own source page opens that page instead, and the \"AniList is a little busy\" screen keeps retrying by itself for about 45 seconds.",
       "The watch page opens straight away: its player and episode list appear at once, and the servers' data fills in behind them (it's already being fetched while you're reading the show's page).",
