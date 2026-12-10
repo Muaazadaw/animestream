@@ -70,6 +70,18 @@ export default async function MangaPage({ params }: Props) {
       console.error("[manga] source failed", String(err).slice(0, 200));
       return <BusyRetry what="this manga" />;
     }
+    if (!e && key.startsWith("mf-")) {
+      // An old MangaFire card (it's no longer a source of titles): say so instead of a bare 404.
+      return (
+        <div className="container page center">
+          <h1 className="page__title">MangaFire isn&apos;t a title source any more</h1>
+          <p className="empty">This card is from an older list. Search the manga by name to read it from another source.</p>
+          <p>
+            <Link href="/manga">← Back to manga</Link>
+          </p>
+        </div>
+      );
+    }
     if (!e) notFound();
     if (e.anilistId) {
       // Its AniList page, if that answers now (the answer is kept, so the page we send them to
