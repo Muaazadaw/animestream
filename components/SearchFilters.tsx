@@ -222,13 +222,17 @@ export default function SearchFilters({
               onCommit={(f, t) => apply({ ...values, chapters: f, chaptersMax: t })}
             />
           ) : null}
-        </div>
-      ) : null}
-      {expanded ? (
-        <div className="sfilters__row">
-          <Select label="Source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
-          {seasons.length ? <Select label="Season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} /> : null}
-          <span className="sfilters__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
+          <div className="rfield rfield--select">
+            <span className="rfield__label">Source</span>
+            <Select label="Any source" options={sources} value={values.source ?? ""} onChange={(v) => set("source", v)} />
+          </div>
+          {seasons.length ? (
+            <div className="rfield rfield--select">
+              <span className="rfield__label">Season</span>
+              <Select label="Any season" options={seasons} value={values.season ?? ""} onChange={(v) => set("season", v)} />
+            </div>
+          ) : null}
+          <span className="sfilters__note rfield__note">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</span>
         </div>
       ) : null}
     </div>

@@ -2676,3 +2676,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .search-more { margin-top: 14px; }
 .search-more__end { display: grid; place-items: center; min-height: 90px; padding: 24px 0 56px; }
 .search-more__done { text-align: center; padding: 24px 0 50px; }
+/* Source / Season sit in the same row as the range boxes, same height. */
+.rfield--select .fsel { width: 190px; }
+.rfield--select .fsel--native { height: 44px; border-radius: 10px; border: 0; background: rgba(255, 255, 255, 0.07); }
+.rfield__note { align-self: flex-end; padding-bottom: 14px; }
