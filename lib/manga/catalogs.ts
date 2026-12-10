@@ -101,7 +101,7 @@ export type BakaFilter = { type?: string; status?: string; genre?: string; sort?
  * MangaBaka's search with filters, as one page: with no name it simply browses its catalogue by those
  * filters (type, status, genre, sort). Adult (erotica / pornographic) titles only when `adult`.
  */
-export async function browseBaka(q: string, adult: boolean, f: BakaFilter = {}): Promise<{ titles: BakaTitle[]; hasNext: boolean }> {
+export async function browseBaka(q: string, adult: boolean, f: BakaFilter = {}): Promise<{ titles: BakaTitle[]; hasNext: boolean; total: number }> {
   const qs = new URLSearchParams({ limit: "24", page: String(f.page ?? 1) });
   if (q) qs.set("q", q);
   if (f.type) qs.set("type", f.type);
@@ -109,11 +109,12 @@ export async function browseBaka(q: string, adult: boolean, f: BakaFilter = {}):
   if (f.genre) qs.set("genre", f.genre);
   if (f.sort) qs.set("sort_by", f.sort);
   for (const r of adult ? ["erotica", "pornographic"] : ["safe", "suggestive"]) qs.append("content_rating", r);
-  const res = await json<{ data?: Baka[]; pagination?: { next?: string | null } }>(`https://api.mangabaka.org/v1/series/search?${qs}`);
+  const res = await json<{ data?: Baka[]; pagination?: { next?: string | null; count?: number } }>(`https://api.mangabaka.org/v1/series/search?${qs}`);
   const ok = adult ? ADULT_RATINGS : SAFE_RATINGS;
   return {
     titles: (res?.data ?? []).filter((b) => !b.merged_with && (b.state ?? "active") === "active" && ok.has(b.content_rating ?? "safe")).map(toBakaTitle),
     hasNext: !!res?.pagination?.next,
+    total: res?.pagination?.count ?? 0,
   };
 }
 

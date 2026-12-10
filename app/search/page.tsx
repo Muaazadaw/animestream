@@ -5,7 +5,9 @@ import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
-import { browseExternal, type Browse } from "@/lib/manga/external";
+import SearchMore from "@/components/SearchMore";
+import { browseExternal, browseTotal, type Browse } from "@/lib/manga/external";
+import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
 import { raceTimeout } from "@/lib/timeout";
 import {
@@ -28,7 +30,6 @@ import {
   SOURCES,
   statusDot,
   titleOf,
-  type SearchParams,
 } from "@/lib/anilist";
 
 export const metadata: Metadata = { title: "Search" };
@@ -55,6 +56,15 @@ const TYPES = [
 
 const opt = (values: string[]) => values.map((v) => ({ value: v, label: prettyEnum(v) }));
 const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
+
+/** "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's (which stops counting at 5,000). */
+async function ResultCount({ anilistTotal, browse }: { anilistTotal: number; browse: Browse | null }) {
+  const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
+  const n = Math.max(other, anilistTotal);
+  if (!n) return null;
+  const capped = !other && anilistTotal >= 5000;
+  return <>{n.toLocaleString("en-US")}{capped ? "+" : ""} titles</>;
+}
 
 /**
  * Manga searches also list titles that aren't on AniList, read straight from a source (first
@@ -95,7 +105,9 @@ export default async function SearchPage({ searchParams }: Props) {
   const type = sp.type === "staff" || sp.type === "characters" || sp.type === "manga" ? sp.type : "anime";
   const media = type === "anime" || type === "manga";
   const manga = type === "manga";
-  const page = Math.max(1, Number(sp.page) || 1);
+  // Media searches load page after page as you scroll (components/SearchMore); only people searches and a
+  // character's list still have page buttons.
+  const page = media && !sp.character ? 1 : Math.max(1, Number(sp.page) || 1);
   const pageHref = (p: number) => {
     const qs = new URLSearchParams(Object.entries(sp).filter(([k, v]) => v && k !== "page") as [string, string][]);
     if (p > 1) qs.set("page", String(p));
@@ -112,25 +124,7 @@ export default async function SearchPage({ searchParams }: Props) {
 
   // ?character=<id>: everything that character is in (from a character's link), instead of a search.
   const characterId = media ? Number(sp.character) || null : null;
-  const requestParams: SearchParams = {
-    type: manga ? "MANGA" : "ANIME",
-    search: sp.q,
-    genres: csv(sp.genres),
-    tags: csv(sp.tags),
-    formats: csv(sp.formats),
-    status: sp.status,
-    year: Number(sp.year) || undefined,
-    season: manga ? undefined : sp.season,
-    source: sp.source,
-    country: sp.country,
-    minScore: Number(sp.score) || undefined,
-    maxScore: Number(sp.scoreMax) || undefined,
-    minChapters: manga ? Number(sp.chapters) || undefined : undefined,
-    // Adult (18+) manga only appear when the Adult genre is picked.
-    adult: manga && csv(sp.genres).includes(ADULT_GENRE),
-    sort: sp.sort,
-    page,
-  };
+  const requestParams = buildParams({ ...sp, type }, page);
   // AniList allows the site's shared proxy only 30 requests a minute. If it's busy, stop
   // waiting after a moment and let the visitor's browser fetch the results instead
   // (components/SearchResultsLive), so a search still works rather than turning into
@@ -149,14 +143,16 @@ export default async function SearchPage({ searchParams }: Props) {
   const novelSearch = csv(sp.formats).includes("NOVEL");
   // Manga searches also list titles from other sources (MangaBaka's catalogue, and the sites' own searches
   // on a first-page name search). Filters MangaBaka can't apply (score, tags, source, country, chapters) turn them off.
-  const externalSearch = !!(manga && !characterId && !sp.score && !sp.scoreMax && !sp.tags && !sp.source && !sp.country && !sp.chapters);
+  const externalSearch = !!(manga && !characterId && externalEnabled({ ...sp, type }));
   const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
   // How many titles the search matched on AniList (the off-AniList matches below it aren't counted).
   const total = anime && "pageInfo" in anime ? (anime.pageInfo as { total?: number }).total ?? 0 : 0;
   // With the off-AniList search still to come, "nothing matched" is its call (see OffAniList).
   const empty = !failed && (media ? anime?.media.length === 0 : people?.people.length === 0) && !externalSearch;
-  const thisYear = currentSeason().year;
+  const browse = browseOf({ ...sp, type }, 1);
+  // The rest of the query for the scrolling pages (every filter; the page number is added per page).
+  const moreQuery = new URLSearchParams(Object.entries({ ...sp, type }).filter(([k, v]) => v && k !== "page" && k !== "character") as [string, string][]).toString();
 
   const pager = (
     <div className="spager">
@@ -237,15 +233,18 @@ export default async function SearchPage({ searchParams }: Props) {
           sources={opt(SOURCES)}
           countries={COUNTRIES.map(([value, label]) => ({ value, label }))}
           seasons={manga ? [] : opt(SEASONS)}
-          years={Array.from({ length: thisYear + 2 - 1960 }, (_, i) => String(thisYear + 1 - i)).map((y) => ({ value: y, label: y }))}
         />
       ) : null}
 
       <div className="search-page__bar">
         <span className="muted">
-          {total ? `${total.toLocaleString("en-US")} titles · ` : ""}Page {page}
+          {media && !characterId ? (
+            <Suspense fallback={null}>
+              <ResultCount anilistTotal={total} browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null} />
+            </Suspense>
+          ) : null}
         </span>
-        {pager}
+        {!media || characterId ? pager : null}
       </div>
 
       {failed ? (
@@ -310,23 +309,15 @@ export default async function SearchPage({ searchParams }: Props) {
         // Streams in after AniList's results, so they don't wait for it.
         <Suspense fallback={null}>
           <OffAniList
-            browse={{
-              q: sp.q,
-              formats: csv(sp.formats),
-              status: sp.status,
-              genres: csv(sp.genres),
-              year: Number(sp.year) || undefined,
-              sort: sp.sort,
-              page,
-              adult: manga && csv(sp.genres).includes(ADULT_GENRE),
-              novel: novelSearch,
-            }}
+            browse={browse}
             names={aniListNames}
           />
         </Suspense>
       ) : null}
 
-      {page > 1 || hasNext ? (
+      {media && !characterId && !failed && !empty ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} /> : null}
+
+      {!media || characterId ? (page > 1 || hasNext) : false ? (
         <div className="pager">
           {page > 1 ? (
             <Link className="btn btn--sm" href={pageHref(page - 1)}>

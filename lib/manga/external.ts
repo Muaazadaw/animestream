@@ -472,7 +472,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
 }
 
 /** The search page's filters, as far as MangaBaka can apply them. */
-export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; year?: number; sort?: string; page: number; adult: boolean; novel: boolean };
+export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean };
 
 const BAKA_TYPE: Record<string, string> = { MANGA: "manga", MANHWA: "manhwa", MANHUA: "manhua", NOVEL: "novel" };
 const BAKA_STATUS: Record<string, string> = { RELEASING: "releasing", FINISHED: "completed", HIATUS: "hiatus", CANCELLED: "cancelled", NOT_YET_RELEASED: "upcoming" };
@@ -493,16 +493,25 @@ const BAKA_SORT: Record<string, string> = {
  * (type, status, genre, sort, page), plus — for a name search on the first page — every site's own search.
  * Titles AniList already shows (by name; and, when filtering without a name, any it links) are left out.
  */
-export async function browseExternal(b: Browse, onAniList: Set<string>): Promise<{ hits: ExternalHit[]; hasNext: boolean }> {
-  const filter: BakaFilter = {
+function bakaFilter(b: Browse): BakaFilter {
+  return {
     type: b.formats.length === 1 ? BAKA_TYPE[b.formats[0]] : undefined,
     status: b.status ? BAKA_STATUS[b.status] : undefined,
     genre: b.genres.filter((g) => g !== "Adult")[0]?.toLowerCase().replace(/ /g, "_").replace(/_of_/, "_of_"),
     sort: b.sort ? BAKA_SORT[b.sort] : b.q ? undefined : "popularity_desc",
     page: b.page,
   };
-  const baka = await withTimeout(browseBaka(b.q ?? "", b.adult, filter), 8000, "baka browse").catch(() => ({ titles: [] as BakaTitle[], hasNext: false }));
-  const titles = b.year ? baka.titles.filter((t) => t.year === b.year) : baka.titles;
+}
+
+/** How many titles MangaBaka has for this search (its real count; AniList's own stops counting at 5,000). */
+export async function browseTotal(b: Browse): Promise<number> {
+  const res = await withTimeout(browseBaka(b.q ?? "", b.adult, bakaFilter({ ...b, page: 1 })), 6000, "baka count").catch(() => null);
+  return res?.total ?? 0;
+}
+
+export async function browseExternal(b: Browse, onAniList: Set<string>): Promise<{ hits: ExternalHit[]; hasNext: boolean }> {
+  const baka = await withTimeout(browseBaka(b.q ?? "", b.adult, bakaFilter(b)), 8000, "baka browse").catch(() => ({ titles: [] as BakaTitle[], hasNext: false, total: 0 }));
+  const titles = b.yearFrom || b.yearTo ? baka.titles.filter((t) => (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) && (!b.yearTo || (t.year ?? 9999) <= b.yearTo)) : baka.titles;
   if (b.q && b.page === 1) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {
