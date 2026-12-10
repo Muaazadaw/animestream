@@ -21,6 +21,10 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
   const [busy, setBusy] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
   const seen = useRef(new Set<string>());
+  // Pages in a row that added (almost) nothing new: after a few, stop loading by itself so a thin result set
+  // can't keep fetching page after page on its own; a button takes over.
+  const thin = useRef(0);
+  const [stalled, setStalled] = useState(false);
 
   const load = useCallback(async () => {
     if (loading || !more) return;
@@ -33,6 +37,8 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
       // A title already shown (by an earlier page) isn't repeated.
       const media = data.media.filter((m) => !seen.current.has(`a${m.id}`) && !!seen.current.add(`a${m.id}`));
       const hits = data.hits.filter((h) => !seen.current.has(h.key) && !!seen.current.add(h.key));
+      thin.current = media.length + hits.length < 6 ? thin.current + 1 : 0;
+      if (thin.current >= 3) setStalled(true);
       setPages((p) => [...p, { media, hits, hasNext: data.hasNext }]);
       setNext(next + 1);
       setMore(data.hasNext);
@@ -47,11 +53,11 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
 
   useEffect(() => {
     const el = sentinel.current;
-    if (!el || !more || busy) return;
+    if (!el || !more || busy || stalled) return;
     const io = new IntersectionObserver((entries) => entries.some((e) => e.isIntersecting) && void load(), { rootMargin: "900px 0px" });
     io.observe(el);
     return () => io.disconnect();
-  }, [load, more, busy]);
+  }, [load, more, busy, stalled]);
 
   return (
     <>
@@ -102,7 +108,11 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
       ) : null}
       {more ? (
         <div ref={sentinel} className="search-more__end" aria-live="polite">
-          {busy ? (
+          {stalled ? (
+            <button className="btn btn--sm" onClick={() => (setStalled(false), (thin.current = 0), void load())}>
+              Load more
+            </button>
+          ) : busy ? (
             <button className="btn btn--sm" onClick={() => (setBusy(false), void load())}>
               AniList is a little busy — tap to try again
             </button>
