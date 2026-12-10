@@ -62,7 +62,9 @@ async function findShow(anime: AnimeRef): Promise<Show | null> {
   let best: ReturnType<typeof rank> | undefined;
   for (const title of titles.slice(0, 3)) {
     const html = await get(`/search/?q=${encodeURIComponent(title)}`, 3600);
-    for (const show of parseSearch(html ?? "")) seen.set(show.slug, show);
+    // This server is the subbed one: AnimeGG lists each dub as its own show ("… (Dub)"), and with the episode
+    // counts being the tie-break it could win and hand back a page with no video.
+    for (const show of parseSearch(html ?? "")) if (!/(dub)s*$/i.test(show.title) && !/-dub$/.test(show.slug)) seen.set(show.slug, show);
     best = [...seen.values()].map(rank).sort((a, b) => b.score - a.score || Number(b.exact) - Number(a.exact) || a.off - b.off)[0];
     if (best && best.score === 1 && best.exact) break;
   }

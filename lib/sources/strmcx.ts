@@ -27,6 +27,9 @@ async function tracks(anime: AnimeRef, episode: number): Promise<Track[]> {
   return data?.available ? (data.tracks ?? []).filter((t): t is Track => t === "ssub" || t === "hsub" || t === "dub") : [];
 }
 
+/** Shows with at most this many aired episodes get every episode checked. */
+const CHECK_ALL_UP_TO = 60;
+
 /**
  * strm.cx has no episode list: if it has the first episode in the wanted version, offer every
  * aired one (an episode it turns out not to have is refused at play time and the next server is
@@ -37,6 +40,13 @@ async function episodesWith(anime: AnimeRef, want: (t: Track[]) => boolean, dub:
   if (!count) return [];
   const first = await tracks(anime, 1);
   if (!want(first)) return [];
+  // Which versions an episode has varies (Sun H-Sub is missing some episodes of a show): for a normal-length
+  // show every episode is asked about (each answer is kept 15 minutes), so the server list greys out the
+  // ones that don't have it instead of trying them and failing over.
+  if (count <= CHECK_ALL_UP_TO) {
+    const per = await Promise.all(Array.from({ length: count }, (_, i) => (i === 0 ? Promise.resolve(first) : tracks(anime, i + 1))));
+    return per.flatMap((t, i) => (want(t) ? [{ number: i + 1, dub: dub && t.includes("dub") }] : []));
+  }
   return Array.from({ length: count }, (_, i) => ({ number: i + 1, dub: dub && first.includes("dub") }));
 }
 
