@@ -27,6 +27,23 @@ async function get<T>(path: string, params: [string, string][], revalidate: numb
   return res?.ok ? ((await res.json()) as T) : null;
 }
 
+/** MangaDex's user ratings for many titles at once (one request), 0–100: the Bayesian average, else the plain one. */
+export async function getRatings(ids: string[]): Promise<Map<string, number>> {
+  const out = new Map<string, number>();
+  const list = [...new Set(ids)].slice(0, 100);
+  if (!list.length) return out;
+  const data = await get<{ statistics?: Record<string, { rating?: { average?: number | null; bayesian?: number | null } }> }>(
+    "/statistics/manga",
+    list.map((id): [string, string] => ["manga[]", id]),
+    3600,
+  );
+  for (const [id, st] of Object.entries(data?.statistics ?? {})) {
+    const r = st.rating?.bayesian || st.rating?.average;
+    if (r && r > 0) out.set(id, Math.round(r * 10));
+  }
+  return out;
+}
+
 type MdManga = { id: string; attributes: { links?: Record<string, string> | null } };
 
 /** The MangaDex id for an AniList manga, or null if MangaDex doesn't have it. */

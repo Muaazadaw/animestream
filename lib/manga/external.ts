@@ -394,7 +394,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
     novel ? [] : settle(mangafire.searchTitles(q)),
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
-    bakaTitles ?? (novel ? [] : await settle(searchBaka(q, 20, adult))),
+    bakaTitles ?? (novel ? [] : await withRatings(await settle(searchBaka(q, 20, adult)))),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -474,6 +474,17 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   });
 }
 
+/**
+ * MangaBaka's search results rarely carry a rating, so titles without one get MangaDex's user rating (one
+ * request for the whole page, matched through the MangaDex id MangaBaka lists for the title).
+ */
+async function withRatings(titles: BakaTitle[]): Promise<BakaTitle[]> {
+  const need = titles.filter((t) => t.score === null && t.mangadex);
+  if (!need.length) return titles;
+  const ratings = await withTimeout(mangadex.getRatings(need.map((t) => t.mangadex!)), 5000, "mangadex ratings").catch(() => new Map<string, number>());
+  return titles.map((t) => (t.score === null && t.mangadex && ratings.has(t.mangadex) ? { ...t, score: ratings.get(t.mangadex)! } : t));
+}
+
 /** The search page's filters, as far as MangaBaka can apply them. */
 export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean };
 
@@ -514,7 +525,8 @@ export async function browseTotal(b: Browse): Promise<number> {
 
 export async function browseExternal(b: Browse, onAniList: Set<string>): Promise<{ hits: ExternalHit[]; hasNext: boolean }> {
   const baka = await withTimeout(browseBaka(b.q ?? "", b.adult, bakaFilter(b)), 8000, "baka browse").catch(() => ({ titles: [] as BakaTitle[], hasNext: false, total: 0 }));
-  const titles = b.yearFrom || b.yearTo ? baka.titles.filter((t) => (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) && (!b.yearTo || (t.year ?? 9999) <= b.yearTo)) : baka.titles;
+  const rated = await withRatings(baka.titles);
+  const titles = b.yearFrom || b.yearTo ? rated.filter((t) => (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) && (!b.yearTo || (t.year ?? 9999) <= b.yearTo)) : baka.titles;
   if (b.q && b.page === 1) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {
