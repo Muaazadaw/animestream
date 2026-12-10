@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getManga } from "@/lib/anilist";
+import { getManga, type MediaTitle } from "@/lib/anilist";
 import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "@/lib/manga/mangadex";
 import { getChapters as getAsuraChapters } from "@/lib/manga/asura";
 import { getChapters as getAtsumaruChapters, getNovelChapters as getAtsumaruNovelChapters } from "@/lib/manga/atsumaru";
@@ -81,8 +81,42 @@ export async function GET(req: Request) {
     scraped("atsumaru", id, () => getAtsumaruChapters(m.title, m.startDate?.year ?? null)),
     mdId ? withTimeout(getChapterTitles(mdId), SOURCE_WAIT_MS, "mangadex titles").catch(() => new Map<string, string>()) : new Map<string, string>(),
   ]);
+  const found: Record<string, Chapter[]> = { mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, mangafire, atsumaru };
+
+  // A source that comes back with nothing, or with far fewer chapters than the best one, usually just didn't
+  // recognise the title (sites list a manga under another of its names). Ask it again under the manga's
+  // other names (AniList's synonyms), so one site's short list doesn't leave a hundred-chapter hole.
+  const loaders: Record<string, (t: MediaTitle) => Promise<Chapter[]>> = {
+    asura: getAsuraChapters,
+    mangakatana: getMangaKatanaChapters,
+    mangapill: getMangaPillChapters,
+    mangabuddy: getMangaBuddyChapters,
+    mangabuddy1: getMangaBuddyUkChapters,
+    weebcentral: getWeebCentralChapters,
+    mangafire: getMangaFireChapters,
+    atsumaru: (t) => getAtsumaruChapters(t, m.startDate?.year ?? null),
+  };
+  const alts = [...new Set((m.synonyms ?? []).map((n) => n.trim()).filter((n) => n.length >= 4))].slice(0, 3);
+  const best = Math.max(0, ...Object.values(found).map((l) => l.length));
+  if (alts.length && best >= 20) {
+    await Promise.all(
+      Object.keys(loaders)
+        .filter((k) => found[k].length < best * 0.6)
+        .map(async (k) => {
+          for (const [i, name] of alts.entries()) {
+            const t: MediaTitle = { english: name, romaji: name, native: null, userPreferred: name };
+            const list = await scraped(`${k}:alt${i}`, id, () => loaders[k](t));
+            if (list.length > found[k].length) {
+              found[k] = list;
+              if (list.length >= best * 0.6) break;
+            }
+          }
+        }),
+    );
+  }
+
   const sources: SourceChapters = {};
-  for (const [key, list] of Object.entries({ mangadex, asura, mangakatana, mangapill, mangabuddy, mangabuddy1, weebcentral, mangafire, atsumaru }) as [keyof SourceChapters, Chapter[]][]) {
+  for (const [key, list] of Object.entries(found) as [keyof SourceChapters, Chapter[]][]) {
     if (list.length) sources[key] = list.map((c) => (c.title ? c : { ...c, title: titles.get(String(parseFloat(c.number))) ?? null }));
   }
   return ok({ sources });
