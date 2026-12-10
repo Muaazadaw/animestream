@@ -63,16 +63,25 @@ const POST_CACHE_MAX_CHARS = 500_000;
 const postCache = new Map();
 const postInflight = new Map();
 // Each way out (this server's own address, and the proxy's if there is one) is a "lane" with its own gate.
-const lanes = [{ name: "direct", busyUntil: 0, fetch: (u, i) => fetch(u, i) }];
-if (proxyAgent) lanes.push({ name: "proxy", busyUntil: 0, fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) });
-let rotate = 0;
+// The direct lane is the fast one (the proxy adds a few seconds), so it takes every request until it has used
+// up its share of AniList's per-minute allowance; the proxy's own allowance takes the overflow.
+const lanes = [{ name: "direct", busyUntil: 0, hits: [], fetch: (u, i) => fetch(u, i) }];
+if (proxyAgent) lanes.push({ name: "proxy", busyUntil: 0, hits: [], fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) });
+// How many AniList requests one lane sends per minute before the next lane takes over (AniList allows ~30 right now).
+const LANE_BUDGET = Number(process.env.ANILIST_LANE_BUDGET) || 24;
 
-/** The lane that's free now (taking turns), else the one that frees up first. */
+const used = (lane) => {
+  const cut = Date.now() - 60_000;
+  lane.hits = lane.hits.filter((t) => t > cut);
+  return lane.hits.length;
+};
+
+/** The first lane that isn't cooling off and has room in this minute; else the one with the most room. */
 function pickLane() {
   const now = Date.now();
-  const free = lanes.filter((l) => l.busyUntil <= now);
-  if (free.length) return free[rotate++ % free.length];
-  return lanes.reduce((a, b) => (a.busyUntil <= b.busyUntil ? a : b));
+  for (const l of lanes) if (l.busyUntil <= now && used(l) < LANE_BUDGET) return l;
+  const sooner = (a, b) => (a.busyUntil !== b.busyUntil ? (a.busyUntil < b.busyUntil ? a : b) : used(a) <= used(b) ? a : b);
+  return lanes.reduce(sooner);
 }
 
 // Hosts only the relay may fetch, because they turn Cloudflare Workers away. Playlists are a
@@ -165,6 +174,7 @@ async function sendUpstream(body, auth) {
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
     // Another request just hit the rate limit on every lane: let the soonest wait finish first.
     const lane = pickLane();
+    lane.hits.push(Date.now());
     const gate = lane.busyUntil - Date.now();
     if (gate > 0) await sleep(Math.min(gate, MAX_WAIT_MS) + Math.floor(Math.random() * 200));
     try {
@@ -181,7 +191,7 @@ async function sendUpstream(body, auth) {
         await sleep(wait);
         continue;
       }
-      const out = { "Content-Type": upstream.headers.get("content-type") ?? "application/json" };
+      const out = { "Content-Type": upstream.headers.get("content-type") ?? "application/json", "x-anilist-lane": lane.name };
       const left = upstream.headers.get("x-ratelimit-remaining");
       if (left) out["x-anilist-ratelimit-remaining"] = left;
       return { status: upstream.status, body: await upstream.text(), headers: out };
