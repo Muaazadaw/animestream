@@ -3,6 +3,9 @@
   "private": true,
   "version": "1.0.0",
   "description": "Forwards AniList GraphQL requests for the Mayoi Cloudflare Worker, whose IPs AniList blocks.",
+  "dependencies": {
+    "undici": "^6.21.0"
+  },
   "scripts": {
     "start": "node server.mjs"
   },

@@ -18,11 +18,35 @@
 //   Worker hands the bytes back unchanged. This is also what lets AniPM's beta.cno.to
 //   and KickAssAnime's master playlists load at all.
 //
+// An optional second way out: UPSTREAM_PROXY="host:port:user:pass" (an ordinary HTTP proxy, e.g. a
+// residential one). AniList requests then alternate between this server's own IP and the proxy's, each with
+// its own rate-limit allowance, and the hosts that refuse datacenter addresses (MangaFire, Atsumaru) are
+// fetched through the proxy. Without it everything goes out directly, as before.
+//
 // AniList rate-limits per IP (90 requests/minute) and answers 429 when a burst
 // exceeds it. Every Worker request shares this proxy's IP, so a short burst is
 // retried here with backoff instead of being handed to the user.
 
 import { createServer } from "node:http";
+
+// The optional upstream proxy (see above). `undici` is loaded only if it's installed, so a missing package or a
+// bad value just leaves the proxy off instead of stopping the server.
+let proxyAgent = null;
+let proxyFetch = null;
+if (process.env.UPSTREAM_PROXY) {
+  try {
+    const undici = await import("undici");
+    const [host, port, user, ...rest] = process.env.UPSTREAM_PROXY.trim().split(":");
+    proxyAgent = new undici.ProxyAgent({
+      uri: `http://${host}:${port}`,
+      token: "Basic " + Buffer.from(`${user}:${rest.join(":")}`).toString("base64"),
+    });
+    proxyFetch = undici.fetch;
+    console.log("[anilist-proxy] upstream proxy on");
+  } catch (e) {
+    console.log("[anilist-proxy] upstream proxy unavailable:", String(e).slice(0, 100));
+  }
+}
 
 const ENDPOINT = "https://graphql.anilist.co";
 const MAX_ATTEMPTS = 4;
@@ -38,7 +62,18 @@ const POST_CACHE_TTL_MS = 5 * 60_000;
 const POST_CACHE_MAX_CHARS = 500_000;
 const postCache = new Map();
 const postInflight = new Map();
-let busyUntil = 0;
+// Each way out (this server's own address, and the proxy's if there is one) is a "lane" with its own gate.
+const lanes = [{ name: "direct", busyUntil: 0, fetch: (u, i) => fetch(u, i) }];
+if (proxyAgent) lanes.push({ name: "proxy", busyUntil: 0, fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) });
+let rotate = 0;
+
+/** The lane that's free now (taking turns), else the one that frees up first. */
+function pickLane() {
+  const now = Date.now();
+  const free = lanes.filter((l) => l.busyUntil <= now);
+  if (free.length) return free[rotate++ % free.length];
+  return lanes.reduce((a, b) => (a.busyUntil <= b.busyUntil ? a : b));
+}
 
 // Hosts only the relay may fetch, because they turn Cloudflare Workers away. Playlists are a
 // few KB; the cap keeps a stray big file from draining the free plan's bandwidth.
@@ -52,6 +87,8 @@ const RELAY_MANGAFIRE = /(^|\.)mfcdn\d*\.(?:xyz|nl|com|net)$/i;
 const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
 const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
+// Hosts that refuse datacenter addresses (this server's included): fetched through the proxy when there is one.
+const PROXY_ONLY = /(^|\.)(?:mangafire\.to|mfcdn\d*\.(?:xyz|nl|com|net)|atsu\.moe)$/i;
 const RELAY_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
@@ -126,18 +163,21 @@ async function sendUpstream(body, auth) {
   };
   let failure = null;
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    // Another request just hit the rate limit: let its wait finish first.
-    const gate = busyUntil - Date.now();
+    // Another request just hit the rate limit on every lane: let the soonest wait finish first.
+    const lane = pickLane();
+    const gate = lane.busyUntil - Date.now();
     if (gate > 0) await sleep(Math.min(gate, MAX_WAIT_MS) + Math.floor(Math.random() * 200));
     try {
-      const upstream = await fetch(ENDPOINT, { method: "POST", headers, body, signal: AbortSignal.timeout(15_000) });
+      const upstream = await lane.fetch(ENDPOINT, { method: "POST", headers, body, signal: AbortSignal.timeout(15_000) });
       // 429 (rate limited) and 5xx (AniList briefly down) are worth retrying.
       if ((upstream.status === 429 || upstream.status >= 500) && attempt < MAX_ATTEMPTS) {
         await upstream.body?.cancel();
         const wait = Math.min(waitHint(upstream, attempt), MAX_WAIT_MS);
-        if (upstream.status === 429) busyUntil = Math.max(busyUntil, Date.now() + wait);
-        console.log(`[anilist-proxy] ${upstream.status}, retrying in ${Math.round(wait)}ms (attempt ${attempt})`);
+        if (upstream.status === 429) lane.busyUntil = Math.max(lane.busyUntil, Date.now() + wait);
+        console.log(`[anilist-proxy] ${lane.name} ${upstream.status}, retrying in ${Math.round(wait)}ms (attempt ${attempt})`);
         failure = null;
+        // The other lane may be free right now: no need to wait for this one.
+        if (lanes.some((l) => l !== lane && l.busyUntil <= Date.now())) continue;
         await sleep(wait);
         continue;
       }
@@ -147,8 +187,10 @@ async function sendUpstream(body, auth) {
       return { status: upstream.status, body: await upstream.text(), headers: out };
     } catch (e) {
       failure = e;
+      // A lane that can't connect (the proxy is down) sits out for a minute.
+      if (lane.name === "proxy") lane.busyUntil = Date.now() + 60_000;
       if (attempt === MAX_ATTEMPTS) break;
-      await sleep(400 * attempt);
+      await sleep(lane.name === "proxy" ? 0 : 400 * attempt);
     }
   }
   if (failure) return { status: 502, body: { error: `AniList request failed: ${String(failure)}` } };
@@ -176,7 +218,10 @@ async function relay(url, referer, range) {
   let failure = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      const upstream = await fetch(target.href, { headers, signal: AbortSignal.timeout(20_000) });
+      const viaProxy = proxyAgent && PROXY_ONLY.test(target.hostname) && attempt === 1;
+      // Through the proxy first for those hosts; the direct address only if that fails or answers 403.
+      let upstream = await (viaProxy ? lanes[1].fetch(target.href, { headers, signal: AbortSignal.timeout(25_000) }).catch(() => null) : null);
+      if (!upstream || upstream.status === 403) upstream = await fetch(target.href, { headers, signal: AbortSignal.timeout(20_000) });
       const bytes = Buffer.from(await upstream.arrayBuffer());
       if (bytes.length > RELAY_MAX_BYTES) return { status: 502, body: { error: "Response too large" } };
       const out = {
@@ -217,7 +262,7 @@ createServer(async (req, res) => {
         }
         return send(res, out.status, out.body);
       }
-      return send(res, 200, { ok: true, service: "anilist-proxy" });
+      return send(res, 200, { ok: true, service: "anilist-proxy", upstreamProxy: !!proxyAgent });
     }
     if (req.method !== "POST") return send(res, 405, { error: "POST only" });
 
