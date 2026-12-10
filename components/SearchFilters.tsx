@@ -129,8 +129,8 @@ function ScoreSlider({ min, max, onCommit }: { min: number; max: number; onCommi
   const commit = () => (lo !== min || hi !== max) && onCommit(lo, hi);
   return (
     <div className="ffield">
-      <span className="ffield__label">Average score</span>
       <div className="sslider">
+        <span className="sslider__title">Average Score</span>
         <div className="sslider__track">
           <span className="sslider__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
           <input type="range" min={0} max={100} value={lo} aria-label="Minimum score" onChange={(e) => setLo(Math.min(Number(e.target.value), hi))} onPointerUp={commit} onKeyUp={commit} />
@@ -253,11 +253,6 @@ export default function SearchFilters({
               placeholders={["From", "To"]}
               onCommit={(f, t) => apply({ ...values, year: "", yearFrom: f, yearTo: t })}
             />
-            <ScoreSlider
-              min={Number(values.score) || 0}
-              max={Number(values.scoreMax) || 100}
-              onCommit={(a, b) => apply({ ...values, score: a > 0 ? String(a) : "", scoreMax: b < 100 ? String(b) : "" })}
-            />
             {values.type === "manga" ? (
               <RangeField
                 label="Chapters"
@@ -280,6 +275,11 @@ export default function SearchFilters({
             <Field label="Adult content">
               <div className="sfilters__adultbox">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</div>
             </Field>
+            <ScoreSlider
+              min={Number(values.score) || 0}
+              max={Number(values.scoreMax) || 100}
+              onCommit={(a, b) => apply({ ...values, score: a > 0 ? String(a) : "", scoreMax: b < 100 ? String(b) : "" })}
+            />
           </>
         ) : null}
       </div>

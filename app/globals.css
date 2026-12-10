@@ -2697,14 +2697,16 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .sfilters__adultbox { display: flex; align-items: center; height: 44px; padding: 0 14px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); color: var(--muted); font-size: 13px; }
 /* The sentinel / end notes of the endless scroll sit under the whole grid, not in one cell. */
 .latest__grid > .search-more__end, .latest__grid > .search-more__done, .latest__grid > .search-page__none { grid-column: 1 / -1; }
-/* Average score slider inside the filter grid. */
-.sslider { display: flex; flex-direction: column; gap: 6px; height: 44px; justify-content: center; padding: 0 4px; }
-.sslider__track { position: relative; height: 20px; margin: 0 9px; }
-.sslider__track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.14); }
-.sslider__fill { position: absolute; top: 7px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #6d4cff, #a48bff); }
-.sslider__track input { position: absolute; left: -9px; top: 0; width: calc(100% + 18px); height: 20px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
+/* Average score slider: a small card in the filter grid, soft colours. */
+.sslider { display: flex; flex-direction: column; gap: 10px; padding: 10px 14px 9px; border-radius: 10px; background: rgba(255, 255, 255, 0.05); border: 1px solid rgba(255, 255, 255, 0.07); }
+.sslider__title { font-size: 13px; font-weight: 700; color: #e6e6ee; }
+.sslider__track { position: relative; height: 18px; margin: 0 8px; }
+.sslider__track::before { content: ""; position: absolute; left: 0; right: 0; top: 7px; height: 4px; border-radius: 2px; background: rgba(255, 255, 255, 0.16); }
+.sslider__fill { position: absolute; top: 7px; height: 4px; border-radius: 2px; background: rgba(164, 139, 255, 0.55); }
+.sslider__track input { position: absolute; left: -8px; top: 0; width: calc(100% + 16px); height: 18px; margin: 0; background: none; pointer-events: none; -webkit-appearance: none; appearance: none; }
 .sslider__track input::-webkit-slider-runnable-track { background: none; }
 .sslider__track input::-moz-range-track { background: none; }
-.sslider__track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: all; width: 18px; height: 18px; border-radius: 50%; background: #fff; border: 3px solid #6d4cff; cursor: grab; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5); }
-.sslider__track input::-moz-range-thumb { pointer-events: all; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 3px solid #6d4cff; cursor: grab; }
-.sslider__vals { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #7fb4ff; margin: 2px 0 0; }
+.sslider__track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: all; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; cursor: grab; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.5); }
+.sslider__track input::-moz-range-thumb { pointer-events: all; width: 16px; height: 16px; border-radius: 50%; background: #fff; border: 0; cursor: grab; }
+.sslider__track input:active::-webkit-slider-thumb { cursor: grabbing; }
+.sslider__vals { display: flex; justify-content: space-between; font-size: 11px; font-weight: 700; color: #7fb4ff; }
