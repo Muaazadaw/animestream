@@ -92,6 +92,7 @@ function videoCandidates(html, key) {
 export function makeAnimeHeaven({ direct, viaProxy }) {
   const pages = new Map(); // path → { at, html }: show and search pages, kept 10 minutes
   const files = new Map(); // "<show>#<episode>" → { at, file }: resolved files, kept 3 minutes
+  const inflight = new Map(); // lookups running right now, so identical overlapping requests share one
 
   let proxied = 0; // how many requests had to go through the proxy (shown in the timings, for tuning)
 
@@ -182,8 +183,19 @@ export function makeAnimeHeaven({ direct, viaProxy }) {
       const html = show ? await page(show.path, { keep: 600_000 }) : null;
       return { numbers: html ? parseEpisodes(html) : [] };
     },
-    /** `hint`: the show's path from an earlier answer, which skips the search. */
-    async resolve(titles, episode, hint) {
+    /** `hint`: the show's path from an earlier answer, which skips the search. Identical requests that overlap share one lookup. */
+    resolve(titles, episode, hint) {
+      const flight = `${hint ?? titles[0]}#${episode}`;
+      const running = inflight.get(flight);
+      if (running) return running;
+      const job = resolveOnce(titles, episode, hint).finally(() => inflight.delete(flight));
+      inflight.set(flight, job);
+      return job;
+    },
+  };
+
+  async function resolveOnce(titles, episode, hint) {
+    {
       const t0 = Date.now();
       const ms = {};
       const proxiedBefore = proxied;
@@ -211,6 +223,6 @@ export function makeAnimeHeaven({ direct, viaProxy }) {
         while (files.size > 300) files.delete(files.keys().next().value);
       }
       return { file, show: path, ms };
-    },
-  };
+    }
+  }
 }

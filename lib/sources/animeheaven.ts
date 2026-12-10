@@ -283,6 +283,11 @@ async function legacyStream(anime: AnimeRef, episode: number): Promise<Stream | 
  * old chain run from the Worker. Reports how long each took and whether it found a file, never the file itself.
  */
 export async function timeLookups(anime: AnimeRef, episode: number) {
+  // The episode list first, as the watch page asks for it before anything plays: Render keeps the search and the
+  // show page from it, so the lookup below starts from there (this is what a viewer actually waits for).
+  const l0 = Date.now();
+  await relayJson("/aheaven", { op: "episodes", titles: titlesOf(anime).slice(0, 4) }, 30_000);
+  const listMs = Date.now() - l0;
   const t0 = Date.now();
   const raw = await relayJson<{ file: string | null; ms?: Record<string, unknown> }>(
     "/aheaven",
@@ -293,5 +298,5 @@ export async function timeLookups(anime: AnimeRef, episode: number) {
   const quickMs = Date.now() - t0;
   const t1 = Date.now();
   const old = await legacyStream(anime, episode).catch(() => null);
-  return { render: { ms: quickMs, found: !!quick, steps: raw?.ms ?? null }, workerChain: { ms: Date.now() - t1, found: !!old } };
+  return { render: { listMs, ms: quickMs, found: !!quick, steps: raw?.ms ?? null }, workerChain: { ms: Date.now() - t1, found: !!old } };
 }

@@ -112,7 +112,17 @@ const RELAY_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
 
 // AnimeHeaven's search → episode → video-file chain, done here in one go (see aheaven.mjs).
-const animeHeaven = makeAnimeHeaven({ direct: (u, i) => fetch(u, i), viaProxy: proxyAgent ? (u, i) => lanes[1].fetch(u, i) : null });
+// Its own connection pool, kept open for a minute: each lookup then reuses the connections the one before opened
+// (AnimeHeaven and its video servers), instead of paying for a fresh TLS handshake to each every time.
+let heavenFetch = (u, i) => fetch(u, i);
+try {
+  const undici = await import("undici");
+  const pool = new undici.Agent({ keepAliveTimeout: 60_000, keepAliveMaxTimeout: 600_000, connections: 24 });
+  heavenFetch = (u, i) => undici.fetch(u, { ...i, dispatcher: pool });
+} catch {
+  // undici isn't installed: the built-in fetch is used
+}
+const animeHeaven = makeAnimeHeaven({ direct: heavenFetch, viaProxy: proxyAgent ? (u, i) => lanes[1].fetch(u, i) : null });
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 

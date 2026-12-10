@@ -86,8 +86,10 @@ export async function GET(req: Request) {
     ? await timed(async () => {
         const anime = await animeRef(125367);
         if (!anime) return null;
-        const first = await timeLookups(anime, 8);
-        const second = await timeLookups(anime, 8);
+        // An episode that changes every minute, so the first run isn't answered from Render's saved links.
+        const episode = 1 + (Math.floor(Date.now() / 60_000) % 12);
+        const first = await timeLookups(anime, episode);
+        const second = await timeLookups(anime, episode);
         return { first, second };
       })
     : null;
