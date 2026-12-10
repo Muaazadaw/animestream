@@ -17,7 +17,11 @@ type Baka = {
   title?: string | null;
   native_title?: string | null;
   romanized_title?: string | null;
-  titles?: { title?: string }[] | null;
+  titles?: { title?: string; language?: string }[] | null;
+  content_rating?: string | null;
+  state?: string | null;
+  merged_with?: number | null;
+  original_language?: string | null;
   description?: string | null;
   cover?: { x350?: { x1?: string } | null; raw?: { url?: string } | null } | null;
   genres?: string[] | null;
@@ -33,6 +37,64 @@ const bakaNames = (b: Baka) => [b.title, b.native_title, b.romanized_title, ...(
 async function bakaById(id: number | string): Promise<Baka | null> {
   if (!/^\d{1,9}$/.test(String(id))) return null;
   return (await json<{ data?: Baka }>(`https://api.mangabaka.org/v1/series/${id}`))?.data ?? null;
+}
+
+/** A MangaBaka title as a search result or a title page needs it. */
+export type BakaTitle = {
+  id: number;
+  /** The English title when there is one, else the main (romanized) one. */
+  title: string;
+  /** Every name it goes by. */
+  names: string[];
+  cover: string | null;
+  description: string | null;
+  genres: string[];
+  type: string | null;
+  year: number | null;
+  status: string | null;
+  authors: string[];
+  anilistId: number | null;
+  mangaupdates: string | null;
+  mangadex: string | null;
+  mal: string | null;
+};
+
+function toBakaTitle(b: Baka): BakaTitle {
+  const english = b.titles?.find((t) => t.language === "en")?.title;
+  const id = (k: string) => {
+    const v = b.source?.[k]?.id;
+    return v ? String(v) : null;
+  };
+  return {
+    id: b.id,
+    title: english || b.title || b.romanized_title || b.native_title || String(b.id),
+    names: bakaNames(b),
+    cover: b.cover?.x350?.x1 ?? b.cover?.raw?.url ?? null,
+    description: b.description ?? null,
+    genres: (b.genres ?? []).map(genre),
+    type: b.type ?? null,
+    year: b.year ?? null,
+    status: b.status ? (STATUS[b.status] ?? b.status.toUpperCase()) : null,
+    authors: b.authors ?? [],
+    anilistId: Number(b.source?.anilist?.id) || null,
+    mangaupdates: id("manga_updates"),
+    mangadex: id("mangadex"),
+    mal: id("my_anime_list"),
+  };
+}
+
+const SAFE_RATINGS = new Set(["safe", "suggestive"]);
+
+/** MangaBaka's search: every manga it knows (hundreds of thousands), minus adult ones and merged duplicates. */
+export async function searchBaka(q: string, limit = 20): Promise<BakaTitle[]> {
+  const res = await json<{ data?: Baka[] }>(`https://api.mangabaka.org/v1/series/search?q=${encodeURIComponent(q)}&limit=${limit}`);
+  return (res?.data ?? []).filter((b) => !b.merged_with && (b.state ?? "active") === "active" && SAFE_RATINGS.has(b.content_rating ?? "safe")).map(toBakaTitle);
+}
+
+/** One MangaBaka title by id, or null (adult ones too: they stay hidden). */
+export async function getBaka(id: number | string): Promise<BakaTitle | null> {
+  const b = await bakaById(id);
+  return b && SAFE_RATINGS.has(b.content_rating ?? "safe") ? toBakaTitle(b) : null;
 }
 
 /** The MangaBaka entry for a title: the one with this AniList id, else one going by one of these names. */

@@ -6,7 +6,8 @@
 // instead. Server only.
 
 import * as atsumaru from "./atsumaru";
-import { catalogInfo, type KnownIds, type Site } from "./catalogs";
+import { catalogInfo, getBaka, searchBaka, type KnownIds, type Site } from "./catalogs";
+import * as asura from "./asura";
 import { coverWorks } from "./covers";
 import * as mangabuddy from "./mangabuddy";
 import * as mangabuddy1 from "./mangabuddy1";
@@ -20,7 +21,7 @@ import type { SourceChapters } from "./sources";
 import { norm } from "./text";
 import { withTimeout } from "../timeout";
 
-const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf)-([A-Za-z0-9_-]{1,160})$/;
+const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf|mb)-([A-Za-z0-9_-]{1,160})$/;
 
 export function isExternalKey(key: string): boolean {
   return KEY.test(key);
@@ -127,6 +128,25 @@ async function fromSource(key: string, prefix: string, id: string): Promise<Base
       anilistId: t.anilistId,
       adult: false,
       ids: { mangadex: t.id, mangaupdates: t.mangaUpdatesId, mal: t.malId },
+    };
+  }
+  if (prefix === "mb") {
+    const t = await getBaka(id);
+    if (!t) return null;
+    return {
+      key,
+      title: t.title,
+      altNames: t.names.filter((n) => n !== t.title).slice(0, 8),
+      cover: t.cover,
+      description: t.description,
+      genres: t.genres.slice(0, 10),
+      status: t.status,
+      year: t.year,
+      ...formatOf(t.type),
+      sourceName: "MangaBaka",
+      anilistId: t.anilistId,
+      adult: false,
+      ids: { mangabaka: t.id, mangaupdates: t.mangaupdates, mangadex: t.mangadex, mal: t.mal },
     };
   }
   if (prefix === "mf") {
@@ -274,6 +294,8 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
   const m = key.match(KEY);
   if (!m) return {};
   const [, prefix, id] = m;
+  // A MangaBaka title has no chapters of its own: every provider is asked for it by name.
+  if (prefix === "mb") return providerChapters(id);
   const own = await ownChapters(key, prefix, id);
   if (prefix === "mf") return own;
   // MangaFire is only ever a chapter source here: its title is matched by exact name, and it adds
@@ -286,6 +308,33 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
     "mangafire chapters",
   ).catch(() => [] as Chapter[]);
   return fire.length ? { ...own, mangafire: fire } : own;
+}
+
+/**
+ * Chapters of a MangaBaka title from every provider, each found by exact title (the same way an
+ * AniList manga's are), so any manga MangaBaka lists reads wherever a provider carries it.
+ */
+async function providerChapters(bakaId: string): Promise<SourceChapters> {
+  const t = await getBaka(bakaId);
+  if (!t) return {};
+  const english = t.title;
+  const others = t.names.filter((n) => n !== english);
+  const native = others.find((n) => /[぀-ヿ㐀-鿿가-힯]/.test(n)) ?? null;
+  const title = { english, romaji: others.find((n) => n !== native) ?? null, native, userPreferred: english };
+  const wait = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "provider").catch(() => [] as T[]);
+  const [dex, asuraL, katana, pill, buddy, buddy1, weeb, fire, atsu] = await Promise.all([
+    t.mangadex ? wait(mangadex.getChapters(t.mangadex)) : [],
+    wait(asura.getChapters(title)),
+    wait(mangakatana.getChapters(title)),
+    wait(mangapill.getChapters(title)),
+    wait(mangabuddy.getChapters(title)),
+    wait(mangabuddy1.getChapters(title)),
+    wait(weebcentral.getChapters(title)),
+    wait(mangafire.getChapters(title)),
+    wait(atsumaru.getChapters(title, t.year)),
+  ]);
+  const all: SourceChapters = { mangadex: dex, asura: asuraL, mangakatana: katana, mangapill: pill, mangabuddy: buddy, mangabuddy1: buddy1, weebcentral: weeb, mangafire: fire, atsumaru: atsu };
+  return Object.fromEntries(Object.entries(all).filter(([, list]) => list.length)) as SourceChapters;
 }
 
 /** The chapters of the title's own source. */
@@ -333,7 +382,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu, wc, mf] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc, mf, mb] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
@@ -343,6 +392,8 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(weebcentral.searchTitles(q)),
     // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
     novel ? [] : settle(mangafire.searchTitles(q)),
+    // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
+    novel ? [] : settle(searchBaka(q, 20)),
   ]);
 
   const hits: ExternalHit[] = [];
@@ -392,6 +443,12 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   }
   for (const t of mf.slice(0, 10)) {
     if (!known([t.title])) hits.push({ key: `mf-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaFire", format: formatOf(t.type).format });
+  }
+  // MangaBaka's entries last (a title a site already listed keeps that site's card). One AniList has
+  // opens AniList's page; it is listed here only when AniList's own results didn't include it.
+  for (const t of mb) {
+    if (known(t.names)) continue;
+    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format });
   }
   // Several sites return loosely related titles for any search ("The Balls of the Elves" for
   // "The Discarded Former Knight…"): keep the ones that carry most of the words asked for.
