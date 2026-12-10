@@ -84,7 +84,7 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
     <div className="ssug" role="listbox" onMouseDown={(e) => e.preventDefault()}>
       {hits.length === 0 ? (
         <p className="ssug__empty">
-          {failed ? "Search isn't available right now. Try again in a moment." : `No ${type} called “${q.trim()}”.`}
+          {failed ? "Search isn't available right now. Try again in a moment." : `No ${type} on AniList called “${q.trim()}”.${type === "manga" ? " Press Enter to search every source." : ""}`}
         </p>
       ) : null}
       {hits.map((h) => (

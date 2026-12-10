@@ -58,7 +58,30 @@ const opt = (values: string[]) => values.map((v) => ({ value: v, label: prettyEn
 const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 
 /** "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's (which stops counting at 5,000). */
-async function ResultCount({ anilistTotal, browse }: { anilistTotal: number; browse: Browse | null }) {
+async function ResultCount({
+  anilistTotal,
+  shown,
+  hasNext,
+  browse,
+  names,
+}: {
+  anilistTotal: number;
+  /** AniList cards on this page, and whether AniList has more pages. */
+  shown: number;
+  hasNext: boolean;
+  browse: Browse | null;
+  names: string[];
+}) {
+  // A short result list is counted by what's actually listed (AniList's own total isn't exact for small
+  // searches, and the other sources add to it).
+  if (!hasNext) {
+    const ext = browse ? await browseExternal(browse, new Set(names.map(norm))).catch(() => null) : null;
+    // More of the other sources' pages to come: fall through to the catalogue's own count below.
+    if (!ext?.hasNext) {
+      const n = shown + (ext?.hits.length ?? 0);
+      return n ? <>{n.toLocaleString("en-US")} {n === 1 ? "title" : "titles"}</> : null;
+    }
+  }
   const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
   const n = Math.max(other, anilistTotal);
   if (!n) return null;
@@ -239,7 +262,13 @@ export default async function SearchPage({ searchParams }: Props) {
         <span className="muted">
           {media && !characterId ? (
             <Suspense fallback={null}>
-              <ResultCount anilistTotal={total} browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null} />
+              <ResultCount
+                anilistTotal={total}
+                shown={anime?.media.length ?? 0}
+                hasNext={hasNext}
+                browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null}
+                names={aniListNames}
+              />
             </Suspense>
           ) : null}
         </span>
