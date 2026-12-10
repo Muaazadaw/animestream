@@ -23,6 +23,9 @@ function retryUrl(src: string): string | null {
   if (url.origin === location.origin) return null;
   if (ANILIST.test(url.hostname)) return `/api/cover?u=${encodeURIComponent(url.href)}`;
   if (MANGA.test(url.hostname)) return `/api/manga/image?u=${encodeURIComponent(url.href)}`;
+  if (/(^|\.)mangakatana\.com$/i.test(url.hostname) && url.pathname.startsWith("/imgs/")) {
+    return `/api/manga/image?u=${encodeURIComponent(url.href)}`;
+  }
   return null;
 }
 

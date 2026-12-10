@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { relayConfigured, relayed, homeRelayConfigured, homeRelayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
-import { isImageUrl as isMangaKatanaImage } from "@/lib/manga/mangakatana";
+import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } from "@/lib/manga/mangakatana";
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
 
@@ -17,7 +17,7 @@ import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 
 function refererFor(url: string): string | null {
-  if (isMangaKatanaImage(url)) return "https://mangakatana.com/";
+  if (isMangaKatanaImage(url) || isMangaKatanaCover(url)) return "https://mangakatana.com/";
   if (isMangaPillImage(url)) return MANGAPILL_REFERER;
   if (isMangaBuddyImage(url) || isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;

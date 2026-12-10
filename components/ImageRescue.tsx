@@ -9,7 +9,7 @@ import { useEffect } from "react";
 
 const HOSTS = new Set(["s4.anilist.co", "image.tmdb.org"]);
 // Manga sources' covers: the same retry, through the manga image route (it sends their Referer).
-const MANGA_HOST = /(^|\.)(?:sags2mobile|compsci88)\.com$/i;
+const MANGA_HOST = /(^|\.)(?:sags2mobile|compsci88|mangakatana)\.com$/i;
 
 export default function ImageRescue() {
   useEffect(() => {

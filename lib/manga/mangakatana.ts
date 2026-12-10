@@ -136,6 +136,21 @@ export function isImageUrl(url: string): boolean {
   }
 }
 
+/** True for a cover under mangakatana.com/imgs/… (a title's own thumbnail). */
+export function isCoverUrl(url: string): boolean {
+  try {
+    const u = new URL(url);
+    return (
+      u.protocol === "https:" &&
+      /(^|\.)mangakatana\.com$/.test(u.hostname) &&
+      u.pathname.startsWith("/imgs/") &&
+      /\.(?:webp|jpe?g|png)$/i.test(u.pathname)
+    );
+  } catch {
+    return false;
+  }
+}
+
 /** Page image URLs for a MangaKatana chapter id. */
 export async function getChapterPages(chapterId: string): Promise<{ pages: string[]; number: string } | null> {
   const m = chapterId.match(CHAPTER_ID);
