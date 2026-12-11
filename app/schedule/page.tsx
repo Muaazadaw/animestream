@@ -3,7 +3,8 @@ import { getSchedule } from "@/lib/anilist";
 import ScheduleView from "./ScheduleView";
 
 export const metadata: Metadata = { title: "Schedule" };
-export const revalidate = 900;
+// On demand, not prerendered: a build that hits AniList while it is rate-limiting would otherwise fail the deploy.
+export const dynamic = "force-dynamic";
 
 export default async function SchedulePage() {
   const items = await getSchedule(7);
