@@ -14,7 +14,7 @@ import InfoLinks from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
 import { RowSkeleton } from "@/components/Skeletons";
-import { getArtwork, getCharacters, getEpisodeMeta, getSiteIds, type EpisodeMeta } from "@/lib/extras";
+import { getArtwork, getCharacters, getEpisodeMeta, getShowArt, getSiteIds, type EpisodeMeta } from "@/lib/extras";
 import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { background } from "@/lib/cache";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
@@ -103,6 +103,8 @@ export default async function AnimePage({ params }: Props) {
 
   const title = titleOf(m.title);
   const aired = airedEpisodes(m);
+  // Shows AniList has no banner for (later seasons, mostly) borrow the show's TMDB backdrop; never waited on long.
+  const backdrop = m.bannerImage ?? (await raceTimeout(getShowArt(m).then((a) => a.backdrop).catch(() => null), 1500, "show backdrop"));
   const relations = m.relations.edges.filter((e) => e.node.type === "ANIME");
   const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter(Boolean) as MediaCard[];
   const start = m.startDate.year
@@ -133,7 +135,7 @@ export default async function AnimePage({ params }: Props) {
       <div
         className="detail__banner"
         style={{
-          backgroundImage: m.bannerImage ? `url(${m.bannerImage})` : undefined,
+          backgroundImage: backdrop ? `url(${backdrop})` : undefined,
           backgroundColor: m.coverImage.color ?? undefined,
         }}
       />
