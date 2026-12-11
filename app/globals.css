@@ -2328,6 +2328,8 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 @media (hover: none) { .cw__x { opacity: 1; } }
 
 /* Footer: version and update count */
+.footer__credits { margin-top: 4px; font-size: 12px; color: #6f6f7c; }
+.footer__credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 .footer__ver { margin-top: 6px; font-size: 12px; color: #6f6f7c; }
 .footer__ver span { padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); font-weight: 700; color: var(--muted); font-variant-numeric: tabular-nums; }
 
