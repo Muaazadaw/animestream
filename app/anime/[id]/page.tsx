@@ -103,8 +103,9 @@ export default async function AnimePage({ params }: Props) {
 
   const title = titleOf(m.title);
   const aired = airedEpisodes(m);
-  // Shows AniList has no banner for (later seasons, mostly) borrow the show's TMDB backdrop; never waited on long.
-  const backdrop = m.bannerImage ?? (await raceTimeout(getShowArt(m).then((a) => a.backdrop).catch(() => null), 1500, "show backdrop"));
+  // TMDB's backdrop first (sharper, and it loads where AniList's image server is blocked or flaky); AniList's banner
+  // when TMDB has none. Never waited on for long: the first lookup of a show is cached for the next visit.
+  const backdrop = (await raceTimeout(getShowArt(m).then((a) => a.backdrop).catch(() => null), 1500, "show backdrop")) ?? m.bannerImage;
   const relations = m.relations.edges.filter((e) => e.node.type === "ANIME");
   const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter(Boolean) as MediaCard[];
   const start = m.startDate.year
