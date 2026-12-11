@@ -10,7 +10,11 @@ const CHECK_MS = 15 * 60_000;
 function NextCheck() {
   const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
-    const tick = () => setNext(new Date(Math.ceil((Date.now() + 1) / CHECK_MS) * CHECK_MS).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    // "2 PM" on the hour, "2:15 PM" otherwise.
+    const tick = () => {
+      const d = new Date(Math.ceil((Date.now() + 1) / CHECK_MS) * CHECK_MS);
+      setNext(d.toLocaleTimeString(undefined, d.getMinutes() === 0 ? { hour: "numeric" } : { hour: "numeric", minute: "2-digit" }));
+    };
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
@@ -18,7 +22,7 @@ function NextCheck() {
   // Empty until mounted: the server's clock isn't the visitor's.
   return (
     <span className="footer__clock" title="Manga Latest Updates are checked for new chapters every 15 minutes" suppressHydrationWarning>
-      {next ? `Next check ${next}` : " "}
+      {next ?? " "}
     </span>
   );
 }
