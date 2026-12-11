@@ -126,8 +126,10 @@ function Notifications() {
                         setOpen(false);
                       }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={n.cover ?? undefined} alt="" loading="lazy" />
+                      {n.cover ? (
+                        // eslint-disable-next-line @next/next/no-img-element
+                        <img src={n.cover} alt="" loading="lazy" />
+                      ) : null}
                       <span className="nrow__body">
                         <span className="nrow__title">{n.title}</span>
                         <span className="nrow__chips">
