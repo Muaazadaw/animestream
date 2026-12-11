@@ -5,18 +5,20 @@ import { useEffect, useRef, useState } from "react";
 import { CHANGELOG } from "@/lib/changelog";
 import { VERSION } from "@/lib/version";
 
-/** The visitor's local time of day, ticking every few seconds. Empty until mounted (the server's clock isn't theirs). */
-function Clock() {
-  const [now, setNow] = useState<string | null>(null);
+/** When the manga feed is next checked for new chapters: every quarter hour (custom-worker.ts), shown in the visitor's own time. */
+const CHECK_MS = 15 * 60_000;
+function NextCheck() {
+  const [next, setNext] = useState<string | null>(null);
   useEffect(() => {
-    const tick = () => setNow(new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    const tick = () => setNext(new Date(Math.ceil((Date.now() + 1) / CHECK_MS) * CHECK_MS).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
     tick();
     const t = setInterval(tick, 5000);
     return () => clearInterval(t);
   }, []);
+  // Empty until mounted: the server's clock isn't the visitor's.
   return (
-    <span className="footer__clock" suppressHydrationWarning>
-      {now ?? " "}
+    <span className="footer__clock" title="Manga Latest Updates are checked for new chapters every 15 minutes" suppressHydrationWarning>
+      {next ? `Next check ${next}` : " "}
     </span>
   );
 }
@@ -32,7 +34,7 @@ export default function FooterLinks() {
           What&apos;s new
         </button>
         <Link href="/status">Status</Link>
-        <Clock />
+        <NextCheck />
       </nav>
       {/* Clicking the dimmed backdrop (the dialog itself, outside its box) closes it. */}
       <dialog ref={dialog} className="whatsnew" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>

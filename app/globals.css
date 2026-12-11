@@ -2512,7 +2512,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .footer__links { display: flex; justify-content: center; gap: 22px; margin-bottom: 12px; }
 .footer__links a, .footer__links button { color: var(--muted); font-size: 13px; background: none; border: 0; padding: 0; cursor: pointer; }
 .footer__links a:hover, .footer__links button:hover { color: var(--text); }
-.footer__clock { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 5ch; }
+.footer__clock { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 18ch; }
 .whatsnew { padding: 0; border: 0; background: none; color: var(--text); max-width: min(640px, calc(100vw - 32px)); width: 100%; }
 .whatsnew::backdrop { background: rgba(0, 0, 0, 0.6); }
 .whatsnew__box { display: flex; flex-direction: column; max-height: min(860px, calc(100svh - 48px)); padding: 22px 24px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line); text-align: left; }
