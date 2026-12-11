@@ -24,6 +24,9 @@ import { default as handler } from "./.open-next/worker.js";
 // @ts-ignore: provided by the Workers runtime (no local type declarations for it)
 import { connect } from "cloudflare:sockets";
 
+/** The wrangler.jsonc cron that rebuilds the manga feed. */
+const MANGA_CRON = "*/15 * * * *";
+
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 
 type Env = {
@@ -295,7 +298,16 @@ export default {
     }
     return handler.fetch(request, env, ctx);
   },
-  async scheduled(_event: unknown, env: Env, ctx: Ctx) {
+  async scheduled(event: { cron?: string }, env: Env, ctx: Ctx) {
+    // Every 15 minutes: rebuild the manga home's Latest Updates, so a new chapter on any source
+    // shows up without a visitor having to trigger it (see app/api/manga/refresh).
+    if (event.cron === MANGA_CRON) {
+      if (env.AUTH_SECRET) {
+        const req = new Request("https://mayoi.co/api/manga/refresh", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
+        ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).catch(() => null));
+      }
+      return;
+    }
     const url = (env.ANILIST_PROXY_URL ?? "").trim();
     if (url) ctx.waitUntil(fetch(url, { signal: AbortSignal.timeout(60_000) }).catch(() => null));
   },

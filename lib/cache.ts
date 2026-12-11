@@ -99,7 +99,7 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
 }
 
 /** Fetch a fresh answer and store it. Concurrent calls for one key share a single fetch. */
-function refresh<T>(key: string, opts: CacheOptions<T>, load: () => Promise<T>): Promise<T> {
+export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => Promise<T>): Promise<T> {
   const running = inflight.get(key);
   if (running) return running as Promise<T>;
   const job = (async () => {
@@ -129,12 +129,12 @@ export async function cached<T>(key: string, opts: CacheOptions<T>, load: () => 
   if (entry) {
     const fresh = opts.freshFor ? opts.freshFor(entry.data) : opts.fresh;
     if (Date.now() - entry.at < fresh * 1000) return entry.data;
-    const job = refresh(key, opts, load);
+    const job = refreshCache(key, opts, load);
     if (!opts.mustRefresh?.(entry.data)) return entry.data;
     // Worth a short wait for the newer answer, but never worse than the stale one.
     const wait = new Promise<T>((resolve) => setTimeout(() => resolve(entry.data), opts.waitMs ?? 4000));
     return Promise.race([job.catch(() => entry.data), wait]);
   }
-  return refresh(key, opts, load);
+  return refreshCache(key, opts, load);
 }
 
