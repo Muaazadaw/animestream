@@ -105,6 +105,8 @@ const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe", "mangafire.to", 
 // MangaFire's page CDN (o48.mfcdn3.xyz …) blocks Cloudflare Workers; its covers (s.mfcdn.nl)
 // don't, but both are the same family and pages come through the relay when needed.
 const RELAY_MANGAFIRE = /(^|\.)mfcdn\d*\.(?:xyz|nl|com|net)$/i;
+// MangaBuddy's cover host (rx.<domain>/covers/…): the Worker is refused or slowed there, so covers come through here.
+const RELAY_BUDDY_COVER = /^rx\.[a-z0-9-]+\.[a-z]{2,6}$/i;
 const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
 const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
@@ -356,6 +358,9 @@ async function sendUpstream(body, auth) {
   return { status: 503, body: { error: "AniList is rate-limiting the proxy. Try again in a minute.", retryable: true } };
 }
 
+const coverCache = new Map();
+const tmdbCache = new Map();
+
 /** One of the Worker-blocked hosts, fetched from Render's IP instead. */
 async function relay(url, referer, range) {
   let target;
@@ -365,8 +370,15 @@ async function relay(url, referer, range) {
     return { status: 400, body: { error: "Bad url" } };
   }
   const kickass = RELAY_KICKASS.test(target.hostname) && !RELAY_KICKASS_SEGMENTS.test(target.hostname);
-  if (target.protocol !== "https:" || (!RELAY_HOSTS.includes(target.hostname) && !kickass && !RELAY_MANGAFIRE.test(target.hostname)))
+  if (target.protocol !== "https:" || (!RELAY_HOSTS.includes(target.hostname) && !kickass && !RELAY_MANGAFIRE.test(target.hostname) && !(RELAY_BUDDY_COVER.test(target.hostname) && target.pathname.startsWith("/covers/"))))
     return { status: 400, body: { error: "Host not allowed" } };
+
+  // Covers are small and asked for again and again: kept in memory for an hour.
+  const cacheable = RELAY_BUDDY_COVER.test(target.hostname) && !range;
+  if (cacheable) {
+    const hit = coverCache.get(target.href);
+    if (hit && hit.until > Date.now()) return { status: 200, body: hit.bytes, headers: hit.headers };
+  }
 
   const headers = {
     "User-Agent": RELAY_UA,
@@ -390,6 +402,10 @@ async function relay(url, referer, range) {
       for (const h of ["content-range", "accept-ranges"]) {
         const v = upstream.headers.get(h);
         if (v) out[h] = v;
+      }
+      if (upstream.ok && cacheable && bytes.length) {
+        if (coverCache.size >= 600) coverCache.delete(coverCache.keys().next().value);
+        coverCache.set(target.href, { bytes, headers: out, until: Date.now() + 3600_000 });
       }
       if (upstream.ok || upstream.status === 206) return { status: upstream.status, body: bytes, headers: out };
       if ((upstream.status === 429 || upstream.status >= 500) && attempt < 3) {
@@ -466,6 +482,35 @@ createServer(async (req, res) => {
       }
       if (ask.site === "reanime" && ask.op === "episodes") return send(res, 200, { episodes: await reanimeEpisodes(id, !!ask.hsub) });
       return send(res, 400, { error: "Unknown request" });
+    }
+
+    // A TMDB v3 request: { path: "/find/…?…", key } → TMDB's JSON (key: the Worker's TMDB_API_KEY, a v3 key or a v4 read token).
+    // Kept 10 minutes, so the same show's lookups from different visitors cost one request.
+    if (req.url === "/tmdb") {
+      let ask;
+      try {
+        ask = JSON.parse(body);
+      } catch {
+        return send(res, 400, { error: "Bad JSON" });
+      }
+      const path = String(ask.path ?? "");
+      const tkey = String(ask.key ?? process.env.TMDB_API_KEY ?? "");
+      if (!/^\/[a-z0-9/_.,=&?%+:-]*$/i.test(path) || path.includes("..") || !tkey) return send(res, 400, { error: "Bad request" });
+      const v4 = tkey.length > 40;
+      const url = `https://api.themoviedb.org/3${path}${v4 ? "" : `${path.includes("?") ? "&" : "?"}api_key=${tkey}`}`;
+      const ck = path;
+      const hit = tmdbCache.get(ck);
+      if (hit && hit.until > Date.now()) return send(res, 200, { tmdb: hit.body });
+      const r = await heavenFetch(url, {
+        headers: v4 ? { Authorization: `Bearer ${tkey}`, Accept: "application/json" } : { Accept: "application/json" },
+        signal: AbortSignal.timeout(8_000),
+      }).catch(() => null);
+      if (!r) return send(res, 502, { error: "TMDB unreachable" });
+      const json = await r.json().catch(() => null);
+      if (!r.ok) return send(res, r.status === 404 ? 404 : 502, { error: `TMDB ${r.status}` });
+      if (tmdbCache.size >= 800) tmdbCache.delete(tmdbCache.keys().next().value);
+      tmdbCache.set(ck, { status: 200, body: json, until: Date.now() + 600_000 });
+      return send(res, 200, { tmdb: json });
     }
 
     // strm.cx availability for a list of episodes of one show: { id, episodes: [1, 2, …] } → { tracks: { "1": ["hsub", …] } }

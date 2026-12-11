@@ -6,6 +6,7 @@
 import { plainText, type MediaDetail } from "./anilist";
 import { anilistQuery } from "./anilist-cache";
 import { cached } from "./cache";
+import { relayJson } from "./relay";
 
 export type EpisodeMeta = {
   number: number;
@@ -145,6 +146,10 @@ async function tmdb<T>(path: string): Promise<T | null> {
   const key = process.env.TMDB_API_KEY;
   if (!key) return null;
   const v4 = key.length > 40;
+  // Through the relay first (its own cache, and TMDB answers it reliably), straight from here if that fails.
+  // (An older relay without this job answers something else, so only a { tmdb } answer counts.)
+  const viaRelay = await relayJson<{ tmdb?: T }>("/tmdb", { path, key }, 6_000).catch(() => null);
+  if (viaRelay?.tmdb) return viaRelay.tmdb;
   const url = `https://api.themoviedb.org/3${path}${v4 ? "" : `${path.includes("?") ? "&" : "?"}api_key=${key}`}`;
   const res = await fetch(url, {
     headers: v4 ? { Authorization: `Bearer ${key}`, Accept: "application/json" } : { Accept: "application/json" },

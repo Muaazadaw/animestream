@@ -38,7 +38,13 @@ export async function GET(req: Request) {
   const referer = refererFor(url);
   if (!referer) return NextResponse.json({ error: "Not a manga page image" }, { status: 400 });
 
-  let res = await fetch(url, {
+  // MangaBuddy's covers go through the relay first (it keeps them in memory); a try straight from the edge after.
+  let res: Response | null = null;
+  if (isMangaBuddyCover(url) && relayConfigured()) {
+    const r = await relayed(url, MANGABUDDY_REFERER, 8_000);
+    if (r.ok) res = r;
+  }
+  if (!res) res = await fetch(url, {
     headers: {
       "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
       Referer: referer,
