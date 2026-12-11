@@ -2638,7 +2638,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .community__sheethead .community__tabs button { flex: 1; justify-content: center; height: 40px; }
 .community__x { display: grid; place-items: center; width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); color: var(--text); cursor: pointer; }
 .community__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.community__scroll .community__gate { margin-top: 8px; }
+.community__scroll .community__down { margin: 8px 0 12px; padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--line); background: var(--bg); color: var(--muted); font-size: 14px; }
+.community__gate { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .community__sheet, .community__backdrop { animation: none; } }
 .community__frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; transition: height 0.25s ease, opacity 0.2s; }
 .community__gate { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }

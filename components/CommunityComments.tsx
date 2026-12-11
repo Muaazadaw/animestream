@@ -59,11 +59,21 @@ type Props = {
   askFirst?: boolean;
 };
 
+/** How long the widget gets to answer before the thread is called unreachable. */
+const UNREACHABLE_MS = 12_000;
+
 /** The embedded thread: the show's own comments, or the episode's. */
 function Widget({ anilistId, episode, type, scope }: { anilistId: number | string; episode: number; type: "anime" | "manga"; scope: Scope }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [height, setHeight] = useState<number | null>(null);
-  useEffect(() => setHeight(null), [anilistId, episode, scope]);
+  // The widget never answered: their server is down, or a network blocks it (the frame then just shows the browser's error page).
+  const [unreachable, setUnreachable] = useState(false);
+  useEffect(() => {
+    setHeight(null);
+    setUnreachable(false);
+    const t = setTimeout(() => setUnreachable(true), UNREACHABLE_MS);
+    return () => clearTimeout(t);
+  }, [anilistId, episode, scope]);
 
   useEffect(() => {
     const el = frame.current;
@@ -91,7 +101,10 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
       }
       if (data.type === "anime-community:resize") {
         const h = Number(data.height);
-        if (Number.isFinite(h) && h >= 0) setHeight(Math.min(h, 20_000));
+        if (Number.isFinite(h) && h >= 0) {
+          setHeight(Math.min(h, 20_000));
+          setUnreachable(false);
+        }
       }
     };
     window.addEventListener("message", onMessage);
@@ -102,20 +115,24 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
     };
   }, [anilistId, episode, type, scope]);
 
+  const down = unreachable && height === null;
   return (
-    <iframe
-      // Another episode, or the other thread, is a fresh widget.
-      key={`${anilistId}:${episode}:${type}:${scope}`}
-      ref={frame}
-      src={WIDGET}
-      title="The Anime Community comments"
-      loading="lazy"
-      referrerPolicy="origin"
-      allowTransparency
-      scrolling="no"
-      className="community__frame"
-      style={{ height: height ?? PLACEHOLDER_PX, opacity: height === null ? 0.4 : 1 }}
-    />
+    <>
+      {down ? <p className="community__down">Comments can&apos;t load right now. Their server isn&apos;t reachable from your connection.</p> : null}
+      <iframe
+        // Another episode, or the other thread, is a fresh widget.
+        key={`${anilistId}:${episode}:${type}:${scope}`}
+        ref={frame}
+        src={WIDGET}
+        title="The Anime Community comments"
+        loading="lazy"
+        referrerPolicy="origin"
+        allowTransparency
+        scrolling="no"
+        className="community__frame"
+        style={{ height: height ?? PLACEHOLDER_PX, opacity: height === null ? 0.4 : 1, display: down ? "none" : undefined }}
+      />
+    </>
   );
 }
 
