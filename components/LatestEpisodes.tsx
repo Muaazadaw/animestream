@@ -9,7 +9,8 @@ import {
   type LatestEpisode,
 } from "@/lib/anilist";
 import { openListEditor } from "@/lib/list-editor";
-import { getLists, STORAGE_EVENT } from "@/lib/storage";
+import { getLists, setPrefs, STORAGE_EVENT } from "@/lib/storage";
+import { usePrefs } from "@/lib/use-prefs";
 import type { ListStatus } from "@/lib/state";
 import { listStatuses } from "./ListStatusButton";
 import { Icon } from "./Menu";
@@ -29,6 +30,8 @@ function ago(airingAt: number) {
 /** Episodes that aired in the last few days, newest first, paged. */
 export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
   const [page, setPage] = useState(0);
+  // Sub or Dub: the same choice as Settings → Audio, so the episodes opened from here play in it.
+  const audio = usePrefs()?.audio ?? "sub";
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -65,6 +68,14 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
     <section className="latest">
       <div className="row__head">
         <h2>Latest Episodes</h2>
+        <div className="row__tools">
+        <div className="audio-pill" role="group" aria-label="Audio">
+          {(["sub", "dub"] as const).map((a) => (
+            <button key={a} type="button" className={audio === a ? "is-on" : ""} aria-pressed={audio === a} onClick={() => setPrefs({ audio: a })}>
+              {a === "sub" ? "Sub" : "Dub"}
+            </button>
+          ))}
+        </div>
         {pages > 1 ? (
           <div className="pager-pill">
             <button
@@ -86,6 +97,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
             </button>
           </div>
         ) : null}
+        </div>
       </div>
       <div className="latest__grid" ref={grid}>
         {shown.map(({ media: m, episode, airingAt }) => {
@@ -93,7 +105,7 @@ export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
           return (
             <Link
               key={m.id}
-              href={`/watch/${m.id}?ep=${episode}`}
+              href={`/watch/${m.id}?ep=${episode}${audio === "dub" ? "&audio=dub" : ""}`}
               className="pcard"
               prefetch={false}
             >
