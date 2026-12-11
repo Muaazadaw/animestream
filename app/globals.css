@@ -2797,3 +2797,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .about__rows dd { margin: 0; font-weight: 600; min-width: 0; overflow-wrap: anywhere; }
 .about__dim { color: var(--muted); font-weight: 500; }
 .dabout__card.about .detail__h:first-of-type { margin-top: var(--sec-gap); }
+
+/* Season cards on the watch page: plain black, no artwork behind the label. */
+.season { background-image: none !important; background-color: #000 !important; border-color: rgba(255, 255, 255, 0.08); }
+.season::before { display: none; }
+.season.is-active { border-color: var(--accent-2); }
