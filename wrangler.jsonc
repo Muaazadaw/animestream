@@ -10,8 +10,8 @@
 		{ "pattern": "mayoi.co", "custom_domain": true },
 		{ "pattern": "www.mayoi.co", "custom_domain": true }
 	],
-	// Every 10 minutes: wake the AniList proxy on Render; every 15: rebuild the manga Latest Updates (see custom-worker.ts).
-	"triggers": { "crons": ["*/10 * * * *", "*/15 * * * *"] },
+	// Every 10 minutes: wake the AniList proxy on Render; every 15 (at :06, :21, :36, :51): rebuild the manga Latest Updates (see custom-worker.ts).
+	"triggers": { "crons": ["*/10 * * * *", "6,21,36,51 * * * *"] },
 	"compatibility_flags": [
 		"nodejs_compat",
 		"global_fetch_strictly_public"
