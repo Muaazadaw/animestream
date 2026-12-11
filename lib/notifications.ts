@@ -23,7 +23,24 @@ export type Notification = {
   href: string;
   /** ms: when it aired / will air, for sorting and "2 days ago" / "in 3 days". */
   time: number;
+  /** Ids this notification used before, so one already read stays read. */
+  legacyIds?: string[];
 };
+
+const FIRST_KEY = "as:notif-first";
+
+/** When this notification first showed up here (kept in this browser), so an announcement without a date doesn't read "1 minute ago" forever. */
+function firstSeen(id: string, now: number): number {
+  try {
+    const all = JSON.parse(localStorage.getItem(FIRST_KEY) ?? "{}") as Record<string, number>;
+    if (all[id]) return all[id];
+    const keys = Object.keys(all);
+    if (keys.length > 400) for (const k of keys.slice(0, keys.length - 400)) delete all[k];
+    all[id] = now;
+    localStorage.setItem(FIRST_KEY, JSON.stringify(all));
+  } catch {}
+  return now;
+}
 
 const CACHE_KEY = "as:anime-info";
 const CACHE_MS = 10 * 60 * 1000;
@@ -140,10 +157,12 @@ export function buildNotifications(s: LibraryState, info: AnimeInfoResponse): { 
       };
       aired.push({
         ...base,
-        id: `season:${n.id}:${n.status}`,
+        // One notification per sequel, whatever its status: going from announced to airing isn't a new one.
+        id: `season:${n.id}`,
+        legacyIds: [`season:${n.id}:NOT_YET_RELEASED`, `season:${n.id}:RELEASING`],
         kind: "season",
         label: n.status === "RELEASING" ? "New season · Airing" : `New season · ${seasonLabel(n)}`,
-        time: n.status === "RELEASING" ? Math.min(start || now, now) : now - 60_000,
+        time: n.status === "RELEASING" && start ? Math.min(start, now) : firstSeen(`season:${n.id}`, now),
       });
       if (n.status === "NOT_YET_RELEASED" && start > now) {
         upcoming.push({ ...base, id: `premiere:${n.id}`, kind: "upcoming", label: "Premiere", time: start });
@@ -186,13 +205,17 @@ export function useNotifications() {
   }, [idsKey]);
 
   const lists = useMemo(() => (state && info ? buildNotifications(state, info) : { aired: [], upcoming: [] }), [state, info]);
-  const unread = state ? lists.aired.filter((n) => !isSeen(state.seen, n.id)).length : 0;
+  const readN = (n: Notification) => !!state && [n.id, ...(n.legacyIds ?? [])].some((id) => isSeen(state.seen, id));
+  const unread = state ? lists.aired.filter((n) => !readN(n)).length : 0;
 
   return {
     ...lists,
     unread,
     loading,
-    isRead: (id: string) => !!state && isSeen(state.seen, id),
+    isRead: (id: string) => {
+      const n = lists.aired.find((x) => x.id === id);
+      return !!state && [id, ...(n?.legacyIds ?? [])].some((i) => isSeen(state.seen, i));
+    },
     setRead: (id: string, read: boolean) => markSeen([id], read),
     markAllRead: () => markSeen(lists.aired.map((n) => n.id)),
   };
