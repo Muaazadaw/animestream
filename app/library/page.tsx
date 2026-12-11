@@ -135,7 +135,8 @@ export default function LibraryPage() {
   // /library?view=history (from Settings) opens Continue watching instead.
   const restored = useRef(false);
   useEffect(() => {
-    if (getMode() === "manga") setKind("MANGA");
+    // Opens on the section you came from: Manga in manga mode, otherwise Anime (the All tab is one click away).
+    setKind(getMode() === "manga" ? "MANGA" : "ANIME");
     if (new URLSearchParams(window.location.search).get("view") === "history") setView("HISTORY");
     else {
       try {
