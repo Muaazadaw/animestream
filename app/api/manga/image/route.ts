@@ -49,7 +49,8 @@ export async function GET(req: Request) {
   // come through the relay in anilist-proxy/, whose MangaFire requests leave through the
   // residential proxy the CDN answers.
   const mangafire = isMangaFireImage(url);
-  const renderReferer = mangafire ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : null;
+  // MangaBuddy's covers too: when the edge can't get one straight from the CDN the grid is all grey tiles.
+  const renderReferer = mangafire ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : isMangaBuddyCover(url) ? MANGABUDDY_REFERER : null;
   if (!res?.ok && renderReferer && relayConfigured()) {
     res = await relayed(url, renderReferer, 20_000);
     if (!res.ok) console.error("[manga/image] relay failed", { host: new URL(url).host, status: res.status });
