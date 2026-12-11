@@ -100,7 +100,8 @@ function pickLane() {
 // KickAssAnime rotates its manifest host (bl., hls. …) but its segments stay on bl1.* hosts,
 // which the Worker fetches itself.
 // Atsumaru (manga): its API and image server answer 403 to Cloudflare Workers.
-const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe", "mangafire.to"];
+// s4.anilist.co (covers, banners, avatars) answers 403 to Workers, so /api/cover fetches it here.
+const RELAY_HOSTS = ["beta.cno.to", "atsu.moe", "cdn.atsu.moe", "mangafire.to", "s4.anilist.co"];
 // MangaFire's page CDN (o48.mfcdn3.xyz …) blocks Cloudflare Workers; its covers (s.mfcdn.nl)
 // don't, but both are the same family and pages come through the relay when needed.
 const RELAY_MANGAFIRE = /(^|\.)mfcdn\d*\.(?:xyz|nl|com|net)$/i;

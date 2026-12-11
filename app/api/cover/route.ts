@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { relayed } from "@/lib/relay";
 
 // GET /api/cover?u=<AniList or TMDB image URL> → the image, fetched by this server.
 // Covers, banners and logos load straight from AniList's and TMDB's image servers. When a
@@ -24,7 +25,11 @@ export async function GET(req: Request) {
   }
   if (!allowed(url)) return NextResponse.json({ error: "Not an AniList or TMDB image" }, { status: 400 });
 
-  const res = await fetch(url, { headers: { Accept: "image/*" }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
+  // AniList's image server answers 403 to Cloudflare Workers, so it goes through the relay (TMDB doesn't need it).
+  const res =
+    url.hostname === "s4.anilist.co"
+      ? await relayed(url.href, "", 15_000)
+      : await fetch(url, { headers: { Accept: "image/*" }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
   if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
 
   const ext = url.pathname.split(".").pop()?.toLowerCase() ?? "";
