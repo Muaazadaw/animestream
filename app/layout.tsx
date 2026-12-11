@@ -54,7 +54,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <main>{children}</main>
         <footer className="footer">
           <FooterLinks />
-          <p>Mayoi {new Date().getFullYear()}. All rights reserved.</p>
+          <p>Copyright Mayoi. All rights reserved.</p>
           <p className="footer__credits">
             Data from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a> and artwork from{" "}
             <a href="https://www.themoviedb.org" target="_blank" rel="noreferrer">TMDB</a>. This product uses the TMDB API but is not
