@@ -837,7 +837,12 @@ export default function WatchClient({ anime, related, recommendations, providers
               </button>
               <button
                 className="icon-btn icon-btn--ghost"
-                onClick={() => setView((v) => (v === "list" ? "grid" : "list"))}
+                onClick={() => {
+                  // Remembered (Settings → Episode layout), so a refresh or the next episode keeps it.
+                  const next = view === "list" ? "grid" : "list";
+                  setView(next);
+                  setPrefs({ episodeLayout: next });
+                }}
                 title={view === "list" ? "Number grid" : "Detailed list"}
               >
                 <Icon name={view === "list" ? "grid" : "list"} />
