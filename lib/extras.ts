@@ -13,6 +13,8 @@ export type EpisodeMeta = {
   overview?: string;
   image?: string;
   airDate?: string;
+  /** Minutes, when the source knows this episode's own length. */
+  runtime?: number;
 };
 
 export type Artwork = { url: string; kind: "Poster" | "Banner" | "Fanart" | "Still" | "Character" };
@@ -39,12 +41,27 @@ type AniZip = {
     anidb_id?: number | null;
     animeplanet_id?: string | number | null;
     themoviedb_id?: string | number | null;
+    thetvdb_id?: number | null;
+    imdb_id?: string | null;
+    anisearch_id?: number | null;
+    livechart_id?: number | null;
     type?: string | null;
   };
 };
 
 /** The same show or manga's id on other database sites, where known. */
-export type SiteIds = { mal?: number | null; kitsu?: number | null; anidb?: number | null; animeplanet?: string | null };
+export type SiteIds = {
+  mal?: number | null;
+  kitsu?: number | null;
+  anidb?: number | null;
+  animeplanet?: string | null;
+  tvdb?: number | null;
+  tmdb?: string | null;
+  tmdbMovie?: boolean;
+  imdb?: string | null;
+  anisearch?: number | null;
+  livechart?: number | null;
+};
 
 /** ani.zip's mappings, episode details and artwork for a show. Fresh for 6 hours; a long
  * series' answer (hundreds of KB) is kept in memory only, not in Redis. */
@@ -71,7 +88,26 @@ export async function getSiteIds(id: number, idMal?: number | null): Promise<Sit
     kitsu: m?.kitsu_id ?? null,
     anidb: m?.anidb_id ?? null,
     animeplanet: m?.animeplanet_id != null ? String(m.animeplanet_id) : null,
+    tvdb: m?.thetvdb_id ?? null,
+    tmdb: m?.themoviedb_id != null ? String(m.themoviedb_id) : null,
+    tmdbMovie: m?.type === "MOVIE",
+    imdb: m?.imdb_id ?? null,
+    anisearch: m?.anisearch_id ?? null,
+    livechart: m?.livechart_id ?? null,
   };
+}
+
+/** MyAnimeList's score for an anime (Jikan, cached), or null when it has none or Jikan can't be reached. */
+export function getMalScore(malId: number): Promise<number | null> {
+  return cached(
+    `malscore:${malId}`,
+    { fresh: 12 * 3600, keep: 3 * 86400, freshFor: (v) => (v ? 12 * 3600 : 1800), persist: (v) => v != null },
+    async () => {
+      const res = await fetch(`https://api.jikan.moe/v4/anime/${malId}`, { next: { revalidate: 43200 }, signal: AbortSignal.timeout(5_000) }).catch(() => null);
+      const data = res?.ok ? ((await res.json().catch(() => null)) as { data?: { score?: number | null } } | null) : null;
+      return typeof data?.data?.score === "number" ? data.data.score : null;
+    },
+  ).catch(() => null);
 }
 
 /** Manga ids on MyAnimeList and Kitsu (Kitsu looked up through the MyAnimeList id). */
@@ -237,17 +273,29 @@ export function getShowArt(m: MediaDetail): Promise<{ backdrop: string | null; l
   );
 }
 
-/** Episode titles, synopses, stills and air dates, keyed by episode number. */
+/** Whether every aired episode has a title and a still. */
+function complete(meta: Record<number, EpisodeMeta>, m: MediaDetail): boolean {
+  const aired = airedCount(m);
+  if (aired < 1) return true;
+  for (let n = 1; n <= Math.min(aired, 400); n++) if (!meta[n]?.title || !meta[n]?.image) return false;
+  return true;
+}
+
+/**
+ * Episode titles, synopses, stills and air dates, keyed by episode number. A full answer is kept 6 hours (24 once the
+ * show has finished); an empty or partial one only 10 minutes, so episodes that air later, and sources that were
+ * down, are looked up again soon without a redeploy.
+ */
 export function getEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMeta>> {
   // The raw ani.zip answer for a long show is 2 MB and never cached, so without this every watch
   // page would download and parse it again. The useful part (titles, stills, synopses) is far
   // smaller, so keep that instead.
   return cached(
-    `epmeta:${m.id}`,
+    `epmeta:v2:${m.id}`,
     {
       fresh: 21600,
       keep: 7 * 86400,
-      freshFor: (r) => (Object.keys(r).length ? 21600 : 600),
+      freshFor: (r) => (!Object.keys(r).length || !complete(r, m) ? 600 : m.status === "FINISHED" ? 86400 : 21600),
       persist: (r) => {
         const n = Object.keys(r).length;
         return n > 0 && JSON.stringify(r).length < 900_000;
@@ -257,27 +305,184 @@ export function getEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMe
   );
 }
 
+const SCHEDULE_QUERY = `query ($id: Int) { Media(id: $id, type: ANIME) { airingSchedule(perPage: 150) { nodes { episode airingAt } } } }`;
+
+type TmdbSeason = { season_number: number; episode_count: number; air_date?: string | null };
+type TmdbEpisode = { episode_number: number; name?: string; overview?: string; still_path?: string | null; air_date?: string | null; runtime?: number | null };
+
+/**
+ * One season of a TMDB show as this AniList entry's episodes. TMDB keeps every season under one show, so the
+ * season is the one whose length and start date are closest to the entry's; a show with a single season is that.
+ */
+async function tmdbEpisodes(m: MediaDetail, tmdbId: string): Promise<Record<number, EpisodeMeta>> {
+  const show = await tmdb<{ seasons?: TmdbSeason[] }>(`/tv/${tmdbId}`);
+  const seasons = (show?.seasons ?? []).filter((x) => x.season_number > 0 && x.episode_count > 0);
+  if (!seasons.length) return {};
+  const start = m.startDate.year ? Date.UTC(m.startDate.year, (m.startDate.month ?? 1) - 1, m.startDate.day ?? 1) : null;
+  const want = m.episodes ?? 0;
+  const score = (x: TmdbSeason) => {
+    const days = start && x.air_date ? Math.abs(Date.parse(x.air_date) - start) / 86_400_000 : 365;
+    return days / 30 + (want ? Math.abs(x.episode_count - want) : 0);
+  };
+  const best = seasons.length === 1 ? seasons[0] : [...seasons].sort((x, y) => score(x) - score(y))[0];
+  const data = await tmdb<{ episodes?: TmdbEpisode[] }>(`/tv/${tmdbId}/season/${best.season_number}`);
+  const out: Record<number, EpisodeMeta> = {};
+  for (const e of data?.episodes ?? []) {
+    if (!Number.isInteger(e.episode_number) || e.episode_number < 1) continue;
+    out[e.episode_number] = {
+      number: e.episode_number,
+      title: e.name?.trim() || undefined,
+      overview: e.overview?.trim() || undefined,
+      image: e.still_path ? `https://image.tmdb.org/t/p/w780${e.still_path}` : undefined,
+      airDate: e.air_date || undefined,
+      runtime: e.runtime || undefined,
+    };
+  }
+  return out;
+}
+
+type TvMazeShow = { id: number; name: string; premiered?: string | null };
+type TvMazeEpisode = {
+  season: number;
+  number: number | null;
+  name?: string;
+  airdate?: string;
+  runtime?: number | null;
+  summary?: string | null;
+  image?: { medium?: string; original?: string } | null;
+};
+
+/** A TVMaze request (free, no key), or null on failure. */
+async function tvmaze<T>(path: string): Promise<T | null> {
+  const res = await fetch(`https://api.tvmaze.com${path}`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(6_000) }).catch(() => null);
+  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+}
+
+/**
+ * The show on TVMaze: by TVDB or IMDB id when ani.zip maps them, else by title (an animated show that premiered
+ * about when this entry started, or earlier for a later season filed under the original show).
+ */
+async function findTvMaze(m: MediaDetail, ids: { tvdb?: number | null; imdb?: string | null }): Promise<number | null> {
+  if (ids.tvdb) {
+    const hit = await tvmaze<TvMazeShow>(`/lookup/shows?thetvdb=${ids.tvdb}`);
+    if (hit?.id) return hit.id;
+  }
+  if (ids.imdb) {
+    const hit = await tvmaze<TvMazeShow>(`/lookup/shows?imdb=${encodeURIComponent(ids.imdb)}`);
+    if (hit?.id) return hit.id;
+  }
+  const names = [m.title.english, m.title.romaji].filter((t): t is string => !!t);
+  const year = m.seasonYear ?? m.startDate.year ?? null;
+  const queries = [...new Set([...names, ...names.map(withoutSeason).filter((n): n is string => !!n)])];
+  const wanted = new Set(queries.map(plain));
+  for (const q of queries) {
+    const found = await tvmaze<{ show: TvMazeShow }[]>(`/search/shows?q=${encodeURIComponent(q)}`);
+    const hit = (found ?? []).find(({ show }) => {
+      const y = Number((show.premiered ?? "").slice(0, 4)) || null;
+      return wanted.has(plain(show.name)) && (!year || !y || (y <= year + 1 && year - y <= 15));
+    });
+    if (hit) return hit.show.id;
+  }
+  return null;
+}
+
+/** Episodes aired so far (or all of them, for a finished entry). */
+const airedCount = (m: MediaDetail) => (m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : (m.episodes ?? 0));
+
+/**
+ * One show's TVMaze episodes as this AniList entry's. A season is picked by its start date and length; an entry
+ * numbered straight through (One Piece's 1100+) that outlasts any one season takes every season in order.
+ */
+async function tvmazeEpisodes(m: MediaDetail, showId: number): Promise<Record<number, EpisodeMeta>> {
+  const list = ((await tvmaze<TvMazeEpisode[]>(`/shows/${showId}/episodes`)) ?? []).filter((e) => e.number != null && e.season > 0);
+  if (!list.length) return {};
+  const seasons = new Map<number, TvMazeEpisode[]>();
+  for (const e of list) seasons.set(e.season, [...(seasons.get(e.season) ?? []), e]);
+  const want = m.episodes ?? airedCount(m);
+  const start = m.startDate.year ? Date.UTC(m.startDate.year, (m.startDate.month ?? 1) - 1, m.startDate.day ?? 1) : null;
+  const score = (eps: TvMazeEpisode[]) => {
+    const first = eps.map((e) => Date.parse(e.airdate ?? "")).filter(Number.isFinite).sort((a, b) => a - b)[0];
+    const days = start && first ? Math.abs(first - start) / 86_400_000 : 365;
+    return days / 30 + (want ? Math.abs(eps.length - want) : 0);
+  };
+  const ranked = [...seasons.entries()].sort((x, y) => score(x[1]) - score(y[1]));
+  const out: Record<number, EpisodeMeta> = {};
+  const add = (n: number, e: TvMazeEpisode) => {
+    out[n] = {
+      number: n,
+      title: e.name?.trim() || undefined,
+      overview: e.summary ? plainText(e.summary).trim() || undefined : undefined,
+      image: e.image?.original || e.image?.medium || undefined,
+      airDate: e.airdate || undefined,
+      runtime: e.runtime || undefined,
+    };
+  };
+  if (want > 60 && seasons.size > 1 && ranked[0][1].length < want * 0.6 && list.length >= want * 0.8) {
+    [...seasons.entries()].sort((x, y) => x[0] - y[0]).flatMap(([, eps]) => eps).forEach((e, i) => add(i + 1, e));
+  } else {
+    for (const e of ranked[0][1]) add(e.number!, e);
+  }
+  return out;
+}
+
+/**
+ * Episode titles, stills, synopses, air dates and lengths. AniList first (its streaming episodes and airing
+ * schedule), then TMDB, then TVMaze (which has them for shows the others don't, e.g. new ONAs), then ani.zip
+ * for anything still missing: each only fills gaps. A source that fails or is slow is skipped, never waited on long.
+ */
 async function extractEpisodeMeta(m: MediaDetail): Promise<Record<number, EpisodeMeta>> {
   const out: Record<number, EpisodeMeta> = {};
+  const fill = (n: number, e: Partial<EpisodeMeta>) => {
+    const cur = out[n] ?? { number: n };
+    out[n] = {
+      number: n,
+      title: cur.title || e.title || undefined,
+      overview: cur.overview || e.overview || undefined,
+      image: cur.image || e.image || undefined,
+      airDate: cur.airDate || e.airDate || undefined,
+      runtime: cur.runtime || e.runtime || undefined,
+    };
+  };
 
-  // AniList's own streaming episodes ("Episode 3 - Title") as a fallback.
+  // 1. AniList: its streaming episodes ("Episode 3 - Title") and the airing schedule's dates.
   for (const s of m.streamingEpisodes ?? []) {
     const match = /^Episode\s+(\d+)\s*[-:]\s*(.+)$/i.exec(s.title);
-    if (match) out[Number(match[1])] = { number: Number(match[1]), title: match[2], image: s.thumbnail };
+    if (match) fill(Number(match[1]), { title: match[2], image: s.thumbnail });
+  }
+  const schedule = await anilistQuery<{ Media?: { airingSchedule?: { nodes?: { episode: number; airingAt: number }[] } } }>(
+    { query: SCHEDULE_QUERY, variables: { id: m.id } },
+    { ttl: 3600 },
+  ).catch(() => null);
+  for (const n of schedule?.Media?.airingSchedule?.nodes ?? []) fill(n.episode, { airDate: new Date(n.airingAt * 1000).toISOString() });
+
+  // 2. TMDB, for the titles and stills AniList doesn't have (ani.zip's mapping, else a title search).
+  const z = await aniZip(m.id);
+  const movie = z?.mappings?.type ? z.mappings.type === "MOVIE" : m.format === "MOVIE";
+  if (!movie) {
+    const tmdbId = z?.mappings?.themoviedb_id
+      ? String(z.mappings.themoviedb_id)
+      : ((await findTmdb([m.title.english, m.title.romaji].filter((t): t is string => !!t), m.seasonYear ?? null, false)) ?? (await prequelTmdb(m.id)));
+    if (tmdbId) for (const [n, e] of Object.entries(await tmdbEpisodes(m, tmdbId).catch(() => ({})))) fill(Number(n), e);
   }
 
-  const z = await aniZip(m.id);
+  // 3. TVMaze: free, no key, with stills, titles, dates and lengths for shows that have no TMDB mapping (found by
+  // TVDB / IMDB id from ani.zip, else by title). Skipped when everything is already filled.
+  if (!movie && !complete(out, m)) {
+    const id = await findTvMaze(m, { tvdb: z?.mappings?.thetvdb_id ?? null, imdb: z?.mappings?.imdb_id ?? null }).catch(() => null);
+    if (id) for (const [n, e] of Object.entries(await tvmazeEpisodes(m, id).catch(() => ({})))) fill(Number(n), e);
+  }
+
+  // 4. ani.zip's own episode details.
   for (const [key, e] of Object.entries(z?.episodes ?? {})) {
     const n = Number(e.episode ?? e.episodeNumber ?? key);
     if (!Number.isInteger(n) || n < 1) continue;
     const t = e.title ?? {};
-    out[n] = {
-      number: n,
-      title: t.en || t["x-jat"] || t.ja || out[n]?.title,
+    fill(n, {
+      title: t.en || t["x-jat"] || t.ja || undefined,
       overview: (e.overview || e.summary || undefined)?.trim(),
-      image: e.image || out[n]?.image,
+      image: e.image || undefined,
       airDate: e.airDateUtc || e.airdate || e.airDate || undefined,
-    };
+    });
   }
   return out;
 }

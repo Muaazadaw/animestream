@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { Suspense, cache } from "react";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
 import Characters from "@/components/Characters";
-import InfoLinks from "@/components/InfoLinks";
+import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import Row from "@/components/Row";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
@@ -34,8 +34,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
 }
 
-/** The link icons: MAL, AniList, Kitsu, MangaUpdates, MangaBaka, MangaDex (MangaBaka matched by the AniList id). */
-async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
+/** The sites this manga is on (MangaBaka matched by the AniList id), looked up once for both the icons and the "External links" chips. */
+const mangaSites = cache(async (m: MediaDetail) => {
   const names = [m.title.english, m.title.romaji, m.title.native].filter((t): t is string => !!t);
   const [siteIds, catalog] = await Promise.all([
     raceTimeout(getMangaSiteIds(m.idMal), EXTRA_WAIT_MS, "manga site ids"),
@@ -46,7 +46,19 @@ async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
       "manga catalog",
     ),
   ]);
-  return <InfoLinks kind="manga" id={m.id} title={title} ids={siteIds ?? { mal: m.idMal ?? null }} more={catalog?.links} />;
+  return { ids: siteIds ?? { mal: m.idMal ?? null }, more: catalog?.links };
+});
+
+/** The icons: AniList, MyAnimeList, MangaBaka and MangaBuddy. */
+async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
+  const { ids, more } = await mangaSites(m);
+  return <InfoLinks kind="manga" id={m.id} title={title} ids={ids} more={more} />;
+}
+
+/** Every other site (Kitsu, MangaUpdates, MangaDex…) as text chips. */
+async function MangaMoreLinks({ m, title }: { m: MediaDetail; title: string }) {
+  const { ids, more } = await mangaSites(m);
+  return <MoreLinks kind="manga" id={m.id} title={title} ids={ids} more={more} />;
 }
 
 /** Characters take a few requests; they fill in after the rest of the page. */
@@ -178,6 +190,9 @@ export default async function MangaPage({ params }: Props) {
                 <strong>{v}</strong>
               </div>
             ))}
+          <Suspense fallback={null}>
+            <MangaMoreLinks m={m} title={title} />
+          </Suspense>
         </aside>
       </div>
 

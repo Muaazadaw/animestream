@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { getHistory, getLists, getPrefs, onPrefsChange, setPrefs, STORAGE_EVENT } from "@/lib/storage";
 import { Icon } from "./Menu";
 
-export type StripEpisode = { number: number; title: string | null; image: string | null; date: string | null };
+export type StripEpisode = { number: number; title: string | null; image: string | null; date: string | null; length?: number | null };
 
 /**
  * The anime page's row of episode stills, newest first. Episodes past what the viewer has
@@ -70,7 +70,7 @@ export default function EpisodeStrip({ animeId, duration, episodes }: { animeId:
                 {e.image ? <img src={e.image} alt="" loading="lazy" /> : <span className="epcard__blank">{e.number}</span>}
                 {spoiler && e.image ? <span className="epc__spoiler">Hidden spoiler</span> : null}
                 <span className="epcard__pill epcard__pill--ep">EP {e.number}</span>
-                {duration ? <span className="epcard__pill epcard__pill--len">{duration}m</span> : null}
+                {(e.length ?? duration) ? <span className="epcard__pill epcard__pill--len">{e.length ?? duration}m</span> : null}
               </div>
               <div className="card__title">{spoiler || !e.title ? `Episode ${e.number}` : e.title}</div>
               {e.date ? <div className="card__meta">{e.date}</div> : null}

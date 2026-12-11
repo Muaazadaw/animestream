@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { cache, Suspense } from "react";
+import { cache, Suspense, type ReactNode } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
@@ -10,12 +10,12 @@ import EpisodeStrip from "@/components/EpisodeStrip";
 import Row from "@/components/Row";
 import Trailer from "@/components/Trailer";
 import ListStatusButton from "@/components/ListStatusButton";
-import InfoLinks from "@/components/InfoLinks";
+import { MoreLinks } from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
 import { RowSkeleton } from "@/components/Skeletons";
-import { getArtwork, getCharacters, getEpisodeMeta, getShowArt, getSiteIds, type EpisodeMeta } from "@/lib/extras";
-import { airedEpisodes, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
+import { getArtwork, getCharacters, getEpisodeMeta, getMalScore, getShowArt, getSiteIds, type EpisodeMeta, type SiteIds } from "@/lib/extras";
+import { airedEpisodes, COUNTRIES, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { background } from "@/lib/cache";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
 import { episodesFor, toAnimeRef } from "@/lib/sources";
@@ -34,9 +34,91 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
 }
 
-async function AnimeLinks({ id, idMal, title }: { id: number; idMal: number | null; title: string }) {
-  const ids = (await raceTimeout(getSiteIds(id, idMal), EXTRA_WAIT_MS, "site ids")) ?? { mal: idMal };
-  return <InfoLinks kind="anime" id={id} title={title} ids={ids} />;
+const COUNTRY_NAMES = new Map(COUNTRIES);
+
+type AboutExtra = { dubs?: number; mal?: number | null; ids?: SiteIds };
+
+/** Miruro-style "About this anime" card: facts (only those with a value), genres, themes, external links. */
+function AboutCard({ m, extra = {} }: { m: MediaDetail; extra?: AboutExtra }) {
+  const aired = airedEpisodes(m);
+  const subs = m.episodes ?? aired;
+  const start = m.startDate.year
+    ? new Date(m.startDate.year, (m.startDate.month ?? 1) - 1, m.startDate.day ?? 1).toLocaleDateString("en-US", {
+        year: "numeric",
+        month: "short",
+        day: m.startDate.day ? "numeric" : undefined,
+      })
+    : null;
+  const studios = [...new Set((m.allStudios ?? m.studios).nodes.map((s) => s.name))];
+  const rows: [string, ReactNode][] = [
+    ["Episodes", subs ? <>{subs} Sub{extra.dubs ? <span className="about__dim">&nbsp;&nbsp;{extra.dubs} Dub</span> : null}</> : null],
+    ["Aired", start],
+    ["Source", m.source ? prettyEnum(m.source) : null],
+    ["Country", m.countryOfOrigin ? (COUNTRY_NAMES.get(m.countryOfOrigin) ?? m.countryOfOrigin) : null],
+    ["AniList score", m.averageScore ? `${(m.averageScore / 10).toFixed(1)} / 10` : null],
+    ["MAL score", extra.mal ? `${extra.mal.toFixed(2)} / 10` : null],
+    ["Popularity", m.popularity ? `${m.popularity.toLocaleString("en-US")} users` : null],
+    ["Studios", studios.length ? studios.join(", ") : null],
+  ];
+  const themes = (m.tags ?? [])
+    .filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler)
+    .sort((x, y) => (y.rank ?? 0) - (x.rank ?? 0))
+    .slice(0, 8)
+    .map((t) => t.name);
+  return (
+    <div className="dabout__card about">
+      <dl className="about__rows">
+        {rows
+          .filter(([, v]) => v !== null && v !== "")
+          .map(([k, v]) => (
+            <div key={k}>
+              <dt>{k}</dt>
+              <dd>{v}</dd>
+            </div>
+          ))}
+      </dl>
+      {m.genres.length ? (
+        <>
+          <h3 className="detail__h">Genres</h3>
+          <div className="hero__genres">
+            {m.genres.map((g) => (
+              <Link key={g} className="chip" href={`/search?genres=${encodeURIComponent(g)}`}>
+                {g}
+              </Link>
+            ))}
+          </div>
+        </>
+      ) : null}
+      {themes.length ? (
+        <>
+          <h3 className="detail__h">Themes</h3>
+          <div className="hero__genres">
+            {themes.map((t) => (
+              <Link key={t} className="chip" href={`/search?tags=${encodeURIComponent(t)}`}>
+                {t}
+              </Link>
+            ))}
+          </div>
+        </>
+      ) : null}
+      <MoreLinks kind="anime" id={m.id} title={titleOf(m.title)} ids={extra.ids ?? { mal: m.idMal ?? null }} all />
+    </div>
+  );
+}
+
+/** The card with what takes a lookup or two: the dub count, the MAL score and the other sites' ids. Never held up long. */
+async function AnimeAbout({ m }: { m: MediaDetail }) {
+  const [dubs, ids] = await Promise.all([
+    raceTimeout(
+      episodesFor(toAnimeRef(m)).then((all) => Math.max(0, ...all.map((p) => p.episodes.filter((e) => e.dub).length))),
+      EXTRA_WAIT_MS,
+      "dub count",
+    ).catch(() => 0),
+    raceTimeout(getSiteIds(m.id, m.idMal ?? null), EXTRA_WAIT_MS, "site ids").catch(() => null),
+  ]);
+  const malId = ids?.mal ?? m.idMal ?? null;
+  const mal = malId ? await raceTimeout(getMalScore(malId), EXTRA_WAIT_MS, "mal score").catch(() => null) : null;
+  return <AboutCard m={m} extra={{ dubs: dubs ?? 0, mal, ids: ids ?? { mal: malId } }} />;
 }
 
 async function AnimeCharacters({ id }: { id: number }) {
@@ -47,12 +129,12 @@ async function AnimeCharacters({ id }: { id: number }) {
 // Episode titles and stills (ani.zip), shared by the episode strip and the artwork. ani.zip can
 // take as long as it likes for a title it has never seen: the strip renders without them first
 // (episode numbers only) and the details arrive on the next visit, cached.
-const episodeMeta = cache(
-  (m: MediaDetail) =>
-    raceTimeout(getEpisodeMeta(m), EXTRA_WAIT_MS, "episode details").then(
-      (r) => r ?? ({} as Record<number, EpisodeMeta>),
-    ),
-);
+const episodeMeta = cache((m: MediaDetail) => {
+  // Left to finish in the background when it's slow, so the next visit has it.
+  const work = getEpisodeMeta(m);
+  background(work);
+  return raceTimeout(work, EXTRA_WAIT_MS, "episode details").then((r) => r ?? ({} as Record<number, EpisodeMeta>));
+});
 
 /** The aired episodes, newest first, as thumbnails that open the player. */
 async function AnimeEpisodes({ m }: { m: MediaDetail }) {
@@ -71,6 +153,7 @@ async function AnimeEpisodes({ m }: { m: MediaDetail }) {
         title: meta[n]?.title ?? null,
         image: meta[n]?.image ?? null,
         date: date(meta[n]?.airDate),
+        length: meta[n]?.runtime ?? null,
       }))}
     />
   );
@@ -182,10 +265,6 @@ export default async function AnimePage({ params }: Props) {
           </div>
           <h3 className="detail__h">Synopsis</h3>
           <ReadMore text={plainText(m.description)} />
-          {/* The page shows straight away; the slower lookups stream in. */}
-          <Suspense fallback={<InfoLinks kind="anime" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
-            <AnimeLinks id={m.id} idMal={m.idMal ?? null} title={title} />
-          </Suspense>
         </div>
       </div>
 
@@ -198,28 +277,9 @@ export default async function AnimePage({ params }: Props) {
         <div className="dabout">
           <section className="dabout__facts">
             <h2>About this anime</h2>
-            <div className="facts">
-              {facts
-                .filter(([, v]) => v !== null && v !== "")
-                .map(([k, v]) => (
-                  <div key={k}>
-                    <span>{k}</span>
-                    <strong>{v}</strong>
-                  </div>
-                ))}
-            </div>
-            {m.genres.length ? (
-              <>
-                <h3 className="detail__h">Genres</h3>
-                <div className="hero__genres">
-                  {m.genres.map((g) => (
-                    <Link key={g} className="chip" href={`/search?genres=${encodeURIComponent(g)}`}>
-                      {g}
-                    </Link>
-                  ))}
-                </div>
-              </>
-            ) : null}
+            <Suspense fallback={<AboutCard m={m} />}>
+              <AnimeAbout m={m} />
+            </Suspense>
           </section>
           <div className="dabout__cast">
             <Suspense fallback={null}>

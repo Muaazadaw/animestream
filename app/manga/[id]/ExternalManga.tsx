@@ -1,5 +1,5 @@
 import Cover from "@/components/Cover";
-import InfoLinks from "@/components/InfoLinks";
+import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import { prettyEnum } from "@/lib/anilist";
 import type { ExternalManga as Manga } from "@/lib/manga/external";
@@ -60,6 +60,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
                 <strong>{v}</strong>
               </div>
             ))}
+          <MoreLinks kind="manga" id={null} title={m.title} ids={{}} more={m.links} />
         </aside>
       </div>
 

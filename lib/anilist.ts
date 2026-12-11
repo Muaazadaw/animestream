@@ -43,6 +43,9 @@ export type MediaDetail = MediaCard & {
   startDate: { year: number | null; month: number | null; day: number | null };
   trailer: { id: string; site: string } | null;
   studios: { nodes: { name: string }[] };
+  /** Every studio and producer (`studios` is the main ones only). */
+  allStudios?: { nodes: { name: string }[] };
+  tags?: { name: string; rank: number | null; isMediaSpoiler: boolean; isGeneralSpoiler: boolean }[];
   staff?: { edges: { role: string; node: { name: { full: string } } }[] };
   synonyms?: string[];
   externalLinks: ExternalLink[];
@@ -518,6 +521,8 @@ export const COUNTRIES: [string, string][] = [
   ["KR", "South Korea"],
   ["CN", "China"],
   ["TW", "Taiwan"],
+  ["US", "United States"],
+  ["FR", "France"],
 ];
 
 export type MediaType = "ANIME" | "MANGA";
@@ -568,6 +573,8 @@ async function getMedia(id: number, type: MediaType): Promise<MediaDetail | null
         startDate { year month day }
         trailer { id site }
         studios(isMain: true) { nodes { name } }
+        allStudios: studios { nodes { name } }
+        tags { name rank isMediaSpoiler isGeneralSpoiler }
         staff(perPage: 8, sort: [RELEVANCE]) { edges { role node { name { full } } } }
         synonyms
         countryOfOrigin
