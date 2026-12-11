@@ -1,9 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { CHANGELOG } from "@/lib/changelog";
 import { VERSION } from "@/lib/version";
+
+/** The visitor's local time of day, ticking every few seconds. Empty until mounted (the server's clock isn't theirs). */
+function Clock() {
+  const [now, setNow] = useState<string | null>(null);
+  useEffect(() => {
+    const tick = () => setNow(new Date().toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" }));
+    tick();
+    const t = setInterval(tick, 5000);
+    return () => clearInterval(t);
+  }, []);
+  return (
+    <span className="footer__clock" suppressHydrationWarning>
+      {now ?? " "}
+    </span>
+  );
+}
 
 /** The footer's links: "What's new" opens the changelog over the page; Status has its own page. */
 export default function FooterLinks() {
@@ -16,6 +32,7 @@ export default function FooterLinks() {
           What&apos;s new
         </button>
         <Link href="/status">Status</Link>
+        <Clock />
       </nav>
       {/* Clicking the dimmed backdrop (the dialog itself, outside its box) closes it. */}
       <dialog ref={dialog} className="whatsnew" onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}>
