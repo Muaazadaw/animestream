@@ -941,7 +941,6 @@ export default function WatchClient({ anime, related, recommendations, providers
                     title={s.title}
                     style={{ backgroundImage: s.cover ? `url(${s.cover})` : undefined }}
                   >
-                    {s.current ? <span className="season__badge">Current</span> : null}
                     <span className="season__label">{s.label}</span>
                     {s.year ? <span className="season__year">{s.year}</span> : null}
                   </Link>
