@@ -27,6 +27,8 @@ import type { MangaSourceId, SourceChapters } from "./sources";
 const FAST_MS = 2200;
 /** How long the follow-up waits, with everything that answered last time already cached. */
 const FULL_MS = 7000;
+/** After the first source has chapters, how long the first answer waits for the other quick ones. */
+const EARLY_GRACE_MS = 400;
 /** A retry under another of the manga's names is given up on after this long. */
 const ALT_MS = 4000;
 
@@ -106,11 +108,12 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
     return { sources: atsumaru?.length ? { atsumaru } : {}, partial: atsumaru === null };
   }
 
-  const mdId = await raceTimeout(findMangaDexId(m.id, m.title), budget, "mangadex id");
+  // MangaDex's id lookup runs alongside the other sources instead of in front of them.
+  const mdIdJob = raceTimeout(findMangaDexId(m.id, m.title), budget, "mangadex id");
   const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null);
 
   const jobs: [MangaSourceId, Promise<Chapter[] | null>][] = [
-    ["mangadex", mdId ? list("mangadex", id, () => getChapters(mdId), budget) : Promise.resolve(null)],
+    ["mangadex", mdIdJob.then((mdId) => (mdId ? list("mangadex", id, () => getChapters(mdId), budget) : null))],
     ["asura", list("asura", id, () => getAsuraChapters(m.title), budget)],
     ["mangakatana", list("mangakatana", id, () => getMangaKatanaChapters(m.title), budget)],
     ["mangapill", list("mangapill", id, () => getMangaPillChapters(m.title), budget)],
@@ -120,17 +123,24 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
     ["mangafire", list("mangafire", id, () => getMangaFireChapters(m.title), budget)],
     ["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)],
   ];
-  const titlesJob = mdId
-    ? raceTimeout(getChapterTitles(mdId), budget, "mangadex titles").then((t) => t ?? new Map<string, string>())
-    : Promise.resolve(new Map<string, string>());
+  const titlesJob = mdIdJob.then((mdId) =>
+    mdId ? raceTimeout(getChapterTitles(mdId), budget, "mangadex titles").then((t) => t ?? new Map<string, string>()) : new Map<string, string>(),
+  );
 
   const answers = new Map<MangaSourceId, Chapter[] | null>();
+  // The first answer doesn't wait for the slowest source: once one has chapters, the quick ones
+  // get a moment more to join and the rest keep loading for the follow-up (`partial`).
+  let firstFound: (() => void) | undefined;
+  const somethingToShow = new Promise<void>((resolve) => (firstFound = resolve));
   const all = Promise.all(
     jobs.map(async ([key, job]) => {
-      answers.set(key, await job.catch(() => null));
+      const chapters = await job.catch(() => null);
+      answers.set(key, chapters);
+      if (chapters?.length) firstFound?.();
     }),
   );
-  await Promise.race([all, sleep(budget + 100)]);
+  const early = full ? new Promise<void>(() => {}) : somethingToShow.then(() => sleep(EARLY_GRACE_MS));
+  await Promise.race([all, early, sleep(budget + 100)]);
   const partial = jobs.some(([key]) => !answers.has(key) || answers.get(key) === null);
 
   const found: SourceChapters = {};
@@ -161,7 +171,7 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
   }
 
   // Chapters without a name get the one MangaDex lists for that number, if any.
-  const titles = await Promise.race([titlesJob, sleep(full ? 1500 : 600)]).then(
+  const titles = await Promise.race([titlesJob, sleep(full ? 1500 : 150)]).then(
     (t) => (t ?? undefined) as Map<string, string> | undefined,
   );
   const sources: SourceChapters = {};
