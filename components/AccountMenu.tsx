@@ -175,7 +175,6 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
     : [
         { href: "/", label: "Home", icon: "home" },
         { href: "/search", label: "Discover", icon: "compass" },
-        { href: "/schedule", label: "Schedule", icon: "calendar" },
         { href: "/manga", label: "Switch to manga", icon: "book", mode: "manga" as const },
       ];
 

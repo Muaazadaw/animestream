@@ -17,9 +17,7 @@ import SearchSuggestions from "./SearchSuggestions";
 const NAV = [
   { href: "/", label: "Home", icon: "home" },
   { href: "/trending", label: "Trending", icon: "flame" },
-  { href: "/discover", label: "Discover", icon: "sparkle" },
   { href: "/search", label: "Browse", icon: "compass" },
-  { href: "/schedule", label: "Schedule", icon: "calendar" },
   { href: "/library", label: "My List", icon: "library" },
 ];
 const MANGA_NAV = [
