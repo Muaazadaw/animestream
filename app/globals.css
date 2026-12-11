@@ -533,7 +533,8 @@ body { padding-left: var(--rail); }
   position: relative; display: flex; align-items: center; gap: 12px; padding: 9px 12px; border-radius: 8px;
   background: var(--bg-3); border: 1px solid transparent; cursor: pointer; text-align: left; overflow: hidden;
 }
-.episodes__list--grid .ep { justify-content: center; padding: 9px 0; }
+.episodes__list--grid .ep { justify-content: center; align-items: center; gap: 0; padding: 9px 0; text-align: center; }
+.episodes__list--grid .ep__num { min-width: 0; width: 100%; text-align: center; }
 .ep:hover { border-color: var(--line); }
 .ep__num { font-weight: 700; min-width: 22px; }
 .ep__title { color: var(--muted); font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
