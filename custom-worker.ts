@@ -25,7 +25,7 @@ import { default as handler } from "./.open-next/worker.js";
 import { connect } from "cloudflare:sockets";
 
 /** The wrangler.jsonc cron that rebuilds the manga feed. */
-const MANGA_CRON = "6,21,36,51 * * * *";
+const MANGA_CRON = "*/15 * * * *";
 
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 
