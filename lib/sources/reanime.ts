@@ -5,6 +5,8 @@
 // release with the subtitles burned into the video. The soft-sub servers are labelled
 // sources (so the watch page offers a Server menu); H-SUB is its own provider, "Reanime H-Sub".
 
+import { background } from "../cache";
+import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
 
 const PROXY = "https://reanime.sharky.systems";
@@ -44,6 +46,9 @@ const serverOf = (d: Resolved | null) => (d?.server ?? "").toUpperCase();
  * retry gets past that. Two tries of 7s fit inside the stream route's 15s limit.
  */
 async function resolve(anime: AnimeRef, episode: number, audio: Audio, server: string): Promise<Resolved | null> {
+  // The relay on Render asks first (warm connection, retry included, answers kept 3 minutes); a miss there is asked from here.
+  const relayed = await relayJson<{ resolved: Resolved | null }>("/hsub", { site: "reanime", op: "resolve", id: anime.id, episode, audio, server }, 17_000);
+  if (relayed?.resolved?.ok && relayed.resolved.streamUrl && (server !== "H-SUB" || serverOf(relayed.resolved) === "H-SUB")) return relayed.resolved;
   const path = `/api/resolve/ani/${anime.id}/${episode}/${audio}?server=${encodeURIComponent(server)}`;
   const good = (d: Resolved | null) => !!d?.ok && !!d.streamUrl && (server !== "H-SUB" || serverOf(d) === "H-SUB");
   const first = await api<Resolved>(path, 0, 7_000);
@@ -55,6 +60,8 @@ async function resolve(anime: AnimeRef, episode: number, audio: Audio, server: s
 
 /** Episode numbers Re:ANIME has, and whether each one also has a dub. */
 async function episodeNumbers(anime: AnimeRef): Promise<EpisodeInfo[]> {
+  const relayed = await relayJson<{ episodes: EpisodeInfo[] | null }>("/hsub", { site: "reanime", op: "episodes", id: anime.id }, 20_000);
+  if (relayed?.episodes?.length) return relayed.episodes;
   const [sub, dub] = await Promise.all(
     (["sub", "dub"] as const).map((lang) =>
       api<EpisodesResponse>(`/api/episodes?anilistId=${anime.id}&lang=${lang}`, 600),
@@ -119,6 +126,8 @@ export const reanimeHardSubProvider: SourceProvider = {
   },
 
   async getEpisodes(anime: AnimeRef): Promise<EpisodeInfo[]> {
+    const viaRelay = await relayJson<{ episodes: EpisodeInfo[] | null }>("/hsub", { site: "reanime", op: "episodes", id: anime.id, hsub: true }, 25_000);
+    if (Array.isArray(viaRelay?.episodes)) return viaRelay.episodes.map((e) => ({ ...e, dub: false }));
     const episodes = await episodeNumbers(anime);
     if (!episodes.length) return [];
     // H-SUB comes and goes per episode (it is often missing from episode 1), so probe
@@ -132,6 +141,8 @@ export const reanimeHardSubProvider: SourceProvider = {
     const found = await resolve(anime, episode, "sub", "H-SUB");
     // The proxy answers with HD-1 when that episode has no H-SUB, so check what it sent back.
     if (serverOf(found) !== "H-SUB" || !found?.streamUrl || !/^https:\/\//.test(found.streamUrl)) return null;
+    // Warm the next episode on the relay while this one plays.
+    background(relayJson("/hsub", { site: "reanime", op: "resolve", id: anime.id, episode: episode + 1, audio: "sub", server: "H-SUB" }, 17_000));
     return {
       sources: [
         {

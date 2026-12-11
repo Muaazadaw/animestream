@@ -70,18 +70,22 @@ export default function SelectMenu() {
     const onDown = (e: Event) => {
       if (openRef.current && !popRef.current?.contains(e.target as Node) && !(e.target instanceof HTMLSelectElement)) setOpen(null);
     };
+    // Scrolling the list itself must not close it; only the page moving away from the field does.
+    const closeOnPageScroll = (e: Event) => {
+      if (!popRef.current?.contains(e.target as Node)) setOpen(null);
+    };
     const close = () => setOpen(null);
 
     document.addEventListener("mousedown", onMouseDown, true);
     document.addEventListener("keydown", onKeyDown, true);
     document.addEventListener("mousedown", onDown);
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", closeOnPageScroll, true);
     window.addEventListener("resize", close);
     return () => {
       document.removeEventListener("mousedown", onMouseDown, true);
       document.removeEventListener("keydown", onKeyDown, true);
       document.removeEventListener("mousedown", onDown);
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", closeOnPageScroll, true);
       window.removeEventListener("resize", close);
     };
   }, []);

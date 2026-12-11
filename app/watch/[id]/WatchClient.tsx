@@ -275,7 +275,7 @@ export default function WatchClient({ anime, related, recommendations, providers
     setFailedIds((f) => (f.includes(sourceId) ? f : [...f, sourceId]));
     const at = providers.findIndex((p) => p.id === sourceId);
     const below = [...providers.slice(at + 1), ...providers.slice(0, Math.max(at, 0))];
-    // Servers in other languages ("AnimeAV1 (ESP)", "AnimeSaturn (ITA)") only once every English one has failed.
+    // Servers in other languages ("AnimeSaturn (ITA)") only once every English one has failed.
     const foreign = (p: ProviderEpisodes) => /\((?:ESP|ITA)\)/.test(p.name);
     const order = [...below.filter((p) => !foreign(p)), ...below.filter(foreign)];
     const alt = order.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));

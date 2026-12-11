@@ -46,9 +46,17 @@ export function sourceName(id: string): string {
   return MANGA_SOURCES.find((s) => s.id === id)?.name ?? id;
 }
 
-/** One list from all sources, oldest first: `preferred` first, then the default order, each filling in numbers the ones before it lack. */
-export function mergeChapters(sources: SourceChapters, preferred = ""): Chapter[] {
-  const order = [...MANGA_SOURCES.map((s) => s.id)].sort((a, b) => Number(b === preferred) - Number(a === preferred));
+/** One list from all sources, oldest first: the `preferred` ones first (in the order given), then the fastest of the rest (default order until timed), each filling in numbers the ones before it lack. */
+export function mergeChapters(
+  sources: SourceChapters,
+  preferred: string | string[] = "",
+  speed: Partial<Record<string, number>> = {},
+): Chapter[] {
+  const first = (Array.isArray(preferred) ? preferred : [preferred]).filter(Boolean);
+  const all = MANGA_SOURCES.map((s) => s.id);
+  // After the chosen ones: sources timed on this device, fastest first, then the untimed in the default order.
+  const rest = all.filter((id) => !first.includes(id)).sort((a, b) => (speed[a] ?? 1e9) - (speed[b] ?? 1e9));
+  const order = [...first.filter((id): id is MangaSourceId => (all as string[]).includes(id)), ...rest];
   const have = new Set<number>();
   const out: Chapter[] = [];
   for (const id of order) {

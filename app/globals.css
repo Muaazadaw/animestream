@@ -1348,6 +1348,7 @@ video::cue {
 .srow__control { display: flex; gap: 8px; align-items: center; flex-shrink: 0; flex-wrap: wrap; justify-content: flex-end; }
 .srow__control .avatar { border-radius: 50%; }
 
+.ssources { display: flex; flex-direction: column; gap: 8px; align-items: stretch; min-width: 0; }
 .sbtn {
   display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 13px; border-radius: 7px; cursor: pointer;
   border: 1px solid #2a2a31; background: #18181d; font-size: 12.5px; font-weight: 700; color: var(--text); white-space: nowrap;
@@ -2713,3 +2714,29 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .sslider__track input::-webkit-slider-thumb { -webkit-appearance: none; pointer-events: all; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; cursor: grab; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.5); }
 .sslider__track input::-moz-range-thumb { pointer-events: all; width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 0; cursor: grab; }
 .sslider__track input:active::-webkit-slider-thumb { cursor: grabbing; }
+
+/* Home page motion. Only opacity and transform are animated (the browser does that on the GPU, off the main
+   thread), each runs once, and nothing runs for visitors who ask for reduced motion. */
+@media (prefers-reduced-motion: no-preference) {
+  @keyframes home-rise { from { opacity: 0; transform: translateY(18px); } }
+  @keyframes home-pop { from { opacity: 0; transform: translateY(10px) scale(0.97); } }
+  /* The first cards of every row pop in one after another when the page appears. */
+  .home .row__track > .card { animation: home-pop 0.5s cubic-bezier(0.2, 0.7, 0.2, 1) backwards; }
+  .home .row__track > :nth-child(2) { animation-delay: 0.05s; }
+  .home .row__track > :nth-child(3) { animation-delay: 0.1s; }
+  .home .row__track > :nth-child(4) { animation-delay: 0.15s; }
+  .home .row__track > :nth-child(5) { animation-delay: 0.2s; }
+  .home .row__track > :nth-child(6) { animation-delay: 0.25s; }
+  .home .row__track > :nth-child(n + 7) { animation-delay: 0.3s; }
+  /* A card lifts a little under the pointer. */
+  .home .card__img, .home .lcard__img { transition: transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1), box-shadow 0.25s; }
+  @media (hover: hover) {
+    .home .card:hover .card__img, .home .lcard:hover .lcard__img { transform: translateY(-4px); box-shadow: 0 10px 24px rgba(0, 0, 0, 0.45); }
+  }
+  /* Sections slide in as they scroll into view (browsers with scroll-driven animations; others just show them). */
+  @supports (animation-timeline: view()) {
+    .home .row, .home__split > *, .home > section {
+      animation: home-rise linear both; animation-timeline: view(); animation-range: entry 0% entry 35%;
+    }
+  }
+}

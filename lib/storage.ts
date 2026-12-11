@@ -389,8 +389,10 @@ export type Prefs = {
   /** Server picked per show (anime id → provider id); takes priority. */
   sourceFor: Record<string, string>;
   episodeLayout: "auto" | "list" | "grid";
-  /** Manga source whose chapters come first; "" = automatic (the default order). */
+  /** Manga source whose chapters come first; "" = automatic (fastest first, from how quickly each showed pages here). */
   mangaSource: string;
+  /** Second, third, … choice after `mangaSource`: sources whose chapters fill in what the ones before lack. */
+  mangaSourceMore: string[];
   /** Open a chapter from the fastest other source when one fails or loads slowly. */
   mangaAutoSwitch: boolean;
   /** Stop recording history and positions in this browser. */
@@ -424,6 +426,7 @@ const DEFAULT_PREFS: Prefs = {
   sourceFor: {},
   episodeLayout: "auto",
   mangaSource: "",
+  mangaSourceMore: [],
   mangaAutoSwitch: true,
   pauseHistory: false,
   homeHistory: true,

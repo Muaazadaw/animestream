@@ -26,10 +26,6 @@ const GROUPS: { title: string; services: Service[] }[] = [
       { name: "AniPM", url: "https://ani.pm" },
       { name: "KickAssAnime", url: "https://kaa.lt" },
       { name: "Sun (strm.cx)", url: "https://api.strm.cx/v1/availability?anilist_id=21&episode_number=1" },
-      { name: "AniWaves", url: "https://aniwaves.tv", proxy: true },
-      { name: "AnimeGG", url: "https://www.animegg.org" },
-      { name: "AnimeAV1 (ESP)", url: "https://animeav1.com" },
-      { name: "AnimeSaturn (ITA)", url: "https://animesaturn.ro" },
     ],
   },
   {

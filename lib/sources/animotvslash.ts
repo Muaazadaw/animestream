@@ -7,6 +7,8 @@
 // stream with English first. Streams and subtitles only load with the API's own Referer /
 // Origin, so they go through this site's own HLS and subtitle routes.
 
+import { background } from "../cache";
+import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
 import { proxiedHls, proxiedSubs } from "./util";
 
@@ -43,14 +45,31 @@ async function hasEnglishAudio(master: string): Promise<boolean> {
   return /#EXT-X-MEDIA:TYPE=AUDIO[^\n]*LANGUAGE="(?:en|eng|en-[a-z]+)"/i.test(body);
 }
 
-/** One episode's servers from the API: the soft-sub ones (HD-1, HD-2) or the hard-sub one (H-SUB). */
-async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, hardSub: boolean): Promise<Stream | null> {
+/**
+ * The API's answer for one episode. Asked through the relay on Render first (warm connections, and answers kept for
+ * three minutes); only when the relay can't say (not configured, down, or the site turned it away) is it asked from here.
+ */
+async function animoData(anime: AnimeRef, episode: number, audio: Audio): Promise<AnimoResponse | null> {
+  const relayed = await relayJson<{ status: number; data: AnimoResponse | null }>(
+    "/hsub",
+    { site: "animo", id: anime.id, episode, lang: audio },
+    15_000,
+  );
+  if (relayed && relayed.status !== 0 && relayed.status !== 403 && relayed.status !== 429 && relayed.status < 500) return relayed.data;
   const res = await fetch(
     `${API}/api/stream/sources/koto?anilistId=${encodeURIComponent(anime.id)}&episode=${encodeURIComponent(episode)}&lang=${audio}`,
     { headers: HEADERS, cache: "no-store", signal: AbortSignal.timeout(12_000) },
   ).catch(() => null);
-  if (!res?.ok) return null;
-  const data = (await res.json().catch(() => null)) as AnimoResponse | null;
+  return res?.ok ? ((await res.json().catch(() => null)) as AnimoResponse | null) : null;
+}
+
+/** One episode's servers from the API: the soft-sub ones (HD-1, HD-2) or the hard-sub one (H-SUB). */
+async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, hardSub: boolean): Promise<Stream | null> {
+  const data = await animoData(anime, episode, audio);
+  // Warm the next episode on the relay while this one plays.
+  if (hardSub && data?.sources?.length && episode < episodeCount(anime)) {
+    background(relayJson("/hsub", { site: "animo", id: anime.id, episode: episode + 1, lang: audio }, 15_000));
+  }
   const servers = (data?.sources ?? [])
     .filter((s): s is { name?: string; url: string } => typeof s.url === "string" && /^https:\/\//.test(s.url))
     .map((s) => ({ url: s.url, label: s.name?.trim() || "Server" }))

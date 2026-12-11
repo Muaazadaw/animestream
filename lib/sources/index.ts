@@ -1,13 +1,9 @@
 import { airedEpisodes, getAnime, titleOf, type MediaDetail } from "../anilist";
 import { background, cached } from "../cache";
 import { withTimeout } from "../timeout";
-import { animeAv1Provider } from "./animeav1";
-import { animeggProvider } from "./animegg";
 import { animeHeavenProvider } from "./animeheaven";
-import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
-import { aniwavesProvider } from "./aniwaves";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
 import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
@@ -28,12 +24,12 @@ import type { AnimeRef, Audio, EpisodeInfo, SourceProvider } from "./types";
 // the only way past the headers it blocks (see lib/sources/animeheaven.ts).
 const PROVIDERS: SourceProvider[] = [
   // h-sub
+  // In this order (the default server, and where the watch page moves on to when one fails): Sun H-Sub,
+  // AnimoTVSlash H-Sub, Reanime H-Sub. AnimeHeaven is slow to start and seek (its MP4s go through this Worker,
+  // and it also needs a few seconds to resolve), so it closes the hard-sub group.
+  strmcxHardSubProvider,
   animotvslashHardSubProvider,
   reanimeHardSubProvider,
-  strmcxHardSubProvider,
-  // These two are slow to start and seek (their MP4s go through this Worker, and AnimeHeaven
-  // also needs a few seconds to resolve), so they close the hard-sub group.
-  animeggProvider,
   animeHeavenProvider,
   // s-sub
   anipmProvider,
@@ -42,11 +38,6 @@ const PROVIDERS: SourceProvider[] = [
   reanimeProvider,
   // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
   strmcxProvider,
-  // AniWaves last of the English ones: its hard subs are burned in very large.
-  aniwavesProvider,
-  // other languages
-  animeAv1Provider,
-  animeSaturnProvider,
   // other
   selfHostedProvider,
   demoProvider,

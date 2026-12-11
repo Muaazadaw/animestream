@@ -101,7 +101,8 @@ export function useChapters(id: MediaId) {
   const [sources, setSources] = useState<SourceChapters | null>(null);
   const [error, setError] = useState(false);
   const [complete, setComplete] = useState(false);
-  const preferred = usePrefs()?.mangaSource ?? "";
+  const prefs = usePrefs();
+  const preferredKey = [prefs?.mangaSource ?? "", ...(prefs?.mangaSourceMore ?? [])].join(",");
   useEffect(() => {
     let live = true;
     setError(false);
@@ -146,7 +147,7 @@ export function useChapters(id: MediaId) {
       live = false;
     };
   }, [id]);
-  const chapters = useMemo(() => (sources ? mergeChapters(sources, preferred) : null), [sources, preferred]);
+  const chapters = useMemo(() => (sources ? mergeChapters(sources, preferredKey.split(","), speeds()) : null), [sources, preferredKey]);
   return { chapters, sources, error, complete };
 }
 

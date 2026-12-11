@@ -666,23 +666,48 @@ function LanguageSection() {
 
 function ReadingSection() {
   const [prefs, update] = usePrefs();
+  const [extra, setExtra] = useState(false);
   if (!prefs) return null;
+  // First choice, then second, third…; an empty choice ends the list (a trailing empty one is the "add another" slot).
+  const chosen = [prefs.mangaSource, ...prefs.mangaSourceMore];
+  while (chosen.length > 1 && !chosen[chosen.length - 1]) chosen.pop();
+  const ranked = extra && chosen[chosen.length - 1] ? [...chosen, ""] : chosen;
+  const setRanked = (i: number, id: string) => {
+    const next = [...ranked];
+    next[i] = id;
+    if (!id) next.length = i + (i === 0 ? 1 : 0);
+    const list = next.filter((x, k) => k === 0 || x);
+    update({ mangaSource: list[0] ?? "", mangaSourceMore: list.slice(1) });
+    setExtra(i === ranked.length - 1 && !id);
+  };
 
   return (
     <Group title="Manga sources">
       <Row
         title="Preferred source"
-        desc="Where chapters come from first. Other sources only fill in chapters it doesn't have."
+        desc="Where chapters come from first. Automatic uses whichever has been fastest for you. Add a second, third and so on: each fills in chapters the ones before it don't have."
         where="device"
       >
-        <select className="sselect" value={prefs.mangaSource} onChange={(e) => update({ mangaSource: e.target.value })}>
-          <option value="">Automatic</option>
-          {MANGA_SOURCES.map((s) => (
-            <option key={s.id} value={s.id}>
-              {s.name}
-            </option>
-          ))}
-        </select>
+        <div className="ssources">
+          {ranked.map((id, i) => {
+            const taken = new Set(ranked.filter((_, j) => j !== i));
+            return (
+              <select key={i} className="sselect" aria-label={`Source choice ${i + 1}`} value={id} onChange={(e) => setRanked(i, e.target.value)}>
+                <option value="">{i === 0 ? "Automatic (fastest)" : "None"}</option>
+                {MANGA_SOURCES.filter((s) => !taken.has(s.id)).map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {i + 1}. {s.name}
+                  </option>
+                ))}
+              </select>
+            );
+          })}
+          {ranked.length < MANGA_SOURCES.length && ranked[ranked.length - 1] ? (
+            <button type="button" className="sbtn" onClick={() => setRanked(ranked.length, "")}>
+              + Add another
+            </button>
+          ) : null}
+        </div>
       </Row>
       <Row
         title="Switch slow sources"

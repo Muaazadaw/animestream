@@ -126,6 +126,122 @@ try {
 }
 const animeHeaven = makeAnimeHeaven({ direct: heavenFetch, viaProxy: proxyAgent ? (u, i) => lanes[1].fetch(u, i) : null });
 
+// strm.cx's availability answers ("which versions does episode N have"), asked here for a whole show in one go over the
+// warm pool above and kept 15 minutes, so the Worker makes one call instead of one subrequest per episode.
+const strmTracks = new Map();
+const strmAsking = new Map();
+async function strmcxTracks(id, episode) {
+  const key = `${id}:${episode}`;
+  const hit = strmTracks.get(key);
+  if (hit && hit.until > Date.now()) return hit.tracks;
+  if (strmAsking.has(key)) return strmAsking.get(key);
+  const job = (async () => {
+    try {
+      const res = await heavenFetch(`https://api.strm.cx/v1/availability?anilist_id=${id}&episode_number=${episode}`, {
+        headers: { Accept: "application/json", "User-Agent": RELAY_UA },
+        signal: AbortSignal.timeout(8_000),
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const tracks = data?.available ? (data.tracks ?? []).filter((t) => t === "ssub" || t === "hsub" || t === "dub") : [];
+      strmTracks.set(key, { tracks, until: Date.now() + 15 * 60_000 });
+      if (strmTracks.size > 5000) strmTracks.delete(strmTracks.keys().next().value);
+      return tracks;
+    } catch {
+      return null;
+    } finally {
+      strmAsking.delete(key);
+    }
+  })();
+  strmAsking.set(key, job);
+  return job;
+}
+
+// Hard-sub servers' own APIs (AnimoTVSlash, Re:ANIME), called from here over the warm pool: one hop from the Worker
+// instead of a cold connection to each site, and a good answer is kept 3 minutes (so is the episode list: 10).
+const hsubKept = new Map();
+const hsubAsking = new Map();
+async function hsubCached(key, ttlMs, load, keep = (v) => !!v) {
+  const hit = hsubKept.get(key);
+  if (hit && hit.until > Date.now()) return hit.value;
+  if (hsubAsking.has(key)) return hsubAsking.get(key);
+  const job = (async () => {
+    try {
+      const value = await load();
+      if (keep(value)) {
+        hsubKept.set(key, { value, until: Date.now() + ttlMs });
+        if (hsubKept.size > 2000) hsubKept.delete(hsubKept.keys().next().value);
+      }
+      return value;
+    } finally {
+      hsubAsking.delete(key);
+    }
+  })();
+  hsubAsking.set(key, job);
+  return job;
+}
+
+const ANIMO_API = "https://animotvslash.ru";
+const ANIMO_HEADERS = { "User-Agent": RELAY_UA, Referer: `${ANIMO_API}/`, Origin: ANIMO_API };
+const REANIME_API = "https://reanime.sharky.systems";
+
+async function jsonFrom(url, headers, timeoutMs) {
+  try {
+    const res = await heavenFetch(url, { headers: { Accept: "application/json", ...headers }, signal: AbortSignal.timeout(timeoutMs) });
+    return { status: res.status, data: res.ok ? await res.json().catch(() => null) : null };
+  } catch {
+    return { status: 0, data: null };
+  }
+}
+
+/** AnimoTVSlash's sources for one episode: { status, data } (status 0 = it couldn't be reached). */
+const animoSources = (id, episode, lang) =>
+  hsubCached(
+    `animo:${id}:${episode}:${lang}`,
+    3 * 60_000,
+    () => jsonFrom(`${ANIMO_API}/api/stream/sources/koto?anilistId=${id}&episode=${episode}&lang=${lang}`, ANIMO_HEADERS, 12_000),
+    (r) => Array.isArray(r?.data?.sources) && r.data.sources.length > 0,
+  );
+
+const reanimeJson = (path, timeoutMs) => jsonFrom(`${REANIME_API}${path}`, {}, timeoutMs).then((r) => r.data);
+
+/** Re:ANIME's resolve answer for one episode and server, retried once (it now and then fails or answers HD-1 for H-SUB). */
+const reanimeResolve = (id, episode, audio, server) =>
+  hsubCached(
+    `reanime:${id}:${episode}:${audio}:${server}`,
+    3 * 60_000,
+    async () => {
+      const path = `/api/resolve/ani/${id}/${episode}/${audio}?server=${encodeURIComponent(server)}`;
+      const good = (d) => !!d?.ok && !!d.streamUrl && (server !== "H-SUB" || String(d.server ?? "").toUpperCase() === "H-SUB");
+      const first = await reanimeJson(path, 7_000);
+      if (good(first)) return first;
+      await new Promise((r) => setTimeout(r, 400));
+      const second = await reanimeJson(path, 7_000);
+      return good(second) ? second : (second ?? first ?? { ok: false });
+    },
+    (d) => !!d?.ok && !!d.streamUrl,
+  );
+
+/** Re:ANIME's episode numbers (and which have a dub); for the hard-sub list, null unless the show has H-SUB releases. */
+const reanimeEpisodes = (id, hsub) =>
+  hsubCached(
+    `reanime-eps:${id}:${hsub}`,
+    10 * 60_000,
+    async () => {
+      const [sub, dub] = await Promise.all(["sub", "dub"].map((lang) => reanimeJson(`/api/episodes?anilistId=${id}&lang=${lang}`, 15_000)));
+      const dubbed = new Set((dub?.ok ? dub.episodes ?? [] : []).map((e) => e.number));
+      const episodes = (sub?.ok ? sub.episodes ?? [] : [])
+        .filter((e) => Number.isInteger(e.number) && e.number > 0)
+        .map((e) => ({ number: e.number, dub: dubbed.has(e.number), ...(e.title ? { title: e.title } : {}) }));
+      if (!sub?.ok) return null;
+      if (!hsub || !episodes.length) return episodes;
+      // H-SUB comes and goes per episode, so probe the middle of the run to decide whether the show has any.
+      const probe = await reanimeResolve(id, episodes[Math.floor(episodes.length / 2)].number, "sub", "H-SUB");
+      return String(probe?.server ?? "").toUpperCase() === "H-SUB" ? episodes : [];
+    },
+    (v) => Array.isArray(v),
+  );
+
 /** Compares a secret in constant time (so the time a wrong guess takes says nothing about how close it was). */
 const keyOk = (given, key) => typeof given === "string" && given.length === key.length && timingSafeEqual(Buffer.from(given), Buffer.from(key));
 
@@ -329,6 +445,53 @@ createServer(async (req, res) => {
       if (ask.op === "episodes") return send(res, 200, await animeHeaven.episodes(titles));
       if (ask.op === "resolve" && Number.isFinite(Number(ask.episode))) return send(res, 200, await animeHeaven.resolve(titles, Number(ask.episode), typeof ask.show === "string" ? ask.show : undefined));
       return send(res, 400, { error: "Unknown op" });
+    }
+
+    // The hard-sub servers' own APIs (see hsubCached above).
+    if (req.url === "/hsub") {
+      let ask;
+      try {
+        ask = JSON.parse(body);
+      } catch {
+        return send(res, 400, { error: "Bad JSON" });
+      }
+      const id = Number(ask.id);
+      const episode = Number(ask.episode);
+      if (!Number.isInteger(id) || id < 1) return send(res, 400, { error: "Bad id" });
+      if (ask.site === "animo" && Number.isInteger(episode) && episode > 0 && (ask.lang === "sub" || ask.lang === "dub")) {
+        return send(res, 200, await animoSources(id, episode, ask.lang));
+      }
+      if (ask.site === "reanime" && ask.op === "resolve" && Number.isInteger(episode) && episode > 0 && (ask.audio === "sub" || ask.audio === "dub") && /^(?:HD-1|HD-2|H-SUB)$/.test(ask.server)) {
+        return send(res, 200, { resolved: await reanimeResolve(id, episode, ask.audio, ask.server) });
+      }
+      if (ask.site === "reanime" && ask.op === "episodes") return send(res, 200, { episodes: await reanimeEpisodes(id, !!ask.hsub) });
+      return send(res, 400, { error: "Unknown request" });
+    }
+
+    // strm.cx availability for a list of episodes of one show: { id, episodes: [1, 2, …] } → { tracks: { "1": ["hsub", …] } }
+    // (an episode whose lookup failed is left out, so the caller can ask it again itself).
+    if (req.url === "/strmcx") {
+      let ask;
+      try {
+        ask = JSON.parse(body);
+      } catch {
+        return send(res, 400, { error: "Bad JSON" });
+      }
+      const id = Number(ask.id);
+      const eps = Array.isArray(ask.episodes) ? [...new Set(ask.episodes.map(Number))].filter((n) => Number.isInteger(n) && n > 0 && n < 5000).slice(0, 150) : [];
+      if (!Number.isInteger(id) || id < 1 || !eps.length) return send(res, 400, { error: "Bad request" });
+      const tracks = {};
+      let next = 0;
+      await Promise.all(
+        Array.from({ length: Math.min(16, eps.length) }, async () => {
+          while (next < eps.length) {
+            const n = eps[next++];
+            const t = await strmcxTracks(id, n);
+            if (t) tracks[n] = t;
+          }
+        }),
+      );
+      return send(res, 200, { tracks });
     }
 
     const out = await forward(body, req.headers.authorization);

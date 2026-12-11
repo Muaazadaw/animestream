@@ -7,6 +7,7 @@
 // still work. The availability API refuses requests from other sites' browsers, so it's asked
 // from here.
 
+import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource } from "./types";
 
 const API = "https://api.strm.cx/v1/availability";
@@ -15,6 +16,27 @@ const PLAYER = "https://strm.cx/stream/anilist";
 const ACCENT = "d03a73";
 
 type Track = "ssub" | "hsub" | "dub";
+
+const isTrack = (t: string): t is Track => t === "ssub" || t === "hsub" || t === "dub";
+
+/**
+ * Which versions each of these episodes has, asked in one call to the relay on Render (it keeps its connections to
+ * strm.cx warm and remembers answers for 15 minutes, so this takes a fraction of a second). Episodes the relay
+ * couldn't answer are asked straight from here.
+ */
+async function tracksMany(anime: AnimeRef, episodes: number[]): Promise<Track[][]> {
+  const relayed = await relayJson<{ tracks?: Record<string, string[]> }>("/strmcx", { id: anime.id, episodes }, 15_000);
+  return Promise.all(
+    episodes.map((n) => {
+      const got = relayed?.tracks?.[String(n)];
+      return got ? Promise.resolve(got.filter(isTrack)) : tracks(anime, n);
+    }),
+  );
+}
+
+async function tracksOne(anime: AnimeRef, episode: number): Promise<Track[]> {
+  return (await tracksMany(anime, [episode]))[0];
+}
 
 async function tracks(anime: AnimeRef, episode: number): Promise<Track[]> {
   const res = await fetch(`${API}?anilist_id=${anime.id}&episode_number=${episode}`, {
@@ -38,13 +60,15 @@ const CHECK_ALL_UP_TO = 60;
 async function episodesWith(anime: AnimeRef, want: (t: Track[]) => boolean, dub: boolean): Promise<EpisodeInfo[]> {
   const count = anime.airedEpisodes || anime.totalEpisodes || 0;
   if (!count) return [];
-  const first = await tracks(anime, 1);
+  // A normal-length show is asked about in full at once; a long one only about its first episode.
+  const asked = count <= CHECK_ALL_UP_TO ? Array.from({ length: count }, (_, i) => i + 1) : [1];
+  const per = await tracksMany(anime, asked);
+  const first = per[0];
   if (!want(first)) return [];
   // Which versions an episode has varies (Sun H-Sub is missing some episodes of a show): for a normal-length
   // show every episode is asked about (each answer is kept 15 minutes), so the server list greys out the
   // ones that don't have it instead of trying them and failing over.
   if (count <= CHECK_ALL_UP_TO) {
-    const per = await Promise.all(Array.from({ length: count }, (_, i) => (i === 0 ? Promise.resolve(first) : tracks(anime, i + 1))));
     return per.flatMap((t, i) => (want(t) ? [{ number: i + 1, dub: dub && t.includes("dub") }] : []));
   }
   return Array.from({ length: count }, (_, i) => ({ number: i + 1, dub: dub && first.includes("dub") }));
@@ -73,7 +97,7 @@ export const strmcxProvider: SourceProvider = {
   },
 
   async getStream(anime: AnimeRef, episode: number, audio: Audio = "sub"): Promise<Stream | null> {
-    const have = await tracks(anime, episode);
+    const have = await tracksOne(anime, episode);
     const t: Track = audio === "dub" ? "dub" : "ssub";
     return have.includes(t) ? { sources: [embed(anime, episode, t)], subtitles: [] } : null;
   },
@@ -95,7 +119,7 @@ export const strmcxHardSubProvider: SourceProvider = {
   },
 
   async getStream(anime: AnimeRef, episode: number): Promise<Stream | null> {
-    const have = await tracks(anime, episode);
+    const have = await tracksOne(anime, episode);
     return have.includes("hsub") ? { sources: [embed(anime, episode, "hsub", true)], subtitles: [] } : null;
   },
 };
