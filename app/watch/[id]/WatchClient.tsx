@@ -866,7 +866,8 @@ export default function WatchClient({ anime, related, recommendations, providers
               </select>
             ) : null}
 
-            <div className={`episodes__list ${view === "grid" ? "episodes__list--grid" : ""}`}>
+            {/* Hidden until the saved layout is applied, so a reload doesn't flash the other one. */}
+            <div className={`episodes__list ${view === "grid" ? "episodes__list--grid" : ""}`} style={mounted ? undefined : { visibility: "hidden" }}>
               {visible.map((e) => {
                 const pos = mounted ? getPosition(anime.id, e.number) : null;
                 const watched = (pos ? isWatched(pos.t, pos.d) : false) || e.number <= listProgress;
