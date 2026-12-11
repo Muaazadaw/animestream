@@ -1,7 +1,7 @@
 import Cover from "@/components/Cover";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
-import { prettyEnum } from "@/lib/anilist";
+import { prettyEnum, withoutCredit } from "@/lib/anilist";
 import type { ExternalManga as Manga } from "@/lib/manga/external";
 
 const FORMAT: Record<string, string> = { MANGA: "Manga", MANHWA: "Manhwa", MANHUA: "Manhua", NOVEL: "Light Novel" };
@@ -17,11 +17,13 @@ export default function ExternalManga({ m }: { m: Manga }) {
     ["Source", m.sourceName],
   ];
   // Plain text: descriptions can carry HTML or markdown links.
-  const description = (m.description ?? "")
-    .replace(/<br\s*\/?>/gi, "\n")
-    .replace(/<[^>]+>/g, "")
-    .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
-    .trim();
+  const description = withoutCredit(
+    (m.description ?? "")
+      .replace(/<br\s*\/?>/gi, "\n")
+      .replace(/<[^>]+>/g, "")
+      .replace(/\[([^\]]+)\]\([^)]+\)/g, "$1")
+      .trim(),
+  );
 
   return (
     <div className="detail manga-detail">

@@ -114,7 +114,7 @@ async function AnimeAbout({ m }: { m: MediaDetail }) {
       EXTRA_WAIT_MS,
       "dub count",
     ).catch(() => 0),
-    raceTimeout(getSiteIds(m.id, m.idMal ?? null), EXTRA_WAIT_MS, "site ids").catch(() => null),
+    raceTimeout(getSiteIds(m.id, m.idMal ?? null, m), EXTRA_WAIT_MS, "site ids").catch(() => null),
   ]);
   const malId = ids?.mal ?? m.idMal ?? null;
   const mal = malId ? await raceTimeout(getMalScore(malId), EXTRA_WAIT_MS, "mal score").catch(() => null) : null;

@@ -10,20 +10,48 @@ import type { Site } from "@/lib/manga/catalogs";
 const MAIN = new Set(["anilist.co", "myanimelist.net", "mangabaka.org", "mangak.io"]);
 
 function sites(kind: "anime" | "manga", id: number | null, ids: SiteIds, title: string): Site[] {
+  const q = encodeURIComponent(title);
+  if (kind === "anime") {
+    // Every site, in this order. One whose id isn't known links to its own search for the title instead of going missing.
+    const list: Site[] = [
+      id ? { name: "AniList", domain: "anilist.co", href: `https://anilist.co/anime/${id}` } : null,
+      {
+        name: "MyAnimeList",
+        domain: "myanimelist.net",
+        href: ids.mal ? `https://myanimelist.net/anime/${ids.mal}` : `https://myanimelist.net/anime.php?q=${q}&cat=anime`,
+      },
+      { name: "AniDB", domain: "anidb.net", href: ids.anidb ? `https://anidb.net/anime/${ids.anidb}` : `https://anidb.net/search/anime/?adb.search=${q}` },
+      { name: "Kitsu", domain: "kitsu.app", href: ids.kitsu ? `https://kitsu.app/anime/${ids.kitsu}` : `https://kitsu.app/anime?text=${q}` },
+      {
+        name: "Anime-Planet",
+        domain: "anime-planet.com",
+        href: ids.animeplanet ? `https://www.anime-planet.com/anime/${ids.animeplanet}` : `https://www.anime-planet.com/anime/all?name=${q}`,
+      },
+      { name: "TheTVDB", domain: "thetvdb.com", href: ids.tvdb ? `https://thetvdb.com/dereferrer/series/${ids.tvdb}` : `https://thetvdb.com/search?query=${q}` },
+      {
+        name: "TMDB",
+        domain: "themoviedb.org",
+        href: ids.tmdb ? `https://www.themoviedb.org/${ids.tmdbMovie ? "movie" : "tv"}/${ids.tmdb}` : `https://www.themoviedb.org/search?query=${q}`,
+      },
+      { name: "IMDB", domain: "imdb.com", href: ids.imdb ? `https://www.imdb.com/title/${ids.imdb}/` : `https://www.imdb.com/find/?q=${q}` },
+      {
+        name: "aniSearch",
+        domain: "anisearch.com",
+        href: ids.anisearch ? `https://www.anisearch.com/anime/${ids.anisearch}` : `https://www.anisearch.com/anime/index?text=${q}`,
+      },
+      {
+        name: "LiveChart",
+        domain: "livechart.me",
+        href: ids.livechart ? `https://www.livechart.me/anime/${ids.livechart}` : `https://www.livechart.me/search?q=${q}`,
+      },
+    ].filter((x): x is Site => !!x);
+    return list;
+  }
   const list: (Site | null)[] = [
-    id ? { name: "AniList", domain: "anilist.co", href: `https://anilist.co/${kind}/${id}` } : null,
-    ids.mal ? { name: "MyAnimeList", domain: "myanimelist.net", href: `https://myanimelist.net/${kind}/${ids.mal}` } : null,
-    kind === "manga" ? { name: "MangaBuddy", domain: "mangak.io", href: `https://mangak.io/search?q=${encodeURIComponent(title)}` } : null,
-    ids.anidb ? { name: "AniDB", domain: "anidb.net", href: `https://anidb.net/anime/${ids.anidb}` } : null,
-    ids.kitsu ? { name: "Kitsu", domain: "kitsu.app", href: `https://kitsu.app/${kind}/${ids.kitsu}` } : null,
-    ids.animeplanet
-      ? { name: "Anime-Planet", domain: "anime-planet.com", href: `https://www.anime-planet.com/${kind}/${ids.animeplanet}` }
-      : null,
-    ids.tvdb ? { name: "TheTVDB", domain: "thetvdb.com", href: `https://thetvdb.com/dereferrer/series/${ids.tvdb}` } : null,
-    ids.tmdb ? { name: "TMDB", domain: "themoviedb.org", href: `https://www.themoviedb.org/${ids.tmdbMovie ? "movie" : "tv"}/${ids.tmdb}` } : null,
-    ids.imdb ? { name: "IMDB", domain: "imdb.com", href: `https://www.imdb.com/title/${ids.imdb}/` } : null,
-    ids.anisearch ? { name: "aniSearch", domain: "anisearch.com", href: `https://www.anisearch.com/${kind}/${ids.anisearch}` } : null,
-    ids.livechart ? { name: "LiveChart", domain: "livechart.me", href: `https://www.livechart.me/anime/${ids.livechart}` } : null,
+    id ? { name: "AniList", domain: "anilist.co", href: `https://anilist.co/manga/${id}` } : null,
+    ids.mal ? { name: "MyAnimeList", domain: "myanimelist.net", href: `https://myanimelist.net/manga/${ids.mal}` } : null,
+    { name: "MangaBuddy", domain: "mangak.io", href: `https://mangak.io/search?q=${q}` },
+    ids.kitsu ? { name: "Kitsu", domain: "kitsu.app", href: `https://kitsu.app/manga/${ids.kitsu}` } : null,
   ];
   return list.filter((s): s is Site => !!s);
 }

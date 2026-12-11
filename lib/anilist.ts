@@ -628,9 +628,14 @@ export const GENRES = [
 export const FORMATS = ["TV", "TV_SHORT", "MOVIE", "SPECIAL", "OVA", "ONA"];
 
 /** AniList descriptions contain a little HTML; turn them into plain text. */
+/** Drops a trailing credit line: "(Source: VIZ Media)", "[Source: Crunchyroll]", "[Written by MAL Rewrite]". */
+export function withoutCredit(text: string): string {
+  return text.replace(/\s*[(\[]\s*(?:source|written by|description by)[^)\]]*[)\]]\s*$/i, "").trim();
+}
+
 export function plainText(html: string | null | undefined): string {
   if (!html) return "";
-  return html
+  return withoutCredit(html
     .replace(/<br\s*\/?>/gi, "\n")
     .replace(/<[^>]+>/g, "")
     .replace(/&amp;/g, "&")
@@ -639,7 +644,7 @@ export function plainText(html: string | null | undefined): string {
     .replace(/&lt;/g, "<")
     .replace(/&gt;/g, ">")
     .replace(/\n{3,}/g, "\n\n")
-    .trim();
+    .trim());
 }
 
 /** CSS class for the coloured airing-status dot: green airing, blue finished, amber upcoming. */

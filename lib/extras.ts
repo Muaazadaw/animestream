@@ -80,21 +80,39 @@ function aniZip(id: number): Promise<AniZip | null> {
   );
 }
 
-/** Anime ids on MyAnimeList, Kitsu, AniDB and Anime-Planet (from ani.zip's mappings). */
-export async function getSiteIds(id: number, idMal?: number | null): Promise<SiteIds> {
-  const m = (await aniZip(id))?.mappings;
-  return {
-    mal: m?.mal_id ?? idMal ?? null,
-    kitsu: m?.kitsu_id ?? null,
-    anidb: m?.anidb_id ?? null,
-    animeplanet: m?.animeplanet_id != null ? String(m.animeplanet_id) : null,
-    tvdb: m?.thetvdb_id ?? null,
-    tmdb: m?.themoviedb_id != null ? String(m.themoviedb_id) : null,
-    tmdbMovie: m?.type === "MOVIE",
-    imdb: m?.imdb_id ?? null,
-    anisearch: m?.anisearch_id ?? null,
-    livechart: m?.livechart_id ?? null,
+/**
+ * Anime ids on MyAnimeList, Kitsu, AniDB, Anime-Planet, TheTVDB, TMDB, IMDB, aniSearch and LiveChart. ani.zip's mappings
+ * first; with the show itself (`m`) the TVDB / IMDB ids a new show lacks there are filled in from TVMaze, and TMDB's
+ * id from either of those through TMDB's own lookup. Whatever is still unknown is left out (the page links a search).
+ */
+export async function getSiteIds(id: number, idMal?: number | null, m?: MediaDetail): Promise<SiteIds> {
+  const map = (await aniZip(id))?.mappings;
+  const ids: SiteIds = {
+    mal: map?.mal_id ?? idMal ?? null,
+    kitsu: map?.kitsu_id ?? null,
+    anidb: map?.anidb_id ?? null,
+    animeplanet: map?.animeplanet_id != null ? String(map.animeplanet_id) : null,
+    tvdb: map?.thetvdb_id ?? null,
+    tmdb: map?.themoviedb_id != null ? String(map.themoviedb_id) : null,
+    tmdbMovie: map?.type === "MOVIE",
+    imdb: map?.imdb_id ?? null,
+    anisearch: map?.anisearch_id ?? null,
+    livechart: map?.livechart_id ?? null,
   };
+  if (m && map?.type !== "MOVIE" && (!ids.tvdb || !ids.imdb)) {
+    const show = await findTvMaze(m, { tvdb: ids.tvdb, imdb: ids.imdb }).catch(() => null);
+    const ext = show ? await tvmaze<{ externals?: { thetvdb?: number | null; imdb?: string | null } }>(`/shows/${show}`) : null;
+    ids.tvdb ??= ext?.externals?.thetvdb ?? null;
+    ids.imdb ??= ext?.externals?.imdb ?? null;
+  }
+  if (!ids.tmdb && (ids.imdb || ids.tvdb)) {
+    const found = ids.imdb
+      ? await tmdb<{ tv_results?: { id: number }[] }>(`/find/${encodeURIComponent(ids.imdb)}?external_source=imdb_id`)
+      : await tmdb<{ tv_results?: { id: number }[] }>(`/find/${ids.tvdb}?external_source=tvdb_id`);
+    const hit = found?.tv_results?.[0]?.id;
+    if (hit) ids.tmdb = String(hit);
+  }
+  return ids;
 }
 
 /** MyAnimeList's score for an anime (Jikan, cached), or null when it has none or Jikan can't be reached. */
