@@ -132,6 +132,11 @@ export default function EmbedPlayer(props: Props) {
       lastSave = Date.now();
     };
     const send = (command: string, payload?: unknown) => port?.postMessage({ protocol: PROTOCOL, type: "command", command, payload });
+    /** Shift+Enter: jump 1:30 ahead (an opening's length), like the other players. */
+    const skipAhead = () => {
+      if (time.d <= 0) return;
+      send("seek", { time: Math.min(time.t + 90, time.d - 0.5) });
+    };
     const toggleFullscreen = () => {
       const req = document.fullscreenElement === el ? document.exitFullscreen() : el.requestFullscreen?.();
       req?.catch(() => {});
@@ -192,7 +197,11 @@ export default function EmbedPlayer(props: Props) {
             toggleFullscreen();
             break;
           case "strmcx-keydown":
-            if (typeof p.id === "number") send("resolve-keydown", { id: p.id, consumed: false });
+            if (typeof p.id !== "number") break;
+            // A key pressed inside strm.cx's frame: it asks whether the page wants it.
+            const skip = p.key === "Enter" && p.shiftKey === true;
+            if (skip) skipAhead();
+            send("resolve-keydown", { id: p.id, consumed: skip });
             break;
         }
       };
@@ -202,12 +211,23 @@ export default function EmbedPlayer(props: Props) {
     };
     const onFullscreen = () => send("set-external-fullscreen", { active: document.fullscreenElement === el });
 
+    // The same key pressed on Mayoi's own page (outside the frame).
+    const onKey = (e: KeyboardEvent) => {
+      const tag = (e.target as HTMLElement | null)?.tagName;
+      if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (e.key === "Enter" && e.shiftKey) {
+        e.preventDefault();
+        skipAhead();
+      }
+    };
     el.addEventListener("load", connect);
     document.addEventListener("fullscreenchange", onFullscreen);
+    document.addEventListener("keydown", onKey);
     return () => {
       save();
       el.removeEventListener("load", connect);
       document.removeEventListener("fullscreenchange", onFullscreen);
+      document.removeEventListener("keydown", onKey);
       port?.close();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
