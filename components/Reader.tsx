@@ -6,12 +6,14 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   alternatives,
   DEFAULT_READER_PREFS,
+  fetchPages,
   getReaderPrefs,
   recordSourceSpeed,
   saveReaderPrefs,
   sortChapters,
   useChapters,
   type Chapter,
+  type ChapterPages as Pages,
   type ReaderPrefs,
 } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
@@ -20,22 +22,9 @@ import { getLists, getPrefs, markChapterRead, type MediaId, type SavedAnime } fr
 import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
 
-type Pages = { pages: string[]; saver?: string[]; number: string | null; group?: string | null };
 type Panel = "chapters" | "settings" | "help" | null;
 
 const CHAPTERS_PER_PAGE = 50;
-
-// Page lists by chapter id, so a chapter fetched ahead of time opens straight away.
-// MangaDex image links expire after ~15 minutes, so entries are kept for 10.
-const pagesCache = new Map<string, { at: number; data: Promise<Pages> }>();
-function loadPages(chapterId: string): Promise<Pages> {
-  const hit = pagesCache.get(chapterId);
-  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.data;
-  const data = fetch(`/api/manga/pages?chapter=${chapterId}`).then((r) => (r.ok ? (r.json() as Promise<Pages>) : Promise.reject()));
-  data.catch(() => pagesCache.delete(chapterId));
-  pagesCache.set(chapterId, { at: Date.now(), data });
-  return data;
-}
 
 // Pages from most scraped sources come through our image proxy. If it fails, try the image directly.
 const PROXY = "/api/manga/image?u=";
@@ -149,7 +138,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     const saved = readPlace(chapterId);
     restore.current = saved;
     setRestoreTo(saved?.i ?? 0);
-    loadPages(chapterId)
+    fetchPages(chapterId)
       .then((d) => {
         if (!live) return;
         setData(d);
@@ -332,7 +321,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   // (small JSON), so moving to them doesn't wait on the source.
   useEffect(() => {
     if (!data) return;
-    for (const c of [next, prev]) if (c) loadPages(c.id).catch(() => {});
+    for (const c of [next, prev]) if (c) fetchPages(c.id).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data, next?.id, prev?.id]);
 
@@ -343,7 +332,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     const nearEnd = strip ? done >= images.length - 1 || seen >= images.length - 4 : page + step * 3 > lastPage;
     if (!nearEnd) return;
     prefetched.current = next.id;
-    loadPages(next.id)
+    fetchPages(next.id)
       .then((d) => {
         for (const src of (prefs.saver && d.saver?.length ? d.saver : d.pages).slice(0, 6)) {
           const img = new Image();

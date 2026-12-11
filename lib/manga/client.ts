@@ -11,40 +11,181 @@ import { MANGA_SOURCES, mergeChapters, type MangaSourceId, type SourceChapters }
 
 export type { Chapter };
 
-const cache = new Map<MediaId, Promise<SourceChapters>>();
+/** A source's chapters, and whether the slower sources had answered yet. */
+type ChapterAnswer = { sources: SourceChapters; partial?: boolean };
 
-/** `id`: the AniList id, or the source key of a title that isn't on AniList. */
-export function fetchChapters(id: MediaId): Promise<SourceChapters> {
+const fast = new Map<MediaId, Promise<ChapterAnswer>>();
+const full = new Map<MediaId, Promise<ChapterAnswer>>();
+
+function request(id: MediaId, wait = false): Promise<ChapterAnswer> {
+  const cache = wait ? full : fast;
   let p = cache.get(id);
   if (!p) {
-    p = fetch(`/api/manga/chapters?id=${encodeURIComponent(id)}`)
-      .then((r) => (r.ok ? r.json() : { sources: {} }))
-      .then((d: { sources?: SourceChapters }) => d.sources ?? {});
+    p = fetch(`/api/manga/chapters?id=${encodeURIComponent(id)}${wait ? "&full=1" : ""}`)
+      .then((r) => (r.ok ? (r.json() as Promise<ChapterAnswer>) : { sources: {}, partial: false }))
+      .then((d) => ({ sources: d.sources ?? {}, partial: d.partial }));
     p.catch(() => cache.delete(id));
     cache.set(id, p);
   }
   return p;
 }
 
+// The last complete list is kept in the browser for a day, so a manga's chapters are on screen
+// before the network answers (they are then replaced by the fresh ones).
+const STORE = "as:manga-chapters:";
+const STORE_FOR_MS = 86400_000;
+
+function stored(id: MediaId): { sources: SourceChapters; complete: boolean } | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORE + id) ?? "null") as
+      | { at: number; sources: SourceChapters; complete?: boolean }
+      | null;
+    if (!saved?.sources || Date.now() - saved.at > STORE_FOR_MS) return null;
+    return { sources: saved.sources, complete: !!saved.complete };
+  } catch {
+    return null;
+  }
+}
+
+function store(id: MediaId, sources: SourceChapters, complete: boolean) {
+  const value = JSON.stringify({ at: Date.now(), sources, complete });
+  const key = STORE + id;
+  try {
+    localStorage.setItem(key, value);
+    return;
+  } catch {
+    /* out of room: drop the oldest other lists below, then try once more */
+  }
+  try {
+    const others: { key: string; at: number }[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k?.startsWith(STORE) || k === key) continue;
+      let at = 0;
+      try {
+        at = (JSON.parse(localStorage.getItem(k) ?? "null")?.at as number) ?? 0;
+      } catch {
+        /* unreadable entry: treat it as the oldest */
+      }
+      others.push({ key: k, at });
+    }
+    const drop = Math.max(3, Math.ceil(others.length / 2));
+    others
+      .sort((a, b) => a.at - b.at)
+      .slice(0, drop)
+      .forEach((e) => localStorage.removeItem(e.key));
+    localStorage.setItem(key, value);
+  } catch {
+    /* still no room (or storage unavailable): the list simply isn't kept */
+  }
+}
+
+/** The union of two answers: a source's longer list wins, so an answer never shrinks the list. */
+function merge(a: SourceChapters | null, b: SourceChapters): SourceChapters {
+  if (!a) return b;
+  const out: SourceChapters = { ...a };
+  for (const [key, list] of Object.entries(b) as [MangaSourceId, Chapter[]][]) {
+    if (!out[key] || list.length > out[key]!.length) out[key] = list;
+  }
+  return out;
+}
+
 /**
  * Chapters Mayoi can show for a manga, oldest first (all sources merged, the preferred one
  * first), and each source's own list. `null` while loading.
+ *
+ * The quick sources paint the list first; the slow ones arrive a moment later and are folded in
+ * without a reload. The last complete answer is shown straight away on a return visit.
  */
 export function useChapters(id: MediaId) {
   const [sources, setSources] = useState<SourceChapters | null>(null);
   const [error, setError] = useState(false);
+  const [complete, setComplete] = useState(false);
   const preferred = usePrefs()?.mangaSource ?? "";
   useEffect(() => {
     let live = true;
-    fetchChapters(id)
-      .then((s) => live && setSources(s))
-      .catch(() => live && (setError(true), setSources({})));
+    setError(false);
+    let seen: SourceChapters | null = null;
+    const saved = stored(id);
+    if (saved) {
+      seen = saved.sources;
+      setSources(saved.sources);
+      setComplete(saved.complete);
+    } else {
+      // A different manga (client-side navigation): don't show the last one's chapters meanwhile.
+      setSources(null);
+      setComplete(false);
+    }
+
+    (async () => {
+      const take = (answer: ChapterAnswer) => {
+        seen = merge(seen, answer.sources);
+        if (live) setSources(seen);
+      };
+      try {
+        const first = await request(id);
+        if (!live) return;
+        take(first);
+        // Always ask once more. The slow sources have usually finished by now (they kept loading in
+        // the background), and the follow-up is also the pass that repairs a source which came back
+        // short under another of the manga's names. Every source that already answered is cached, so
+        // this costs little and the list on screen doesn't wait for it.
+        const rest = await request(id, true);
+        if (!live) return;
+        take(rest);
+        setComplete(!rest.partial);
+        store(id, seen ?? rest.sources, !rest.partial);
+      } catch {
+        if (!live) return;
+        setError(true);
+        setSources((prev) => prev ?? {});
+      }
+    })();
+
     return () => {
       live = false;
     };
   }, [id]);
   const chapters = useMemo(() => (sources ? mergeChapters(sources, preferred) : null), [sources, preferred]);
-  return { chapters, sources, error };
+  return { chapters, sources, error, complete };
+}
+
+/** A chapter's page images, as the reader needs them. */
+export type ChapterPages = { pages: string[]; saver?: string[]; number: string | null; group?: string | null };
+
+// Page lists by chapter id, so a chapter fetched ahead of time opens straight away.
+// MangaDex image links expire after ~15 minutes, so entries are kept for 10.
+const pages = new Map<string, { at: number; data: Promise<ChapterPages> }>();
+
+export function fetchPages(chapterId: string): Promise<ChapterPages> {
+  const hit = pages.get(chapterId);
+  if (hit && Date.now() - hit.at < 10 * 60_000) return hit.data;
+  const data = fetch(`/api/manga/pages?chapter=${encodeURIComponent(chapterId)}`).then((r) =>
+    r.ok ? (r.json() as Promise<ChapterPages>) : Promise.reject(new Error(String(r.status))),
+  );
+  data.catch(() => pages.delete(chapterId));
+  pages.set(chapterId, { at: Date.now(), data });
+  return data;
+}
+
+/** Start loading a chapter's page list now, without its pictures (the chapter the reader will
+ * most likely open next, from the Continue button). */
+export function warmPages(chapterId: string) {
+  fetchPages(chapterId).catch(() => {});
+}
+
+/** Start loading a chapter's pages now (hovering or focusing it in the chapter list), plus the
+ * first pictures, so pressing it opens with the first page already there. */
+export function prefetchPages(chapterId: string) {
+  fetchPages(chapterId)
+    .then((p) => {
+      for (const src of p.pages.slice(0, 3)) {
+        const img = new Image();
+        img.decoding = "async";
+        img.src = src;
+      }
+    })
+    .catch(() => {});
 }
 
 /**

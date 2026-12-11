@@ -10,6 +10,7 @@ import Row from "@/components/Row";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
 import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { catalogInfo } from "@/lib/manga/catalogs";
+import { discoverChapters } from "@/lib/manga/discover";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
@@ -105,6 +106,9 @@ export default async function MangaPage({ params }: Props) {
   if (!m) notFound();
 
   const title = titleOf(m.title);
+  // Start reading the chapter sources now, in the background: the browser asks for the chapter
+  // list as soon as the page is in, and whatever answered by then paints without a wait.
+  void discoverChapters(m.id).catch(() => {});
   const staff = m.staff?.edges ?? [];
   const author = staffFor(staff, /story/i);
   const art = staffFor(staff, /art/i);

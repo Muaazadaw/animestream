@@ -4,7 +4,6 @@ import { withTimeout } from "../timeout";
 import { animeAv1Provider } from "./animeav1";
 import { animeggProvider } from "./animegg";
 import { animeHeavenProvider } from "./animeheaven";
-import { animePaheProvider } from "./animepahe";
 import { animeSaturnProvider } from "./animesaturn";
 import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslash";
 import { anipmProvider } from "./anipm";
@@ -40,10 +39,6 @@ const PROVIDERS: SourceProvider[] = [
   anipmProvider,
   animotvslashProvider,
   kickassanimeProvider,
-  // AnimePahe's pages sit behind an interactive challenge, so its requests go through the home
-  // relay's cleared browser (manga-relay/): off unless that relay's address is configured. The
-  // first look costs a few seconds, then the episode list is cached like every other provider's.
-  animePaheProvider,
   reanimeProvider,
   // s-sub in strm.cx's own embedded player (Mayoi's player features don't apply), so after the rest
   strmcxProvider,

@@ -5,7 +5,7 @@ import { anilistEndpoint } from "@/lib/anilist-endpoint";
 import { timeLookups } from "@/lib/sources/animeheaven";
 import { animeRef } from "@/lib/sources";
 import { searchTitles as searchMangaFire } from "@/lib/manga/mangafire";
-import { homeRelayConfigured, relayConfigured, relayed } from "@/lib/relay";
+import { relayConfigured, relayed } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
 
 // GET /api/health → { storage, redis, anilist, relay }
@@ -97,7 +97,7 @@ export async function GET(req: Request) {
   // MangaFire's API answers neither Cloudflare nor (maybe) Render: run its real search and say how many titles came back.
   const mangafire = await timed(async () => {
     const hits = await searchMangaFire("one piece");
-    return { titles: hits.length, home: homeRelayConfigured(), render: relayConfigured() };
+    return { titles: hits.length, relay: relayConfigured() };
   });
 
   // AnimeHeaven: how long finding one episode takes the new way (one call to Render) and the old way (step by step from the Worker).

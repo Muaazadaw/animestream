@@ -3,11 +3,10 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
-    date: "2026-12-10",
+    date: "2026-12-11",
     items: [
-      "AnimePahe is a new server, with both the original audio and the English dub, and usually the sharpest picture of any of them.",
-      "Shows are matched to it by name and year, and its episode list is read from the site's own release pages, so specials, recaps and filler are marked correctly.",
-      "Because AnimePahe only answers a real browser, the site borrows one that already runs on the home relay; if that relay is off, the server simply doesn't appear.",
+      "Chapter lists open about twice as fast: the page no longer waits for the slowest site. The quick sources paint the list at once and the others fold in a moment later, and a manga you have opened before shows its chapters instantly from your last visit.",
+      "The chapter you are most likely to open (Continue, or the one you hover) starts loading before you press it, so the first page is already there.",
     ],
   },
   {

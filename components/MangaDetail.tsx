@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { sortChapters, useChapters, type Chapter } from "@/lib/manga/client";
+import { prefetchPages, sortChapters, useChapters, warmPages, type Chapter } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { getLists, isFavorite, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
 import type { MediaId } from "@/lib/state";
@@ -49,6 +49,11 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
   const saved: SavedAnime = { ...manga, type: "MANGA" };
   const progress = entry?.progress ?? 0;
   const target = chapters?.length ? nextChapter(chapters, progress) : null;
+  // Warm the page list of the chapter the button opens, so pressing it starts at once.
+  const targetId = target?.chapter.id ?? null;
+  useEffect(() => {
+    if (targetId) warmPages(targetId);
+  }, [targetId]);
   const label = !target
     ? ""
     : target.caughtUp
@@ -264,7 +269,10 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
               const read = n <= progress;
               const here = progress > 0 && Math.floor(n) === progress;
               return (
-                <Link key={c.id} href={`/manga/${mangaId}/read/${c.id}`} className={`crow ${read ? "is-read" : ""} ${here ? "is-here" : ""}`}>
+                <Link key={c.id} href={`/manga/${mangaId}/read/${c.id}`} className={`crow ${read ? "is-read" : ""} ${here ? "is-here" : ""}`}
+                  onMouseEnter={() => prefetchPages(c.id)}
+                  onFocus={() => prefetchPages(c.id)}
+                  onTouchStart={() => prefetchPages(c.id)}>
                   <span className="crow__lang">EN</span>
                   <span className="crow__num">Ch. {c.number}</span>
                   <span className="crow__title">{c.title ?? ""}</span>

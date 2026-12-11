@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { relayConfigured, relayed, homeRelayConfigured, homeRelayed } from "@/lib/relay";
+import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } from "@/lib/manga/mangakatana";
@@ -45,15 +45,10 @@ export async function GET(req: Request) {
     },
     cache: "no-store",
   }).catch(() => null);
-  // Atsumaru turns Cloudflare away: its pictures come through the relay on Render instead.
-  // MangaFire's page CDN turns every datacenter away (Render included), so its pictures go
-  // through the relay on the owner's own machine first; Render is only a last resort.
+  // Atsumaru turns Cloudflare away, and MangaFire's page CDN turns every datacenter away: both
+  // come through the relay in anilist-proxy/, whose MangaFire requests leave through the
+  // residential proxy the CDN answers.
   const mangafire = isMangaFireImage(url);
-  if (!res?.ok && mangafire && homeRelayConfigured()) {
-    const directStatus = res?.status ?? 0;
-    res = await homeRelayed(url, 30_000);
-    if (!res.ok) console.error("[manga/image] home relay failed", { host: new URL(url).host, directStatus, status: res.status });
-  }
   const renderReferer = mangafire ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : null;
   if (!res?.ok && renderReferer && relayConfigured()) {
     res = await relayed(url, renderReferer, 20_000);

@@ -391,7 +391,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(mangakatana.searchTitles(q)),
     novel ? [] : settle(mangabuddy1.searchTitles(q)),
     novel ? [] : settle(weebcentral.searchTitles(q)),
-    // MangaFire (a big library) answers only while the home relay is up; otherwise this adds nothing.
+    // MangaFire (a big library) turns this Worker away; the relay in anilist-proxy/ fetches it.
     novel ? [] : settle(mangafire.searchTitles(q)),
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
     bakaTitles ?? (novel ? [] : await withRatings(await settle(searchBaka(q, 20, adult)))),

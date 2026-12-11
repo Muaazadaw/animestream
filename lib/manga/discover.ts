@@ -1,0 +1,175 @@
+// Chapter discovery for the manga pages: ask every source at once, answer with what is ready.
+//
+// The sources differ wildly in speed: MangaFire, MangaBuddy and MangaPill usually answer in under
+// a second, while MangaDex's id lookup, Asura and a site that has to be searched by name can take
+// several. Waiting for all of them before showing anything made the chapter list feel broken, so a
+// first request is answered as soon as the quick sources are in and says `partial`; the browser then
+// asks once more for the complete list. Each source's own answer is cached (lib/cache), and a source
+// that was still loading keeps loading in the background, so the follow-up is cheap and a source is
+// only ever slow once.
+
+import { getManga, type MediaTitle } from "../anilist";
+import { cached } from "../cache";
+import { raceTimeout } from "../timeout";
+import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "./mangadex";
+import { getChapters as getAsuraChapters } from "./asura";
+import { getChapters as getAtsumaruChapters, getNovelChapters as getAtsumaruNovelChapters } from "./atsumaru";
+import { getChapters as getMangaBuddyChapters } from "./mangabuddy";
+import { getChapters as getMangaBuddyUkChapters } from "./mangabuddy1";
+import { getChapters as getWeebCentralChapters } from "./weebcentral";
+import { getChapters as getMangaKatanaChapters } from "./mangakatana";
+import { getChapters as getMangaPillChapters } from "./mangapill";
+import { getChapters as getMangaFireChapters } from "./mangafire";
+import { getExternalChapters, isExternalKey } from "./external";
+import type { MangaSourceId, SourceChapters } from "./sources";
+
+/** How long the first answer waits for one source; a slower one keeps loading in the background. */
+const FAST_MS = 2200;
+/** How long the follow-up waits, with everything that answered last time already cached. */
+const FULL_MS = 7000;
+/** A retry under another of the manga's names is given up on after this long. */
+const ALT_MS = 4000;
+
+export type ChaptersPage = {
+  sources: SourceChapters;
+  /** Some sources hadn't answered yet; the same request with `full=1` will have them. */
+  partial?: boolean;
+};
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/**
+ * One source's chapters, waiting at most `budget` ms. `null` means "no answer yet" (it keeps
+ * loading in the background); an empty list means the source really has none.
+ *
+ * `alt` marks a retry under another of the manga's names: an empty answer there is a definite
+ * "not listed under that name", so it is kept much longer than a passing failure.
+ */
+async function list(
+  name: string,
+  id: number | string,
+  load: () => Promise<Chapter[]>,
+  budget = FAST_MS,
+  alt = false,
+): Promise<Chapter[] | null> {
+  const job = cached(
+    `manga:chapters:${name}:${id}`,
+    {
+      fresh: 600,
+      keep: 3 * 86400,
+      // An empty answer is often a passing block or timeout: only keep it briefly, and never share it.
+      freshFor: (c) => (c.length ? 600 : alt ? 6 * 3600 : 120),
+      persist: (c) => c.length > 0 && JSON.stringify(c).length < 150_000,
+    },
+    load,
+  );
+  return raceTimeout(job, budget, name);
+}
+
+type Loader = (title: MediaTitle) => Promise<Chapter[]>;
+
+/** The sources that can be asked under a different one of the manga's names. */
+const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
+  asura: getAsuraChapters,
+  mangakatana: getMangaKatanaChapters,
+  mangapill: getMangaPillChapters,
+  mangabuddy: getMangaBuddyChapters,
+  mangabuddy1: getMangaBuddyUkChapters,
+  weebcentral: getWeebCentralChapters,
+  mangafire: getMangaFireChapters,
+  atsumaru: (t) => getAtsumaruChapters(t, null),
+};
+
+/** A title that isn't on AniList: its one source's chapters (see lib/manga/external). */
+export async function externalChapters(raw: string): Promise<SourceChapters> {
+  return cached(
+    `manga:chapters:external:${raw}`,
+    { fresh: 600, keep: 3 * 86400, freshFor: (s) => (Object.keys(s).length ? 600 : 120) },
+    () => getExternalChapters(raw).catch((e) => (console.error("[manga/chapters]", raw, e), {} as SourceChapters)),
+  );
+}
+
+/**
+ * Every readable English chapter of a manga, by source (oldest first; sources with none are left
+ * out). `null` when the manga itself isn't known. With `full`, slower sources are given longer and
+ * sources that came back short are asked again under the manga's other names.
+ */
+export async function discoverChapters(id: number, full = false): Promise<ChaptersPage | null> {
+  const m = await getManga(id).catch(() => null);
+  if (!m) return null;
+  const budget = full ? FULL_MS : FAST_MS;
+
+  // Novels: only Atsumaru's text chapters (the comic sites carry the manga adaptation, which a
+  // title match would otherwise put on the novel's page).
+  if (m.format === "NOVEL") {
+    const atsumaru = await list("atsumaru-novel", id, () => getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null), budget);
+    return { sources: atsumaru?.length ? { atsumaru } : {}, partial: atsumaru === null };
+  }
+
+  const mdId = await raceTimeout(findMangaDexId(m.id, m.title), budget, "mangadex id");
+  const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null);
+
+  const jobs: [MangaSourceId, Promise<Chapter[] | null>][] = [
+    ["mangadex", mdId ? list("mangadex", id, () => getChapters(mdId), budget) : Promise.resolve(null)],
+    ["asura", list("asura", id, () => getAsuraChapters(m.title), budget)],
+    ["mangakatana", list("mangakatana", id, () => getMangaKatanaChapters(m.title), budget)],
+    ["mangapill", list("mangapill", id, () => getMangaPillChapters(m.title), budget)],
+    ["mangabuddy", list("mangabuddy", id, () => getMangaBuddyChapters(m.title), budget)],
+    ["mangabuddy1", list("mangabuddy1", id, () => getMangaBuddyUkChapters(m.title), budget)],
+    ["weebcentral", list("weebcentral", id, () => getWeebCentralChapters(m.title), budget)],
+    ["mangafire", list("mangafire", id, () => getMangaFireChapters(m.title), budget)],
+    ["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)],
+  ];
+  const titlesJob = mdId
+    ? raceTimeout(getChapterTitles(mdId), budget, "mangadex titles").then((t) => t ?? new Map<string, string>())
+    : Promise.resolve(new Map<string, string>());
+
+  const answers = new Map<MangaSourceId, Chapter[] | null>();
+  const all = Promise.all(
+    jobs.map(async ([key, job]) => {
+      answers.set(key, await job.catch(() => null));
+    }),
+  );
+  await Promise.race([all, sleep(budget + 100)]);
+  const partial = jobs.some(([key]) => !answers.has(key) || answers.get(key) === null);
+
+  const found: SourceChapters = {};
+  for (const [key, chapters] of answers) if (chapters?.length) found[key] = chapters;
+
+  // A source that came back empty, or with far fewer chapters than the best one, usually just
+  // didn't recognise the title (sites list a manga under another of its names). Ask it again under
+  // the manga's other names, so one site's short list doesn't leave a hundred-chapter hole. Only
+  // the follow-up does this: it would otherwise hold the first answer back by seconds.
+  const alts = [...new Set((m.synonyms ?? []).map((n) => n.trim()).filter((n) => n.length >= 4))].slice(0, 3);
+  const best = Math.max(0, ...Object.values(found).map((l) => l?.length ?? 0));
+  if (full && alts.length && best >= 20) {
+    await Promise.all(
+      (Object.keys(NAME_SOURCES) as MangaSourceId[])
+        .filter((key) => (found[key]?.length ?? 0) < best * 0.6)
+        .map(async (key) => {
+          // All the other names at once (4 s in all, not 4 s each), then the longest list wins.
+          const tries = await Promise.all(
+            alts.map((name, i) => {
+              const title: MediaTitle = { english: name, romaji: name, native: null, userPreferred: name };
+              return list(`${key}:alt${i}`, id, () => NAME_SOURCES[key]!(title), ALT_MS, true);
+            }),
+          );
+          const better = tries.reduce<Chapter[] | null>((m, l) => (l && l.length > (m?.length ?? 0) ? l : m), null);
+          if (better && better.length > (found[key]?.length ?? 0)) found[key] = better;
+        }),
+    );
+  }
+
+  // Chapters without a name get the one MangaDex lists for that number, if any.
+  const titles = await Promise.race([titlesJob, sleep(full ? 1500 : 600)]).then(
+    (t) => (t ?? undefined) as Map<string, string> | undefined,
+  );
+  const sources: SourceChapters = {};
+  for (const [key, chapters] of Object.entries(found) as [MangaSourceId, Chapter[]][]) {
+    sources[key] = chapters.map((c) => (c.title ? c : { ...c, title: titles?.get(String(parseFloat(c.number))) ?? null }));
+  }
+
+  return partial ? { sources, partial: true } : { sources };
+}
+
+export { isExternalKey };
