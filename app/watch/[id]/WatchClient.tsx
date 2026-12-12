@@ -812,7 +812,9 @@ export default function WatchClient({ anime, related, recommendations, providers
           </div>
 
           {/* The Anime Community's comments for this episode (asks first when spoilers are hidden). */}
-          <CommunityComments anilistId={anime.id} episode={ep} askFirst={prefs.hideComments} />
+          <div className="watch__community">
+            <CommunityComments anilistId={anime.id} episode={ep} askFirst={prefs.hideComments} />
+          </div>
         </div>
 
         <aside className="side">

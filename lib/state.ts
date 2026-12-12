@@ -71,7 +71,7 @@ export type Position = { t: number; d: number; u?: number };
 
 /** Accent presets: [main, secondary]. */
 export const ACCENTS: Record<string, { label: string; colors: [string, string] }> = {
-  pink: { label: "Mayoi (default)", colors: ["#d03a73", "#6a40e0"] },
+  pink: { label: "Mayoi (default)", colors: ["#d03a73", "#d03a73"] },
   rose: { label: "Bright pink", colors: ["#ff5c8a", "#a874ff"] },
   violet: { label: "Violet", colors: ["#b69cff", "#7c5cff"] },
   blue: { label: "Blue", colors: ["#4ea8ff", "#6c7bff"] },

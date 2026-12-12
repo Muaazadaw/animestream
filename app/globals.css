@@ -2840,3 +2840,16 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .hero__actions .infolinks { margin-top: 0; flex-wrap: nowrap; }
 .hero__actions .infolinks a { border-radius: 50%; background: transparent; }
 .hero__actions .infolinks a:hover { transform: none; border-color: var(--muted); }
+
+/* Phone held sideways: the episode list comes right after the player and its info, the community comments last. */
+@media (max-width: 1100px) and (max-height: 560px) and (orientation: landscape) {
+  .watch__layout { display: flex; flex-direction: column; }
+  .watch__main { display: contents; }
+  .side { order: 1; width: 100%; }
+  .watch__community { order: 2; }
+  .side .episodes, .side .episodes.is-sheet {
+    display: flex; position: static; max-height: 360px; padding: 12px; border-radius: var(--radius);
+    border-bottom: 1px solid var(--line); box-shadow: none; animation: none;
+  }
+  .episodes__handle, .episodes__backdrop { display: none; }
+}
