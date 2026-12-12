@@ -134,12 +134,11 @@ def chapter(url, novel_url):
     boot()
     from lncrawl.core import Chapter
 
-    # A chapter belongs to its novel's site: the service never fetches some other address on a caller's say.
-    if urlsplit(url).hostname != urlsplit(novel_url).hostname:
-        raise ValueError("chapter is not on the novel's site")
-
+    # The chapter is read by the crawler of its own host (a site can move its chapters to a sister domain, as
+    # novelbuddy.com does to novelbuddy.me). Only hosts lncrawl has a crawler for are ever fetched: with no
+    # generic fallback, an address it doesn't know is refused, so a caller can't point the service elsewhere.
     def make():
-        crawler = crawler_for(novel_url)
+        crawler = crawler_for(url)
         try:
             c = Chapter(id=1, url=url)
             crawler.download_chapter(c)
