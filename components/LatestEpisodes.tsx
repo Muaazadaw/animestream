@@ -28,10 +28,12 @@ function ago(airingAt: number) {
 }
 
 /** Episodes that aired in the last few days, newest first, paged. */
-export default function LatestEpisodes({ items }: { items: LatestEpisode[] }) {
+export default function LatestEpisodes({ items: subItems, dubItems }: { items: LatestEpisode[]; dubItems?: LatestEpisode[] }) {
   const [page, setPage] = useState(0);
   // Sub or Dub: the same choice as Settings → Audio, so the episodes opened from here play in it.
   const audio = usePrefs()?.audio ?? "sub";
+  // Dub shows the dub release schedule (real dub times); without one, the same list as Sub.
+  const items = audio === "dub" && dubItems?.length ? dubItems : subItems;
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);

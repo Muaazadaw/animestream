@@ -4,6 +4,7 @@ import AnimeCard from "@/components/AnimeCard";
 import ContinueWatching from "@/components/ContinueWatching";
 import Hero, { type HeroItem } from "@/components/Hero";
 import LatestEpisodes from "@/components/LatestEpisodes";
+import { getDubEpisodes } from "@/lib/dub";
 import Row from "@/components/Row";
 import SideList from "@/components/SideList";
 import { HeroSkeleton, HomeRowsSkeleton } from "@/components/Skeletons";
@@ -59,11 +60,17 @@ async function HomeHero() {
 async function HomeRows() {
   const home = await homeOrNull();
   if (!home) return <p className="empty home__offline">Couldn&apos;t load the latest shows right now. Refresh in a moment.</p>;
+  const dubItems = await getDubEpisodes([
+    ...home.latest.map((l) => l.media),
+    ...home.season,
+    ...home.trending,
+    ...home.topAiring,
+  ]).catch(() => []);
   return (
     <>
       {/* Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones). */}
       <div className="home__split">
-        <LatestEpisodes items={home.latest} />
+        <LatestEpisodes items={home.latest} dubItems={dubItems} />
         <aside className="home__lists">
           <SideList title="Top Airing" items={home.topAiring} />
           <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
