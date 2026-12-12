@@ -287,7 +287,7 @@ body { padding-left: var(--rail); }
 .epcard__blank { position: absolute; inset: 0; display: grid; place-items: center; font-size: 28px; font-weight: 600; color: var(--muted); background: var(--bg-3); }
 .epcard__pill {
   position: absolute; z-index: 2; padding: 2px 8px; border-radius: 6px; font-size: 11px; font-weight: 600; color: #fff;
-  background: rgba(10, 10, 12, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  background: rgba(10, 10, 12, 0.5); border: 1px solid rgba(255, 255, 255, 0.1); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .epcard__pill--ep { top: 8px; left: 8px; }
 .epcard__pill--len { bottom: 8px; right: 8px; }
@@ -431,7 +431,7 @@ body { padding-left: var(--rail); }
 .pcover__play {
   display: grid; place-items: center; width: 62px; height: 62px; border-radius: 50%; padding-left: 3px;
   background: rgba(255, 255, 255, 0.14); border: 1px solid rgba(255, 255, 255, 0.3);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform 0.2s, background 0.2s;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); transition: transform 0.2s, background 0.2s;
 }
 .pcover:hover .pcover__play { transform: scale(1.08); background: rgba(255, 255, 255, 0.24); }
 /* Watch: quick toggles under the player (Autoplay, Auto Skip, Auto Next, player). One slim row with
@@ -564,7 +564,7 @@ body { padding-left: var(--rail); }
   background: rgba(10, 10, 14, 0.94);
   color: #fff;
   border: 1px solid rgba(255, 255, 255, 0.15);
-  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
 }
 
 .subtitle-settings__header {
@@ -716,7 +716,7 @@ video::cue {
 .menu__pop {
   position: absolute; z-index: 30; min-width: 190px; padding: 6px; border-radius: 12px; top: calc(100% + 8px);
   background: rgba(30, 24, 36, 0.97); border: 1px solid var(--line); box-shadow: 0 16px 40px rgba(0, 0, 0, 0.55);
-  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
 }
 .menu--wide .menu__pop { min-width: 250px; }
 .menu__pop--up { top: auto; bottom: calc(100% + 8px); }
@@ -1087,7 +1087,7 @@ video::cue {
 .hero__chips span {
   padding: 4px 12px; border-radius: 999px; font-size: 13px; font-weight: 600;
   background: rgba(20, 20, 26, 0.45); border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
 }
 .hero__desc { font-size: 14px; line-height: 1.4; color: #e3e3ec; -webkit-line-clamp: 3; max-width: 560px; }
 .hbtn {
@@ -1296,7 +1296,7 @@ video::cue {
 /* Settings: pop-up (and full page) with a sidebar and compact card rows */
 .smodal {
   position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 3vh 3vw;
-  background: rgba(0, 0, 0, 0.62); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease;
+  background: rgba(0, 0, 0, 0.62); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease;
 }
 @keyframes smodal-in { from { opacity: 0; } }
 .sset {
@@ -1739,7 +1739,7 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 .reader__pill {
   position: fixed; left: 50%; bottom: calc(18px + var(--safe-bottom)); transform: translateX(-50%); z-index: 40;
   display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 999px;
-  background: rgba(20, 20, 28, 0.92); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); backdrop-filter: blur(10px);
+  background: rgba(20, 20, 28, 0.92); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
   transition: transform 0.25s, opacity 0.25s;
 }
 .reader__pill button { display: grid; place-items: center; height: 34px; min-width: 34px; border-radius: 999px; border: 0; background: none; cursor: pointer; color: var(--text); }
@@ -1975,7 +1975,7 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .reader__zoom {
   position: fixed; right: 16px; bottom: calc(16px + var(--safe-bottom)); z-index: 40; display: flex; align-items: center; gap: 2px; padding: 3px;
   border-radius: 999px; background: rgba(20, 20, 28, 0.92); border: 1px solid var(--line); box-shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
-  backdrop-filter: blur(10px); transition: transform 0.25s, opacity 0.25s;
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: transform 0.25s, opacity 0.25s;
 }
 .reader__zoom button { display: grid; place-items: center; height: 30px; min-width: 30px; border: 0; border-radius: 999px; background: none; color: var(--text); cursor: pointer; }
 .reader__zoom button:hover:not(:disabled) { background: var(--bg-3); }
@@ -2125,7 +2125,7 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
   display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 14px; border-radius: 10px;
   border: 1px solid rgba(255, 255, 255, 0.12); background: rgba(24, 24, 30, 0.55); color: #fff;
   font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; white-space: nowrap;
-  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background 0.15s, border-color 0.15s;
+  -webkit-backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); transition: background 0.15s, border-color 0.15s;
 }
 .lstatus > svg:first-child { color: var(--lst); }
 .lstatus > svg:last-child { opacity: 0.7; }
@@ -2348,7 +2348,7 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .infolinks img { width: 20px; height: 20px; border-radius: 4px; }
 
 /* List editor pop-up */
-.ledit-bg { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.65); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease; }
+.ledit-bg { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.65); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease; }
 .ledit {
   display: grid; grid-template-columns: 220px minmax(0, 1fr); width: min(860px, 100%); max-height: calc(100dvh - 32px); overflow: hidden;
   border-radius: 14px; background: #0f0f13; border: 1px solid #23232b; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7); animation: sset-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
@@ -2553,7 +2553,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   .reader__tools {
     top: auto; bottom: 0; left: 0; right: 0; transform: none; flex-direction: row; justify-content: space-around;
     gap: 0; padding: 6px 6px calc(6px + var(--safe-bottom)); border-radius: 0; border-width: 1px 0 0;
-    background: rgba(12, 12, 18, 0.94); backdrop-filter: blur(12px);
+    background: rgba(12, 12, 18, 0.94); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px);
   }
   .reader__tools a, .reader__tools button { width: 44px; height: 40px; }
   .reader.is-hidden .reader__tools { transform: translateY(100%); }
@@ -2818,3 +2818,20 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .search-page .pcard .chips { gap: 0; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .search-page .pcard .chips > span { padding: 0; background: none; border: 0; border-radius: 0; font-size: 12px; font-weight: 500; color: inherit; display: inline-flex; align-items: center; gap: 4px; }
 .search-page .pcard .chips > span + span::before { content: "·"; margin: 0 6px; opacity: 0.6; }
+
+/* iPhone and iPad Safari. */
+/* Safari zooms the page when a field under 16px is focused: phones get 16px fields. */
+@media (hover: none) and (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]), select, textarea { font-size: 16px; }
+}
+/* 100vh counts the part of the screen behind Safari's toolbars; dvh is what is actually visible. */
+@supports (height: 100dvh) {
+  body { min-height: 100dvh; }
+  .hero { height: min(78dvh, 680px); }
+  .episodes { max-height: calc(100dvh - 120px); }
+  .side .episodes { max-height: var(--player-h, calc(100dvh - 110px)); }
+  .settings-page .sset { min-height: calc(100dvh - var(--topbar)); }
+}
+@media (max-width: 760px) {
+  @supports (height: 100dvh) { .hero { height: 70dvh; } }
+}

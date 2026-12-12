@@ -101,7 +101,7 @@ function AboutCard({ m, extra = {} }: { m: MediaDetail; extra?: AboutExtra }) {
           </div>
         </>
       ) : null}
-      <MoreLinks kind="anime" id={m.id} title={titleOf(m.title)} ids={extra.ids ?? { mal: m.idMal ?? null }} all />
+      <MoreLinks kind="anime" id={m.id} title={titleOf(m.title)} ids={extra.ids ?? { mal: m.idMal ?? null }} icons />
     </div>
   );
 }

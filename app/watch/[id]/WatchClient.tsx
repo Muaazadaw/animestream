@@ -31,6 +31,7 @@ import {
   type SavedAnime,
 } from "@/lib/storage";
 
+import { followFullscreenOrientation } from "@/lib/orientation";
 import type { Season, WireProvider } from "@/lib/watch-data";
 
 export type { Season, WireProvider };
@@ -167,7 +168,11 @@ export default function WatchClient({ anime, related, recommendations, providers
     setMounted(true);
     const sync = () => bump((n) => n + 1);
     window.addEventListener(STORAGE_EVENT, sync);
-    return () => window.removeEventListener(STORAGE_EVENT, sync);
+    const stopOrientation = followFullscreenOrientation();
+    return () => {
+      window.removeEventListener(STORAGE_EVENT, sync);
+      stopOrientation();
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
