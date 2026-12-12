@@ -101,7 +101,7 @@ export default function DiscoverClient() {
                 deck.sub
               )
             ) : (
-              "Dealing a hand…"
+              "Loading"
             )}
           </p>
         </div>

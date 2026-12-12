@@ -211,7 +211,7 @@ export default async function SearchPage({ searchParams }: Props) {
           ) : (
             <>
               <h1>Search</h1>
-              <p>Simple when you want it, extremely specific when you need it.</p>
+              <p>Filter by genre, tag, season and more</p>
             </>
           )}
         </div>
