@@ -18,7 +18,7 @@ import { Icon } from "./Menu";
 const STATUS = listStatuses(false);
 
 /** About how many cards a page holds; the exact number is whole rows of however many columns the grid has. */
-const PER_PAGE = 21;
+const PER_PAGE = 28;
 
 function ago(airingAt: number) {
   const s = Date.now() / 1000 - airingAt;
@@ -33,7 +33,8 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
   // Sub or Dub: the same choice as Settings → Audio, so the episodes opened from here play in it.
   const audio = usePrefs()?.audio ?? "sub";
   // Dub shows the dub release schedule (real dub times); without one, the same list as Sub.
-  const items = audio === "dub" && dubItems?.length ? dubItems : subItems;
+  const noDub = audio === "dub" && !dubItems?.length;
+  const items = audio === "dub" && !noDub ? dubItems! : subItems;
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -59,7 +60,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const perPage = cols * Math.max(3, Math.round(PER_PAGE / cols));
+  const perPage = cols * Math.max(4, Math.round(PER_PAGE / cols));
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   // The last page shows the final full page's worth (it overlaps the one before) rather than a short row.
   const start = Math.min(page * perPage, Math.max(0, items.length - perPage));
@@ -101,6 +102,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
         ) : null}
         </div>
       </div>
+      {noDub ? <p className="muted">Dub release times aren&apos;t available right now, so this is the sub schedule.</p> : null}
       <div className="latest__grid" ref={grid}>
         {shown.map(({ media: m, episode, airingAt }) => {
           const status = STATUS.find((st) => st.id === listed.get(m.id));
