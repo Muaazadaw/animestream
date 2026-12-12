@@ -193,6 +193,18 @@ export async function getMediaByIds(ids: number[]): Promise<MediaCard[]> {
   return ids.map((id) => out.get(id)).filter((m): m is MediaCard => !!m);
 }
 
+/** The top AniList anime for each title (null where none), in one request, cached a day. */
+export async function animeByTitles(titles: string[]): Promise<(MediaCard | null)[]> {
+  if (!titles.length) return [];
+  const vars = Object.fromEntries(titles.map((t, i) => [`t${i}`, t]));
+  const data = await query<Record<string, MediaCard | null>>(
+    `query (${titles.map((_, i) => `$t${i}: String`).join(", ")}) { ${titles.map((_, i) => `a${i}: Media(search: $t${i}, type: ANIME, isAdult: false, sort: SEARCH_MATCH) { ${CARD_FIELDS} }`).join(" ")} }`,
+    vars,
+    86400,
+  );
+  return titles.map((_, i) => data[`a${i}`] ?? null);
+}
+
 /**
  * The closest few AniList manga for a title, with every name they go by. One title per
  * request so each is cached on its own for a week: AniList counts every search against

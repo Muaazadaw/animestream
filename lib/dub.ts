@@ -3,7 +3,7 @@
 // from this: dub episodes that have aired, matched by title to the shows the home page already has.
 // Server only.
 
-import type { LatestEpisode, MediaCard } from "./anilist";
+import { animeByTitles, type LatestEpisode, type MediaCard } from "./anilist";
 import { cached } from "./cache";
 
 type Entry = { title?: string; romaji?: string; english?: string; native?: string; episodeDate: string; episodeNumber: number; airingStatus?: string };
@@ -40,23 +40,38 @@ function timetable(): Promise<Entry[]> {
   }).catch(() => []);
 }
 
-/** Dub episodes that have aired, newest first, for the shows in `pool` (matched by title). */
+/** Dub episodes that have aired, newest first, one card per show: matched by title to `pool`, else looked up on AniList. */
 export async function getDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {
   const entries = await timetable();
   if (!entries.length) return [];
   const byTitle = new Map<string, MediaCard>();
   for (const m of pool) for (const t of [m.title.english, m.title.romaji, m.title.native]) if (norm(t)) byTitle.set(norm(t), m);
   const now = Date.now();
+  const names = (e: Entry) => [e.english, e.romaji, e.native, e.title].filter((t): t is string => !!norm(t));
+  const aired = entries
+    .map((e) => ({ e, at: Date.parse(e.episodeDate) }))
+    .filter(({ at }) => Number.isFinite(at) && at <= now)
+    .sort((a, b) => b.at - a.at);
+
+  // Shows the home page doesn't have: one AniList search each (at most 40, cached a day). A hit only counts
+  // when one of its names is one of the timetable's, so a loose search match never lands on the wrong show.
+  const missing = [...new Set(aired.filter(({ e }) => !names(e).some((t) => byTitle.has(norm(t)))).map(({ e }) => names(e)[0]).filter(Boolean))].slice(0, 40);
+  const found = await animeByTitles(missing).catch(() => []);
+  found.forEach((m, i) => {
+    if (!m) return;
+    const theirs = new Set([m.title.english, m.title.romaji, m.title.native].map(norm).filter(Boolean));
+    const entry = aired.find(({ e }) => names(e)[0] === missing[i])?.e;
+    if (entry && names(entry).some((t) => theirs.has(norm(t)))) for (const t of names(entry)) byTitle.set(norm(t), m);
+  });
+
   const out: LatestEpisode[] = [];
-  const seen = new Set<string>();
-  for (const e of entries) {
-    const id = `${e.english ?? e.romaji ?? e.title}|${e.episodeNumber}`;
-    if (seen.has(id)) continue;
-    seen.add(id);
-    const at = Date.parse(e.episodeDate);
-    if (!Number.isFinite(at) || at > now) continue;
-    const media = [e.english, e.romaji, e.native, e.title].map((t) => byTitle.get(norm(t))).find(Boolean);
-    if (media) out.push({ media, episode: e.episodeNumber, airingAt: Math.floor(at / 1000) });
+  const shows = new Set<number>();
+  for (const { e, at } of aired) {
+    const media = names(e).map((t) => byTitle.get(norm(t))).find(Boolean);
+    // Newest episode only: the list has one card per show.
+    if (!media || shows.has(media.id)) continue;
+    shows.add(media.id);
+    out.push({ media, episode: e.episodeNumber, airingAt: Math.floor(at / 1000) });
   }
-  return out.sort((a, b) => b.airingAt - a.airingAt);
+  return out;
 }
