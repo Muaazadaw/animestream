@@ -7,7 +7,7 @@ import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
 import SearchMore from "@/components/SearchMore";
 import { browseExternal, browseTotal, type Browse } from "@/lib/manga/external";
-import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
+import { browseOf, countAniList, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
 import { raceTimeout } from "@/lib/timeout";
 import {
@@ -25,6 +25,7 @@ import {
   formatLabel,
   prettyEnum,
   searchAnime,
+  type SearchParams,
   SEARCH_FILTER_KEYS,
   searchPeople,
   SOURCES,
@@ -60,12 +61,14 @@ const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 /** "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's (which stops counting at 5,000). */
 async function ResultCount({
   anilistTotal,
+  params,
   shown,
   hasNext,
   browse,
   names,
 }: {
   anilistTotal: number;
+  params: SearchParams;
   /** AniList cards on this page, and whether AniList has more pages. */
   shown: number;
   hasNext: boolean;
@@ -83,10 +86,12 @@ async function ResultCount({
     }
   }
   const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
-  const n = Math.max(other, anilistTotal);
+  // Our own count past AniList's 5,000 cap (see countAniList); it falls back to the capped number if it times out.
+  const ani = anilistTotal >= 5000 ? await raceTimeout(countAniList(params), 8000, "count").catch(() => null) : null;
+  const n = Math.max(other, ani?.n ?? anilistTotal);
   if (!n) return null;
-  const capped = !other && anilistTotal >= 5000;
-  return <>{n.toLocaleString("en-US")}{capped ? "+" : ""} titles</>;
+  const approx = !other && anilistTotal >= 5000 && (ani?.approx ?? true);
+  return <>{approx ? "~" : ""}{n.toLocaleString("en-US")} titles</>;
 }
 
 /**
@@ -264,6 +269,7 @@ export default async function SearchPage({ searchParams }: Props) {
             <Suspense fallback={null}>
               <ResultCount
                 anilistTotal={total}
+                params={requestParams}
                 shown={anime?.media.length ?? 0}
                 hasNext={hasNext}
                 browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null}

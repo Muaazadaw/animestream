@@ -100,7 +100,7 @@ export async function searchBaka(q: string, limit = 20, adult = false): Promise<
 }
 
 /** Filters MangaBaka's search understands (the site's own filters are mapped to these in external.ts). */
-export type BakaFilter = { type?: string; status?: string; genre?: string; sort?: string; page?: number };
+export type BakaFilter = { types?: string[]; status?: string; genres?: string[]; sort?: string; page?: number };
 
 /**
  * MangaBaka's search with filters, as one page: with no name it simply browses its catalogue by those
@@ -109,9 +109,9 @@ export type BakaFilter = { type?: string; status?: string; genre?: string; sort?
 export async function browseBaka(q: string, adult: boolean, f: BakaFilter = {}): Promise<{ titles: BakaTitle[]; hasNext: boolean; total: number }> {
   const qs = new URLSearchParams({ limit: "24", page: String(f.page ?? 1) });
   if (q) qs.set("q", q);
-  if (f.type) qs.set("type", f.type);
+  for (const t of f.types ?? []) qs.append("type", t);
   if (f.status) qs.set("status", f.status);
-  if (f.genre) qs.set("genre", f.genre);
+  for (const g of f.genres ?? []) qs.append("genre", g);
   if (f.sort) qs.set("sort_by", f.sort);
   for (const r of adult ? ["erotica", "pornographic"] : ["safe", "suggestive"]) qs.append("content_rating", r);
   const res = await json<{ data?: Baka[]; pagination?: { next?: string | null; count?: number } }>(`https://api.mangabaka.org/v1/series/search?${qs}`);

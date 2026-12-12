@@ -539,9 +539,9 @@ const BAKA_SORT: Record<string, string> = {
  */
 function bakaFilter(b: Browse): BakaFilter {
   return {
-    type: b.formats.length === 1 ? BAKA_TYPE[b.formats[0]] : undefined,
+    types: b.formats.map((f) => BAKA_TYPE[f]).filter(Boolean),
     status: b.status ? BAKA_STATUS[b.status] : undefined,
-    genre: b.genres.filter((g) => g !== "Adult")[0]?.toLowerCase().replace(/ /g, "_").replace(/_of_/, "_of_"),
+    genres: b.genres.filter((g) => g !== "Adult").map((g) => g.toLowerCase().replace(/ /g, "_")),
     sort: b.sort ? BAKA_SORT[b.sort] : b.q ? undefined : "popularity_desc",
     page: b.page,
   };

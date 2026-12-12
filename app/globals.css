@@ -1479,6 +1479,8 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 .fsel.is-set .fsel__btn, .fsel--native.is-set { border-color: color-mix(in srgb, var(--accent-2) 60%, transparent); color: #d9ccff; }
 .fsel--native { position: relative; padding: 0; }
 .fsel--native select { appearance: none; -webkit-appearance: none; width: 100%; height: 100%; padding: 0 30px 0 12px; background: none; border: 0; color: inherit; font-size: 13px; cursor: pointer; }
+.fsel--native select { border-radius: inherit; outline: 0; }
+.fsel--native:focus-within { outline: 2px solid var(--accent-2); outline-offset: 0; }
 .fsel--native select option { background: var(--bg-2); color: var(--text); }
 .fsel--native svg { position: absolute; right: 12px; pointer-events: none; }
 .fsel__pop {
