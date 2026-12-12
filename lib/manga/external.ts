@@ -8,6 +8,7 @@
 import * as atsumaru from "./atsumaru";
 import { browseBaka, catalogInfo, getBaka, searchBaka, type BakaFilter, type BakaTitle, type KnownIds, type Site } from "./catalogs";
 import * as asura from "./asura";
+import * as lncrawl from "./lncrawl";
 import { bakaRating, coverWorks } from "./covers";
 import * as mangabuddy from "./mangabuddy";
 import * as mangabuddy1 from "./mangabuddy1";
@@ -21,7 +22,7 @@ import type { SourceChapters } from "./sources";
 import { norm } from "./text";
 import { withTimeout } from "../timeout";
 
-const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf|mb)-([A-Za-z0-9_-]{1,160})$/;
+const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf|mb|ln)-([A-Za-z0-9_-]{1,400})$/;
 
 export function isExternalKey(key: string): boolean {
   return KEY.test(key);
@@ -88,6 +89,26 @@ type Base = Omit<ExternalManga, "authors" | "links"> & { adult: boolean; ids: Kn
 
 /** What the source itself says about a title, with the database ids it knows. */
 async function fromSource(key: string, prefix: string, id: string): Promise<Base | null> {
+  if (prefix === "ln") {
+    const t = await lncrawl.getTitle(key);
+    if (!t?.title) return null;
+    return {
+      key,
+      title: t.title,
+      altNames: [],
+      cover: t.cover,
+      description: t.synopsis,
+      genres: t.tags.slice(0, 8),
+      status: null,
+      year: null,
+      format: "NOVEL",
+      countryOfOrigin: null,
+      sourceName: t.source,
+      anilistId: null,
+      adult: false,
+      ids: {},
+    };
+  }
   if (prefix === "bd") {
     const t = await mangabuddy.getTitle(id);
     if (!t) return null;
@@ -341,6 +362,10 @@ async function providerChapters(bakaId: string): Promise<SourceChapters> {
 /** The chapters of the title's own source. */
 async function ownChapters(key: string, prefix: string, id: string): Promise<SourceChapters> {
   let list: Chapter[] = [];
+  if (prefix === "ln") {
+    list = await lncrawl.chapterList(key);
+    return list.length ? { lncrawl: list } : {};
+  }
   if (prefix === "bd") {
     const t = await mangabuddy.getTitle(id);
     list = t ? await mangabuddy.titleChapters(t.id, t.cv) : [];
@@ -383,7 +408,7 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
   const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
-  const [bd, md, at, mp, mk, mu, wc, mf, mb] = await Promise.all([
+  const [bd, md, at, mp, mk, mu, wc, mf, mb, ln] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
     settle(atsumaru.searchTitles(q)),
@@ -395,6 +420,8 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     novel ? [] : settle(mangafire.searchTitles(q)),
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
     bakaTitles ?? (novel ? [] : await withRatings(await settle(searchBaka(q, 20, adult)))),
+    // Light novels from lightnovel-crawler's sources (only when the novels service is set up).
+    novel && lncrawl.configured() ? withTimeout(lncrawl.searchTitles(q), 15_000, "novel search").catch(() => [] as lncrawl.Hit[]) : [],
   ]);
 
   const hits: ExternalHit[] = [];
@@ -430,6 +457,9 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     });
   }
   // The scraped sites don't say what's on AniList: anything going by one of AniList's names is.
+  for (const t of adult ? [] : ln.slice(0, 12)) {
+    if (!known([t.title])) hits.push({ key: t.key, title: t.title, cover: null, year: null, sourceName: t.source.replace(/^www\./, ""), format: "NOVEL" });
+  }
   for (const t of adult ? [] : mp.slice(0, 8)) {
     if (!known([t.title])) hits.push({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });
   }

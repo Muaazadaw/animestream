@@ -20,3 +20,21 @@ services:
       # The shared secret the Worker sends as x-proxy-key; Render asks for it when the Blueprint is created.
       - key: ANILIST_PROXY_KEY
         sync: false
+
+  # Light novels: lightnovel-crawler (GPL-3.0) behind a small API (novels-service/server.py). The Worker calls it
+  # with NOVELS_URL / NOVELS_KEY (Worker secrets); without them novel search just shows nothing extra.
+  - type: web
+    name: mayoi-novels
+    runtime: docker
+    plan: free
+    region: singapore
+    rootDir: novels-service
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    autoDeploy: true
+    buildFilter:
+      paths:
+        - novels-service/**
+    envVars:
+      - key: NOVELS_KEY
+        sync: false

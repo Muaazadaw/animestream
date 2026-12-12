@@ -694,7 +694,7 @@ function ReadingSection() {
             return (
               <select key={i} className="sselect" aria-label={`Source choice ${i + 1}`} value={id} onChange={(e) => setRanked(i, e.target.value)}>
                 <option value="">{i === 0 ? "Automatic (fastest)" : "None"}</option>
-                {MANGA_SOURCES.filter((s) => !taken.has(s.id)).map((s) => (
+                {MANGA_SOURCES.filter((s) => s.id !== "lncrawl" && !taken.has(s.id)).map((s) => (
                   <option key={s.id} value={s.id}>
                     {i + 1}. {s.name}
                   </option>
@@ -702,7 +702,7 @@ function ReadingSection() {
               </select>
             );
           })}
-          {ranked.length < MANGA_SOURCES.length && ranked[ranked.length - 1] ? (
+          {ranked.length < MANGA_SOURCES.length - 1 && ranked[ranked.length - 1] ? (
             <button type="button" className="sbtn" onClick={() => setRanked(ranked.length, "")}>
               + Add another
             </button>

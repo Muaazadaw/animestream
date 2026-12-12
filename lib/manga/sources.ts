@@ -18,6 +18,8 @@ export const MANGA_SOURCES = [
   { id: "mangakatana", name: "MangaKatana" },
   { id: "asura", name: "Asura Scans" },
   { id: "mangadex", name: "MangaDex" },
+  // Light novels from the novels service (lib/manga/lncrawl.ts); not a source to rank in Settings.
+  { id: "lncrawl", name: "Light novels" },
 ] as const;
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
@@ -35,6 +37,7 @@ const PREFIXES: Record<string, MangaSourceId> = {
   mf: "mangafire",
   at: "atsumaru",
   an: "atsumaru",
+  ln: "lncrawl",
 };
 
 /** The source a chapter id belongs to (MangaDex ids are plain UUIDs). */

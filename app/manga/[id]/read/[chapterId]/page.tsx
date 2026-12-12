@@ -4,6 +4,7 @@ import NovelReader from "@/components/NovelReader";
 import Reader from "@/components/Reader";
 import { getManga, titleOf, type MediaDetail } from "@/lib/anilist";
 import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
+import { CHAPTER_ID as LNCRAWL_ID, getChapter as getLnChapter } from "@/lib/manga/lncrawl";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
 import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import { CHAPTER_ID as MANGABUDDY_ID } from "@/lib/manga/mangabuddy";
@@ -32,6 +33,23 @@ async function external(key: string, chapterId: string) {
   const e = await raceTimeout(getExternal(key), 6000, "external manga");
   if (!e) notFound();
   const manga = { id: e.key, title: e.title, cover: e.cover, format: e.format, countryOfOrigin: e.countryOfOrigin, type: "MANGA" as const, chapters: null };
+  if (key.startsWith("ln-") && LNCRAWL_ID.test(chapterId)) {
+    const [chapter, sources] = await Promise.all([getLnChapter(key, chapterId), getExternalChapters(key)]);
+    if (!chapter) notFound();
+    const list = sources.lncrawl ?? [];
+    const i = list.findIndex((c) => c.id === chapterId);
+    const nav = (c: (typeof list)[number] | undefined) => (c ? { id: c.id, number: c.number } : null);
+    return (
+      <NovelReader
+        manga={manga}
+        number={i >= 0 ? list[i].number : "1"}
+        title={chapter.title}
+        paragraphs={chapter.paragraphs}
+        prev={i > 0 ? nav(list[i - 1]) : null}
+        next={i >= 0 ? nav(list[i + 1]) : null}
+      />
+    );
+  }
   if (NOVEL_CHAPTER_ID.test(chapterId)) {
     const [chapter, sources] = await Promise.all([getNovelChapter(chapterId), getExternalChapters(key)]);
     if (!chapter) notFound();
