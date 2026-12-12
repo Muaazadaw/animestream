@@ -130,6 +130,27 @@ def novel(url):
     return remembered(("novel", url), 900, make)
 
 
+# Some sources serve curly quotes in a charset lncrawl reads wrongly: every one arrives as U+FFFD. The common cases
+# are put back (an apostrophe inside a word, an opening or closing quote, a dash between spaces).
+CHROME = {"translate to", "previous", "next", "prev", "report", "prev chapter", "next chapter"}
+
+
+def tidy(paragraphs):
+    out = []
+    for t in paragraphs:
+        t = re.sub(r"(?<=\w)�(?=\w)", "’", t)
+        t = re.sub(r"(?<=\s)�(?=\S)|^�(?=\S)", "“", t)
+        t = re.sub(r"(?<=\S)�(?=\s|$|[.,;:!?])", "”", t)
+        t = re.sub(r"\s�\s", " — ", t).replace("�", "'")
+        out.append(t)
+    # Page controls the crawler's selector caught at either end.
+    while out and out[0].lower() in CHROME:
+        out.pop(0)
+    while out and out[-1].lower() in CHROME:
+        out.pop()
+    return out
+
+
 def chapter(url, novel_url):
     boot()
     from lncrawl.core import Chapter
@@ -149,7 +170,7 @@ def chapter(url, novel_url):
         parts = re.findall(r"<p[^>]*>(.*?)</p>", body, flags=re.S | re.I) or re.split(r"<br\s*/?>", body)
         text = [re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", p)).strip() for p in parts]
         text = [re.sub(r"&nbsp;", " ", re.sub(r"&amp;", "&", t)) for t in text if t]
-        return {"title": str(c.title or "").strip() or None, "paragraphs": text}
+        return {"title": str(c.title or "").strip() or None, "paragraphs": tidy(text)}
 
     return remembered(("chapter", url), 3600, make)
 
