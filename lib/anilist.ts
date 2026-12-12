@@ -299,11 +299,11 @@ export async function quickSearch(search: string, type?: MediaType): Promise<Qui
 /** Rows for the manga home page. */
 export async function getMangaHome() {
   type Page = { media: (MediaCard & { description?: string | null })[] };
-  const data = await query<{ trending: Page; releasing: Page; manhwa: Page; popular: Page; top: Page }>(
+  const data = await query<{ trending: Page; releasing: Page; fresh: Page; popular: Page; top: Page }>(
     `query {
       trending: Page(perPage: 20) { media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
       releasing: Page(perPage: 20) { media(type: MANGA, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      manhwa: Page(perPage: 20) { media(type: MANGA, countryOfOrigin: "KR", sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      fresh: Page(perPage: 20) { media(type: MANGA, status: RELEASING, sort: START_DATE_DESC, isAdult: false) { ${CARD_FIELDS} } }
       popular: Page(perPage: 20) { media(type: MANGA, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
       top: Page(perPage: 20) { media(type: MANGA, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
     }`,
@@ -313,7 +313,7 @@ export async function getMangaHome() {
   return {
     trending: data.trending.media,
     releasing: data.releasing.media,
-    manhwa: data.manhwa.media,
+    fresh: data.fresh.media,
     popular: data.popular.media,
     top: data.top.media,
   };

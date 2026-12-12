@@ -44,7 +44,7 @@ export type Feed = {
 };
 
 export const EMPTY_FEED: Feed = {
-  home: { trending: [], releasing: [], manhwa: [], popular: [], top: [] } as unknown as Feed["home"],
+  home: { trending: [], releasing: [], fresh: [], popular: [], top: [] } as unknown as Feed["home"],
   fresh: [],
   week: [],
   hot: [],
@@ -58,7 +58,7 @@ export const EMPTY_FEED: Feed = {
  * and cached (lib/cache.ts): fresh for 10 minutes, then the old feed is shown at once while a
  * new one is built in the background. Only the very first visit waits.
  */
-const FEED_KEY = "manga:home:feed:v8";
+const FEED_KEY = "manga:home:feed:v9";
 const FEED_OPTIONS = { fresh: 600, keep: 2 * 86400, persist: (f: Feed) => JSON.stringify(f).length < 600_000 };
 
 async function buildFeed(): Promise<Feed> {

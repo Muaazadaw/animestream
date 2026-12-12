@@ -28,7 +28,7 @@ export default async function MangaHomePage() {
         tabs={[
           { id: "popular", label: "Popular", items: home.popular },
           { id: "top", label: "Top rated", items: home.top },
-          { id: "manhwa", label: "Manhwa", items: home.manhwa },
+          { id: "new", label: "New", items: home.fresh },
         ]}
       />
       <Row title="Publishing now" href="/search?type=manga&status=RELEASING">
