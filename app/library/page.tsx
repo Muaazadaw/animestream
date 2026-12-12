@@ -227,7 +227,8 @@ export default function LibraryPage() {
 
   return (
     <div className="container page profile">
-      <section className="profile__head">
+      <section className={`profile__head ${profile.banner ? "has-banner" : ""}`}>
+        {profile.banner ? <div className="profile__banner" style={{ backgroundImage: `url(${profile.banner})` }} aria-hidden /> : null}
         <Avatar src={profile.avatar} name={name} size={96} />
         <div className="profile__who">
           <h1>{name}</h1>

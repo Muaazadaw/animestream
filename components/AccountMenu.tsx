@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useNotifications } from "@/lib/notifications";
-import { getProfile, STORAGE_EVENT, type Profile } from "@/lib/storage";
+import { getProfile, setProfile, STORAGE_EVENT, type Profile } from "@/lib/storage";
 import { logout, useAccount } from "@/lib/sync";
 import { getMode, setMode, type Mode } from "@/lib/mode";
 import { openSettings } from "@/lib/settings-modal";
@@ -230,9 +230,34 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
   );
 }
 
+/** Pulls the AniList profile picture and banner again now and then, so a change made on AniList shows up here. */
+function useAniListProfile(signedIn: boolean) {
+  useEffect(() => {
+    if (!signedIn) return;
+    try {
+      if (Date.now() - Number(sessionStorage.getItem("as:al-profile") ?? 0) < 10 * 60_000) return;
+      sessionStorage.setItem("as:al-profile", String(Date.now()));
+    } catch {}
+    fetch("/api/anilist-user")
+      .then((r) => (r.ok ? (r.json() as Promise<{ avatar: string | null; banner: string | null }>) : null))
+      .then((d) => {
+        if (!d) return;
+        const p = getProfile();
+        const next: Partial<Profile> = {};
+        if (d.banner !== (p.banner ?? null)) next.banner = d.banner;
+        // A picture that came from AniList is replaced by its current one; a custom link is left alone.
+        const fromAniList = !p.avatar || /(^|\.)anilist\.co\//.test(p.avatar);
+        if (d.avatar && fromAniList && p.avatar !== d.avatar) next.avatar = d.avatar;
+        if (Object.keys(next).length) setProfile(next);
+      })
+      .catch(() => {});
+  }, [signedIn]);
+}
+
 export default function AccountMenu() {
   const { user, display } = useAccount();
   const profile = useProfile();
+  useAniListProfile(!!user);
   const { open, setOpen, ref } = usePopover();
   const name = display ?? profile.anilist?.name ?? user ?? "…";
 

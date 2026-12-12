@@ -2804,3 +2804,19 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .season::before { display: none; }
 .season.is-active { border-color: var(--accent-2); }
 .nrow__body:first-child { padding-left: 12px; }
+
+/* Profile header with the AniList banner behind it: the picture fades into the card, the avatar and stats sit on top. */
+.profile__head { position: relative; overflow: hidden; }
+.profile__head > * { position: relative; z-index: 1; }
+.profile__head.has-banner { padding-top: 96px; align-items: flex-end; }
+.profile__banner {
+  position: absolute !important; inset: 0 0 auto 0; height: 190px; z-index: 0 !important;
+  background-size: cover; background-position: center; opacity: 0.95;
+  -webkit-mask-image: linear-gradient(to bottom, #000 35%, transparent);
+  mask-image: linear-gradient(to bottom, #000 35%, transparent);
+}
+.profile__head.has-banner .avatar { box-shadow: 0 0 0 4px var(--bg-2), 0 10px 30px rgba(0, 0, 0, 0.5); }
+.profile__head.has-banner .profile__who h1 { text-shadow: 0 2px 14px rgba(0, 0, 0, 0.6); }
+@media (max-width: 700px) {
+  .profile__head.has-banner { padding-top: 80px; align-items: center; }
+}

@@ -114,6 +114,8 @@ export type AniListLink = {
 
 export type Profile = {
   avatar?: string | null;
+  /** The AniList profile banner, shown behind the profile header. */
+  banner?: string | null;
   /** Two-way link via AniList login (needs the site's AniList client id). */
   anilist?: AniListLink | null;
   /** One-way link: a public AniList username whose list is re-imported automatically. */
