@@ -14,8 +14,8 @@ const GROUPS: { title: string; services: Service[] }[] = [
   {
     title: "Mayoi",
     services: [
-      { name: "AniList (anime data)", url: "https://graphql.anilist.co" },
-      { name: "Relay (AniList + playlists Render fetches for us)", url: env(process.env.ANILIST_PROXY_URL) },
+      { name: "AniList", url: "https://graphql.anilist.co" },
+      { name: "Relay", url: env(process.env.ANILIST_PROXY_URL) },
     ],
   },
   {
@@ -75,10 +75,10 @@ export default async function StatusPage() {
   return (
     <div className="container page status">
       <div className={`status__summary ${down ? "is-down" : ""}`}>
-        <span className="status__icon">{down ? "!" : "✓"}</span>
+        <span className="status__icon" aria-hidden />
         <div>
           <h1>{down ? `${down} of ${all.length} services ${down === 1 ? "isn't" : "aren't"} answering` : "All services are online"}</h1>
-          <p className="muted">Checked {checked} UTC · rechecked every minute</p>
+          <p className="muted">Checked {checked} UTC · updates every minute</p>
         </div>
       </div>
 
