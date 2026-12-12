@@ -9,7 +9,7 @@ import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import Row from "@/components/Row";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
 import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
-import { catalogInfo } from "@/lib/manga/catalogs";
+import { catalogInfo, englishTitle } from "@/lib/manga/catalogs";
 import { discoverChapters } from "@/lib/manga/discover";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
@@ -31,8 +31,15 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     return e ? { title: e.title } : {};
   }
   const m = await raceTimeout(getManga(Number(key)), 2500, "manga metadata");
-  return m ? { title: titleOf(m.title), description: plainText(m.description).slice(0, 160) } : {};
+  return m ? { title: await mangaTitle(m), description: plainText(m.description).slice(0, 160) } : {};
 }
+
+/** The title shown: AniList's English one, else MangaBaka's English one, else AniList's own pick (usually romaji). */
+const mangaTitle = cache(async (m: MediaDetail) => {
+  if (m.title.english) return m.title.english;
+  const names = [m.title.romaji, m.title.native].filter((t): t is string => !!t);
+  return (await raceTimeout(englishTitle(names, m.id), EXTRA_WAIT_MS, "manga english title")) ?? titleOf(m.title);
+});
 
 /** The sites this manga is on (MangaBaka matched by the AniList id), looked up once for both the icons and the "External links" chips. */
 const mangaSites = cache(async (m: MediaDetail) => {
@@ -117,7 +124,7 @@ export default async function MangaPage({ params }: Props) {
   }
   if (!m) notFound();
 
-  const title = titleOf(m.title);
+  const title = await mangaTitle(m);
   // Start reading the chapter sources now, in the background: the browser asks for the chapter
   // list as soon as the page is in, and whatever answered by then paints without a wait.
   void discoverChapters(m.id).catch(() => {});

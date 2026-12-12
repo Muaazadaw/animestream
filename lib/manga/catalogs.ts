@@ -144,6 +144,12 @@ async function bakaFind(names: string[], anilistId?: number | null): Promise<Bak
   return null;
 }
 
+/** MangaBaka's English title for an AniList manga that has none of its own (null if it has no English one). */
+export async function englishTitle(names: string[], anilistId: number): Promise<string | null> {
+  const b = await bakaFind(names, anilistId).catch(() => null);
+  return b?.titles?.find((t) => t.language === "en")?.title ?? null;
+}
+
 type MangaUpdates = {
   description?: string | null;
   image?: { url?: { original?: string } } | null;
