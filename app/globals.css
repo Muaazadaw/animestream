@@ -2863,3 +2863,13 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   }
   .episodes__handle, .episodes__backdrop { display: none; }
 }
+
+/* Polish pass (home + watch). Card badges are quiet dark labels, so the accent is left for the current episode and the main actions. */
+.card__badge { background: rgba(10, 10, 14, 0.72); border: 1px solid rgba(255, 255, 255, 0.12); color: #fff; font-weight: 500; }
+/* Latest Episodes: the chip row stays one line, so every card's title starts on the same line. */
+/* A chip that doesn't fit wraps to a second line, which is cut off whole (never half a chip). */
+.latest__grid .chips { max-height: 22px; overflow: hidden; }
+/* The playing episode: a tinted surface with an accent edge, not a solid pink block. */
+.epc.is-active { background: color-mix(in srgb, var(--accent) 16%, var(--bg-3)); border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.epc.is-active .epc__desc { color: var(--muted); }
+.epc.is-active .epc__foot { color: var(--text); }
