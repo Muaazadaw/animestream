@@ -1152,6 +1152,7 @@ video::cue {
   html:not([data-cards="large"]) .home__split .latest__grid { grid-template-columns: repeat(7, minmax(0, 1fr)); }
 }
 .latest .row__head h2 { font-size: 20px; }
+@media (max-width: 640px) { .latest .row__head { flex-wrap: wrap; } }
 .latest__grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 26px 16px; }
 @media (max-width: 1300px) { .latest__grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
 @media (max-width: 1100px) { .latest__grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
