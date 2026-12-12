@@ -2835,3 +2835,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 @media (max-width: 760px) {
   @supports (height: 100dvh) { .hero { height: 70dvh; } }
 }
+
+/* AniList and MyAnimeList as round icon buttons at the end of the hero's action row. */
+.hero__actions .infolinks { margin-top: 0; flex-wrap: nowrap; }
+.hero__actions .infolinks a { border-radius: 50%; background: transparent; }
+.hero__actions .infolinks a:hover { transform: none; border-color: var(--muted); }

@@ -10,7 +10,7 @@ import EpisodeStrip from "@/components/EpisodeStrip";
 import Row from "@/components/Row";
 import Trailer from "@/components/Trailer";
 import ListStatusButton from "@/components/ListStatusButton";
-import { MoreLinks } from "@/components/InfoLinks";
+import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
 import { RowSkeleton } from "@/components/Skeletons";
@@ -101,7 +101,7 @@ function AboutCard({ m, extra = {} }: { m: MediaDetail; extra?: AboutExtra }) {
           </div>
         </>
       ) : null}
-      <MoreLinks kind="anime" id={m.id} title={titleOf(m.title)} ids={extra.ids ?? { mal: m.idMal ?? null }} icons />
+      <MoreLinks kind="anime" id={m.id} title={titleOf(m.title)} ids={extra.ids ?? { mal: m.idMal ?? null }} />
     </div>
   );
 }
@@ -262,6 +262,7 @@ export default async function AnimePage({ params }: Props) {
               item={{ id: m.id, title, cover: m.coverImage.large, format: m.format, episodes: m.episodes }}
               className="lstatus--hero"
             />
+            <InfoLinks kind="anime" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />
           </div>
           <h3 className="detail__h">Synopsis</h3>
           <ReadMore text={plainText(m.description)} />
