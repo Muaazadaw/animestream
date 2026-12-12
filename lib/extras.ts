@@ -146,17 +146,24 @@ async function tmdb<T>(path: string): Promise<T | null> {
   const key = process.env.TMDB_API_KEY;
   if (!key) return null;
   const v4 = key.length > 40;
-  // Through the relay first (its own cache, and TMDB answers it reliably), straight from here if that fails.
-  // (An older relay without this job answers something else, so only a { tmdb } answer counts.)
-  const viaRelay = await relayJson<{ tmdb?: T }>("/tmdb", { path, key }, 6_000).catch(() => null);
-  if (viaRelay?.tmdb) return viaRelay.tmdb;
-  const url = `https://api.themoviedb.org/3${path}${v4 ? "" : `${path.includes("?") ? "&" : "?"}api_key=${key}`}`;
-  const res = await fetch(url, {
-    headers: v4 ? { Authorization: `Bearer ${key}`, Accept: "application/json" } : { Accept: "application/json" },
-    next: { revalidate: 86400 },
-    signal: AbortSignal.timeout(8_000),
-  }).catch(() => null);
-  return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+  // The relay (its own cache) and TMDB itself are asked at once and the first answer wins, so a slow or sleeping relay never
+  // holds the page up. (An older relay without this job answers something else, so only a { tmdb } answer counts.)
+  const direct = async (): Promise<T | null> => {
+    const url = `https://api.themoviedb.org/3${path}${v4 ? "" : `${path.includes("?") ? "&" : "?"}api_key=${key}`}`;
+    const res = await fetch(url, {
+      headers: v4 ? { Authorization: `Bearer ${key}`, Accept: "application/json" } : { Accept: "application/json" },
+      next: { revalidate: 86400 },
+      signal: AbortSignal.timeout(8_000),
+    }).catch(() => null);
+    return res?.ok ? ((await res.json().catch(() => null)) as T | null) : null;
+  };
+  const relay = async (): Promise<T | null> => (await relayJson<{ tmdb?: T }>("/tmdb", { path, key }, 6_000).catch(() => null))?.tmdb ?? null;
+  return new Promise((resolve) => {
+    let left = 2;
+    for (const ask of [relay, direct]) {
+      ask().then((v) => (v ? resolve(v) : --left || resolve(null)), () => --left || resolve(null));
+    }
+  });
 }
 
 type TmdbImage = { file_path: string; iso_639_1: string | null; width: number; vote_average?: number };

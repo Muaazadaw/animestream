@@ -41,7 +41,7 @@ export async function GET(req: Request) {
   // MangaBuddy's covers go through the relay first (it keeps them in memory); a try straight from the edge after.
   let res: Response | null = null;
   if (isMangaBuddyCover(url) && relayConfigured()) {
-    const r = await relayed(url, MANGABUDDY_REFERER, 8_000);
+    const r = await relayed(url, MANGABUDDY_REFERER, 3_000);
     if (r.ok) res = r;
   }
   if (!res) res = await fetch(url, {
