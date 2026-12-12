@@ -1082,6 +1082,11 @@ video::cue {
     linear-gradient(0deg, rgba(17, 17, 19, 0.25) 0%, rgba(17, 17, 19, 0.6) 34%, rgba(17, 17, 19, 0.3) 52%, transparent 72%);
 }
 .hero__content { bottom: clamp(40px, 7%, 64px); max-width: 640px; gap: 12px; }
+/* On wide screens the hero text lines up with the page content (the .container is 1600px, centred). */
+@media (min-width: 1700px) {
+  .hero__content { left: calc((100% - 1600px) / 2 + var(--gutter)); }
+  .hero__dots { right: calc((100% - 1600px) / 2 + var(--gutter)); }
+}
 .hero__logo { max-width: min(400px, 100%); max-height: clamp(96px, 14svh, 144px); object-fit: contain; object-position: left bottom; filter: drop-shadow(0 4px 24px rgba(0, 0, 0, 0.5)); }
 .hero__chips { display: flex; flex-wrap: wrap; gap: 8px; }
 .hero__chips span {
