@@ -1074,6 +1074,8 @@ video::cue {
 :root { --hero-h: 70svh; --hero-min: 480px; }
 .hero, .hero__banner { height: var(--hero-h); min-height: var(--hero-min); }
 .hero__banner::after { background: linear-gradient(to bottom, transparent 55%, rgba(17, 17, 19, 0.6) 82%, var(--bg) 100%); }
+/* Some backdrops are collages with a border or strip at their edge: trim it with a slight zoom, and fade the right edge into the page. */
+.hero__bg img { transform: scale(1.06); transform-origin: center 22%; -webkit-mask-image: linear-gradient(to left, transparent, #000 12%); mask-image: linear-gradient(to left, transparent, #000 12%); }
 /* Keep the art bright: only a narrow strip on the left and the band behind the text are darkened. */
 .hero__shade {
   /* Darkest on the sidebar side, so its icons stay readable over bright art. */
