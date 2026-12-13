@@ -9,7 +9,7 @@ import {
   type LatestEpisode,
 } from "@/lib/anilist";
 import { openListEditor } from "@/lib/list-editor";
-import { getLists, setPrefs, STORAGE_EVENT } from "@/lib/storage";
+import { getLists, STORAGE_EVENT } from "@/lib/storage";
 import { usePrefs } from "@/lib/use-prefs";
 import type { ListStatus } from "@/lib/state";
 import { listStatuses } from "./ListStatusButton";
@@ -31,8 +31,11 @@ function ago(airingAt: number) {
 /** Episodes that aired in the last few days, newest first, paged. */
 export default function LatestEpisodes({ items: subItems, dubItems }: { items: LatestEpisode[]; dubItems?: LatestEpisode[] }) {
   const [page, setPage] = useState(0);
-  // Sub or Dub: the same choice as Settings → Audio, so the episodes opened from here play in it.
-  const audio = usePrefs()?.audio ?? "sub";
+  // Sub or Dub: starts as the default from Settings (Sub unless changed there). The pill only changes this view,
+  // it never rewrites that default; the episodes opened from here play in what's shown.
+  const defaultAudio = usePrefs()?.audio ?? "sub";
+  const [picked, setPicked] = useState<"sub" | "dub" | null>(null);
+  const audio = picked ?? defaultAudio;
   // Dub shows the dub release schedule (real dub times); without one, the same list as Sub.
   const noDub = audio === "dub" && !dubItems?.length;
   const all = audio === "dub" && !noDub ? dubItems! : subItems;
@@ -79,7 +82,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
         <div className="row__tools">
         <div className="audio-pill" role="group" aria-label="Audio">
           {(["sub", "dub"] as const).map((a) => (
-            <button key={a} type="button" className={audio === a ? "is-on" : ""} aria-pressed={audio === a} onClick={() => setPrefs({ audio: a })}>
+            <button key={a} type="button" className={audio === a ? "is-on" : ""} aria-pressed={audio === a} onClick={() => setPicked(a)}>
               {a === "sub" ? "Sub" : "Dub"}
             </button>
           ))}

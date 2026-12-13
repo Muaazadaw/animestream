@@ -477,7 +477,6 @@ export default function WatchClient({ anime, related, recommendations, providers
 
   function pickAudio(a: Audio) {
     setAudio(a);
-    setPrefs({ audio: a });
     // Switch to a server that has this audio, if the current one doesn't.
     if (!hasAudio(provider, a)) {
       const alt = providers.find((p) => hasAudio(p, a) && p.episodes.some((e) => e.number === ep));
