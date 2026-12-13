@@ -3006,3 +3006,18 @@ html[data-search-pending] .search-page__bar::after {
 /* Library: the profile card has a soft accent wash under the banner (so a banner that is slow or missing never leaves a dead block), and the cover-less cards read as posters. */
 .profile__head.has-banner { background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 16%, var(--bg-2)), var(--bg-2) 70%); }
 .lcard__img .cover-blank { width: 100%; height: 100%; }
+
+/* List editor: Save is the one accent action, Cancel is quiet text, Delete stays a muted danger on the far side; fields use the theme and show a ring on focus. */
+.ledit__btn--primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+.ledit__btn--primary:hover { background: var(--accent); border-color: var(--accent); filter: brightness(1.1); }
+.ledit__btn--ghost { background: none; border-color: transparent; color: var(--muted); }
+.ledit__btn--ghost:hover { background: var(--bg-3); border-color: transparent; color: var(--text); }
+.ledit__btn--danger { background: none; border-color: transparent; }
+.ledit__btn--danger:hover { background: rgba(255, 107, 107, 0.1); border-color: transparent; }
+.ledit__btn:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.ledit__grid input, .ledit__grid select, .ledit__grid textarea { background: var(--bg-2); border-color: var(--line); }
+.ledit__grid input:focus, .ledit__grid select:focus, .ledit__grid textarea:focus { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent-2) 25%, transparent); }
+.ledit__grid select.is-unset { color: var(--accent); }
+.ledit__grid input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
+.ledit__grid label > span, .ledit__field > span, .ledit__custom > span { color: var(--muted); }
+.ledit__foot { padding-top: 4px; }

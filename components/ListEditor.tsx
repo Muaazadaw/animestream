@@ -169,11 +169,11 @@ export default function ListEditor() {
               </button>
             ) : null}
             <span className="ledit__spacer" />
-            <button className="ledit__btn" onClick={save}>
-              <Icon name="check" size={15} /> Save changes
+            <button className="ledit__btn ledit__btn--ghost" onClick={close}>
+              Cancel
             </button>
-            <button className="ledit__btn" onClick={close}>
-              <Icon name="close" size={15} /> Cancel
+            <button className="ledit__btn ledit__btn--primary" onClick={save}>
+              <Icon name="check" size={15} /> Save changes
             </button>
           </div>
         </div>
