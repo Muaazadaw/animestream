@@ -3021,3 +3021,8 @@ html[data-search-pending] .search-page__bar::after {
 .ledit__grid input::placeholder { color: color-mix(in srgb, var(--muted) 70%, transparent); }
 .ledit__grid label > span, .ledit__field > span, .ledit__custom > span { color: var(--muted); }
 .ledit__foot { padding-top: 4px; }
+
+/* Sidebar lists (Related, Recommendations): the facts are one quiet line with dots between them, so a fourth fact never drops to a second row. */
+.slist__body .chips { flex-wrap: nowrap; gap: 0; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
+.slist__body .chips > span { padding: 0; background: none; border: 0; border-radius: 0; font-size: 12px; font-weight: 500; color: inherit; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
+.slist__body .chips > span + span::before { content: "·"; margin: 0 6px; opacity: 0.6; }
