@@ -2,7 +2,7 @@ import { formatLabel, getMangaHome, getMediaByIds, titleOf, type MediaCard } fro
 import { cached, refreshCache } from "@/lib/cache";
 import { getLatestChapters, type LatestChapter } from "@/lib/manga/mangadex";
 import { getLatestItems as getAsuraLatest } from "@/lib/manga/asura";
-import { recentlyAdded as atsumaruRecentlyAdded } from "@/lib/manga/atsumaru";
+import { recentNovels, recentlyAdded as atsumaruRecentlyAdded } from "@/lib/manga/atsumaru";
 import { bakaRating, coverWorks, fallbackCover } from "@/lib/manga/covers";
 import { matchLatest, type LatestItem as ScrapedItem } from "@/lib/manga/latest";
 import { getLatestItems as getMangaFireLatest } from "@/lib/manga/mangafire";
@@ -58,12 +58,12 @@ export const EMPTY_FEED: Feed = {
  * and cached (lib/cache.ts): fresh for 10 minutes, then the old feed is shown at once while a
  * new one is built in the background. Only the very first visit waits.
  */
-const FEED_KEY = "manga:home:feed:v9";
+const FEED_KEY = "manga:home:feed:v10";
 const FEED_OPTIONS = { fresh: 600, keep: 2 * 86400, persist: (f: Feed) => JSON.stringify(f).length < 600_000 };
 
 async function buildFeed(): Promise<Feed> {
   {
-    const [home, mangadex, scrapedItems, week, hot] = await Promise.all([
+    const [home, mangadex, scrapedItems, week, hot, novels] = await Promise.all([
       orFallback(getMangaHome(), 20000, EMPTY_FEED.home, "manga home"),
       orFallback(getLatestChapters(63), 10000, [] as LatestChapter[], "mangadex latest"),
       Promise.all([
@@ -77,6 +77,7 @@ async function buildFeed(): Promise<Feed> {
       ]).then((lists) => matchLatest(lists.flat())),
       orFallback(trendingTitles("week"), 9000, [] as FeedCard[], "mangabuddy trending"),
       orFallback(hotChapters(), 9000, [] as FeedCard[], "mangabuddy hot"),
+      orFallback(recentNovels(), 9000, [] as Awaited<ReturnType<typeof recentNovels>>, "atsumaru novels"),
     ]);
     // Newest first, one entry per manga across every source.
     const seen = new Set<number>();
@@ -119,7 +120,9 @@ async function buildFeed(): Promise<Feed> {
       elsewhere.filter((c) => !c.href.startsWith("/manga/mu-")) as (FeedCard | null)[],
       "fallback covers",
     ).then((list) => list.filter((c): c is FeedCard => !!c));
-    const fresh = [...onAniList, ...fixed].sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
+    // Light novels: their own cards (never matched to AniList manga of the same name), shown under Type → Novel.
+    const novelCards: FeedCard[] = novels.map((n) => ({ key: `novel-${n.key}`, href: `/manga/${n.key}`, title: n.title, cover: n.cover, type: "Novel", left: `${n.chapters} ch.`, right: null, at: n.at }));
+    const fresh = [...onAniList, ...fixed, ...novelCards].sort((a, b) => Date.parse(b.at ?? "") - Date.parse(a.at ?? ""));
     // An empty feed (every source down) isn't worth keeping: throwing keeps the last good one.
     if (!home.trending.length && !fresh.length) throw new Error("manga home: nothing loaded");
     return { home, fresh, week, hot };

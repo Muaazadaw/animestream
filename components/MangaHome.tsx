@@ -250,7 +250,7 @@ export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[nu
   );
 }
 
-const TYPES = ["All", "Manga", "Manhwa", "Manhua"];
+const TYPES = ["All", "Manga", "Manhwa", "Manhua", "Novel"];
 const VIEW_KEY = "as:latest-view";
 
 /** Latest Updates: newest chapters, or the hottest ones; by type; as posters or a list. */
@@ -274,7 +274,7 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
     } catch {}
   };
 
-  const items = (mode === "new" ? fresh : hot).filter((c) => type === "All" || c.type === type);
+  const items = (mode === "new" ? fresh : hot).filter((c) => (type === "All" ? c.type !== "Novel" : c.type === type));
   const pages = Math.max(1, Math.ceil(items.length / PER_PAGE));
   const shown = items.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE);
   const when = (c: FeedCard) => (c.at ? (mounted ? ago(c.at) : "") : c.right);

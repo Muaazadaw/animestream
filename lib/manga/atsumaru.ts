@@ -243,3 +243,26 @@ export async function recentlyAdded(): Promise<LatestItem[]> {
   }
   return items;
 }
+
+/**
+ * Light novels Atsumaru added most recently, as Latest Updates cards that open the novel's own page here ("an-…").
+ * The catalogue has one entry per volume, so only the newest entry of each series is kept. Adult titles and fan works are left out.
+ */
+export async function recentNovels(): Promise<{ key: string; title: string; cover: string | null; at: string; chapters: number }[]> {
+  const data = await get<{ hits?: { document?: AtTitle & { dateAdded?: number; chapterCount?: number } }[] }>(
+    `/collections/manga/documents/search?q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Novel && chapterCount:>0 && type:!=Other")}&per_page=60`,
+    600,
+  );
+  const seen = new Set<string>();
+  const out: { key: string; title: string; cover: string | null; at: string; chapters: number }[] = [];
+  for (const d of (data?.hits ?? []).map((h) => h.document)) {
+    if (!d?.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || !d.dateAdded) continue;
+    const title = (d.englishTitle || d.title).replace(/\s*\((?:volume|vol\.?\s*\d+)\)\s*$/i, "").trim();
+    const series = title.split(":")[0].trim().toLowerCase();
+    if (seen.has(series)) continue;
+    seen.add(series);
+    out.push({ key: `an-${d.id}`, title, cover: await posterUrl(d), at: new Date(d.dateAdded).toISOString(), chapters: d.chapterCount ?? 0 });
+    if (out.length >= 24) break;
+  }
+  return out;
+}
