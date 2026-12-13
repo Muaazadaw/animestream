@@ -71,8 +71,18 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
   useEffect(() => {
     setHeight(null);
     setUnreachable(false);
-    const t = setTimeout(() => setUnreachable(true), UNREACHABLE_MS);
-    return () => clearTimeout(t);
+    // The frame loads lazily, so the clock starts once it's near the screen, not while it's still scrolled away.
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const io = new IntersectionObserver((entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return;
+      io.disconnect();
+      t = setTimeout(() => setUnreachable(true), UNREACHABLE_MS);
+    }, { rootMargin: "200px" });
+    if (frame.current) io.observe(frame.current);
+    return () => {
+      io.disconnect();
+      clearTimeout(t);
+    };
   }, [anilistId, episode, scope]);
 
   useEffect(() => {
@@ -130,7 +140,8 @@ function Widget({ anilistId, episode, type, scope }: { anilistId: number | strin
         allowTransparency
         scrolling="no"
         className="community__frame"
-        style={{ height: height ?? PLACEHOLDER_PX, opacity: height === null ? 0.4 : 1, display: down ? "none" : undefined }}
+        // Never display:none while waiting: a hidden lazy frame never loads, so a slow first answer would stick as "can't load".
+        style={{ height: height ?? (down ? 1 : PLACEHOLDER_PX), opacity: height === null ? (down ? 0 : 0.4) : 1 }}
       />
     </>
   );
