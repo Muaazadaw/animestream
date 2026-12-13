@@ -3029,3 +3029,7 @@ html[data-search-pending] .search-page__bar::after {
 
 /* Rows: the edge where cards run out of room fades out instead of slicing a card in half, and the last card gets room to scroll clear of the fade. */
 .row__track { padding-right: 48px; scroll-padding-inline: 0 48px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+
+/* Trending shelf: arrows move a whole page of posters, grey out at the ends, and the edge fades only on the side where a poster is cut. */
+.mshelf__track { scroll-padding-inline: 0; --fade-l: 0px; --fade-r: 44px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+.mshelf__track[data-end="true"] { --fade-r: 0px; }

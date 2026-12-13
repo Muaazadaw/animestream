@@ -194,8 +194,25 @@ const PERIODS = [
 export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[number]["id"], FeedCard[]> }) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("day");
   const track = useRef<HTMLDivElement>(null);
-  const scroll = (dir: 1 | -1) => track.current?.scrollBy({ left: dir * track.current.clientWidth * 0.85, behavior: "smooth" });
-  // Braces: scrollTo returns a promise in some browsers, which useEffect would take for a cleanup.
+  // Which sides still have posters off screen: the arrows grey out at the ends and the edges fade where a poster is cut.
+  const [edge, setEdge] = useState({ start: true, end: false });
+  const measure = () => {
+    const el = track.current;
+    if (el) setEdge({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
+  };
+  // A page is a whole number of posters, so each stop lines a poster up at the left edge.
+  const scroll = (dir: 1 | -1) => {
+    const el = track.current;
+    const [a, b] = [el?.children[0] as HTMLElement | undefined, el?.children[1] as HTMLElement | undefined];
+    if (!el || !a || !b) return;
+    const pitch = b.offsetLeft - a.offsetLeft;
+    el.scrollBy({ left: dir * Math.max(1, Math.floor(el.clientWidth / pitch)) * pitch, behavior: "smooth" });
+  };
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [period]);
   useEffect(() => {
     track.current?.scrollTo({ left: 0 });
   }, [period]);
@@ -215,16 +232,16 @@ export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[nu
             ))}
           </div>
           <div className="pager-pill">
-            <button onClick={() => scroll(-1)} aria-label="Scroll back">
+            <button onClick={() => scroll(-1)} aria-label="Scroll back" disabled={edge.start}>
               <Icon name="prev" size={14} />
             </button>
-            <button onClick={() => scroll(1)} aria-label="Scroll on">
+            <button onClick={() => scroll(1)} aria-label="Scroll on" disabled={edge.end}>
               <Icon name="next" size={14} />
             </button>
           </div>
         </div>
       </div>
-      <div className="mshelf__track" ref={track}>
+      <div className="mshelf__track" ref={track} onScroll={measure} data-start={edge.start} data-end={edge.end}>
         {periods[period].map((c) => (
           <FeedPoster key={c.key} c={c} />
         ))}
