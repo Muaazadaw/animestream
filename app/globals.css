@@ -2983,3 +2983,13 @@ html[data-search-pending] .search-page__bar::after {
   .topbar .search.is-open input::placeholder { color: var(--muted); }
   .topbar .search.is-open button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -3px; border-radius: 12px; }
 }
+
+/* Latest cards on phones: a firmer scrim and shadow so Ch./time read over pale covers, titles keep a two-line rhythm, and a tap doesn't leave the card in its hover colours. */
+.pcard__img::after { height: 46%; background: linear-gradient(transparent, rgba(0, 0, 0, 0.86)); pointer-events: none; }
+.pcard__ep, .pcard__ago { text-shadow: 0 1px 3px rgba(0, 0, 0, 0.7); font-variant-numeric: tabular-nums; }
+.latest__grid .pcard__title { min-height: 2.5em; }
+@media (hover: none) {
+  .pcard:hover { color: inherit; }
+  .pcard:hover .pcard__title { color: inherit; }
+  .pcard:hover .pcard__img img { filter: none; }
+}
