@@ -14,6 +14,9 @@ export const CHAPTER_ID = /^ln-[A-Za-z0-9_-]{8,600}$/;
 
 export const configured = () => !!BASE;
 
+/** The "ln-…" key of a novel page address (what the novels service is asked about). */
+export const keyOfUrl = (url: string) => `ln-${enc(url)}`;
+
 const enc = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const dec = (s: string) => {
   const b = atob(s.replace(/-/g, "+").replace(/_/g, "/"));
