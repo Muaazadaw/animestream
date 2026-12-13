@@ -3026,3 +3026,6 @@ html[data-search-pending] .search-page__bar::after {
 .slist__body .chips { flex-wrap: nowrap; gap: 0; align-items: center; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; overflow: hidden; }
 .slist__body .chips > span { padding: 0; background: none; border: 0; border-radius: 0; font-size: 12px; font-weight: 500; color: inherit; display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; flex: none; }
 .slist__body .chips > span + span::before { content: "·"; margin: 0 6px; opacity: 0.6; }
+
+/* Rows: the edge where cards run out of room fades out instead of slicing a card in half, and the last card gets room to scroll clear of the fade. */
+.row__track { padding-right: 48px; scroll-padding-inline: 0 48px; -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
