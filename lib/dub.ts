@@ -41,9 +41,15 @@ function timetable(): Promise<Entry[]> {
 }
 
 /** Dub episodes that have aired, newest first, one card per show: matched by title to `pool`, else looked up on AniList. */
-export function getDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {
+export function getDubEpisodes(pool: MediaCard[] | (() => Promise<MediaCard[]>)): Promise<LatestEpisode[]> {
   // The whole matched list is kept, so a home render doesn't redo the title matching and AniList lookups.
-  return cached("dub:episodes:v1", { fresh: 600, keep: 86400, persist: (l) => l.length > 0 }, () => buildDubEpisodes(pool));
+  // `pool` can be a function: it is only called when the list has to be built, so a cached list is
+  // read at the same time as the page's other data instead of after it.
+  return cached(
+    "dub:episodes:v1",
+    { fresh: 600, freshFor: (l) => (l.length ? 600 : 30), keep: 86400, persist: (l) => l.length > 0 },
+    async () => buildDubEpisodes(typeof pool === "function" ? await pool() : pool),
+  );
 }
 
 async function buildDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {

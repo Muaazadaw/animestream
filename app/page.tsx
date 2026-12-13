@@ -55,14 +55,15 @@ async function HomeHero() {
 }
 
 async function HomeRows() {
-  const home = await homeOrNull();
+  // The Dub list is read from the cache while the home data is; it only waits for the home data when it has to be rebuilt.
+  const [home, dubItems] = await Promise.all([
+    homeOrNull(),
+    getDubEpisodes(async () => {
+      const h = await homeOrNull();
+      return h ? [...h.latest.map((l) => l.media), ...h.season, ...h.trending, ...h.topAiring] : [];
+    }).catch(() => []),
+  ]);
   if (!home) return <p className="empty home__offline">Couldn&apos;t load the latest shows right now. Refresh in a moment.</p>;
-  const dubItems = await getDubEpisodes([
-    ...home.latest.map((l) => l.media),
-    ...home.season,
-    ...home.trending,
-    ...home.topAiring,
-  ]).catch(() => []);
   return (
     <>
       {/* Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones). */}
