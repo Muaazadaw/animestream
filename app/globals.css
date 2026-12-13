@@ -3002,3 +3002,7 @@ html[data-search-pending] .search-page__bar::after {
   .rail__item.is-active { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
   .rail__item:not(.is-active) svg { filter: none; }
 }
+
+/* Library: the profile card has a soft accent wash under the banner (so a banner that is slow or missing never leaves a dead block), and the cover-less cards read as posters. */
+.profile__head.has-banner { background: linear-gradient(to bottom, color-mix(in srgb, var(--accent) 16%, var(--bg-2)), var(--bg-2) 70%); }
+.lcard__img .cover-blank { width: 100%; height: 100%; }

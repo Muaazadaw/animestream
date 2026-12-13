@@ -5,6 +5,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, useProfile } from "@/components/AccountMenu";
 import AniListSyncButton from "@/components/AniListSyncButton";
 import { HistoryCard, useHistory } from "@/components/ContinueWatching";
+import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import type { AnimeInfo } from "@/app/api/anime-info/route";
 import { formatLabel, prettyEnum, statusDot } from "@/lib/anilist";
@@ -292,7 +293,7 @@ export default function LibraryPage() {
           </div>
           <div className="lside__filters">
             <select className="select" value={type} onChange={(e) => setType(e.target.value)}>
-              <option value="">All types</option>
+              <option value="">Any type</option>
               {(reading ? MANGA_TYPES : TYPES).map((t) => (
                 <option key={t} value={t}>
                   {prettyEnum(t)}
@@ -300,7 +301,7 @@ export default function LibraryPage() {
               ))}
             </select>
             <select className="select" value={airing} onChange={(e) => setAiring(e.target.value)}>
-              <option value="">{reading ? "All statuses" : "All airing statuses"}</option>
+              <option value="">Any status</option>
               {(reading ? MANGA_AIRING : AIRING).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
@@ -414,8 +415,7 @@ export default function LibraryPage() {
                 return (
                   <Link key={e.id} href={manga ? `/manga/${e.id}` : `/anime/${e.id}`} className="lcard">
                     <span className="lcard__img">
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={m?.coverImage.large ?? e.cover ?? undefined} alt="" loading="lazy" />
+                      <Cover src={m?.coverImage.large ?? e.cover} title={e.title} />
                       <CardMenu entry={e} custom={custom} />
                       {e.favorite ? (
                         <span className="lcard__fav">
