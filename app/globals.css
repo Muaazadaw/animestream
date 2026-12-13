@@ -23,9 +23,12 @@ body {
   /* Geist (loaded in app/layout.tsx), the same face miruro.tv uses; the system fonts only show until it loads. */
   font: 15px/1.5 var(--font-controls), system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   min-height: 100vh;
+  min-height: 100dvh;
   display: flex;
   flex-direction: column;
+  /* clip, not hidden: hidden turns the body into a scroll container on iOS, and the fixed bottom bar then floats mid-screen while it scrolls. */
   overflow-x: hidden;
+  overflow-x: clip;
 }
 main { flex: 1; }
 a { color: inherit; text-decoration: none; }
@@ -2620,9 +2623,9 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 }
 .community__open strong { font-size: 17px; font-weight: 600; }
 .community__open span { padding: 11px 14px; border-radius: 10px; background: var(--bg); color: var(--muted); font-size: 14px; }
-.community__backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.55); animation: episodes-fade 0.2s ease; }
+.community__backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.3); animation: episodes-fade 0.2s ease; }
 .community__sheet {
-  position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; flex-direction: column; height: min(88dvh, 760px);
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; flex-direction: column; height: min(62dvh, 560px);
   padding: 0 12px calc(8px + var(--safe-bottom)); border-radius: 22px 22px 0 0; border-top: 1px solid #26262d; background: var(--bg-2);
   box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.24s ease; font-family: var(--font-controls), system-ui, sans-serif;
 }

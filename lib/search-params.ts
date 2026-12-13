@@ -90,5 +90,6 @@ export async function countAniList(p: SearchParams, budget = 6): Promise<{ n: nu
   const first = (await searchAnime({ ...p, page: 1 })).pageInfo.total ?? 0;
   if (first < CAP) return { n: first, approx: false };
   const n = await slice(p.yearFrom ?? 1900, p.yearTo ?? new Date().getFullYear() + 2);
-  return { n, approx: true };
+  // Slices past the budget count 0, but the whole is at least the cap.
+  return { n: Math.max(n, CAP), approx: true };
 }
