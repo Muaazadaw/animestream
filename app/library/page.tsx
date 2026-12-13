@@ -65,10 +65,17 @@ const MANGA_STATUS_LABEL: Record<ListStatus, string> = {
 };
 const SIDEBAR_ORDER: ListStatus[] = ["CURRENT", "PLANNING", "COMPLETED", "REPEATING", "PAUSED", "DROPPED"];
 const TYPES = ["TV", "MOVIE", "OVA", "ONA", "SPECIAL", "TV_SHORT"];
+const MANGA_TYPES = ["MANGA", "NOVEL", "ONE_SHOT"];
 const AIRING = [
   { id: "RELEASING", label: "Airing" },
   { id: "FINISHED", label: "Finished" },
   { id: "NOT_YET_RELEASED", label: "Not yet aired" },
+];
+const MANGA_AIRING = [
+  { id: "RELEASING", label: "Publishing" },
+  { id: "FINISHED", label: "Finished" },
+  { id: "NOT_YET_RELEASED", label: "Not yet published" },
+  { id: "HIATUS", label: "Hiatus" },
 ];
 
 /** Everything in the viewer's lists, plus old watchlist items as Planning. */
@@ -239,26 +246,34 @@ export default function LibraryPage() {
           </span>
         </div>
         <div className="profile__stats">
-          <div>
-            <strong>{entries.filter((e) => !isManga(e)).length}</strong>
-            <span>Anime</span>
-          </div>
-          <div>
-            <strong>{entries.filter(isManga).length}</strong>
-            <span>Manga</span>
-          </div>
+          {kind !== "MANGA" ? (
+            <div>
+              <strong>{entries.filter((e) => !isManga(e)).length}</strong>
+              <span>Anime</span>
+            </div>
+          ) : null}
+          {kind !== "ANIME" ? (
+            <div>
+              <strong>{entries.filter(isManga).length}</strong>
+              <span>Manga</span>
+            </div>
+          ) : null}
           <div>
             <strong>{counts.COMPLETED ?? 0}</strong>
             <span>Completed</span>
           </div>
-          <div>
-            <strong>{entries.reduce((n, e) => n + (isManga(e) ? 0 : e.progress || 0), 0).toLocaleString()}</strong>
-            <span>Episodes</span>
-          </div>
-          <div>
-            <strong>{entries.reduce((n, e) => n + (isManga(e) ? e.progress || 0 : 0), 0).toLocaleString()}</strong>
-            <span>Chapters</span>
-          </div>
+          {kind !== "MANGA" ? (
+            <div>
+              <strong>{entries.reduce((n, e) => n + (isManga(e) ? 0 : e.progress || 0), 0).toLocaleString()}</strong>
+              <span>Episodes</span>
+            </div>
+          ) : null}
+          {kind !== "ANIME" ? (
+            <div>
+              <strong>{entries.reduce((n, e) => n + (isManga(e) ? e.progress || 0 : 0), 0).toLocaleString()}</strong>
+              <span>Chapters</span>
+            </div>
+          ) : null}
         </div>
       </section>
 
@@ -266,7 +281,11 @@ export default function LibraryPage() {
         <aside className="lside">
           <div className="mtabs lside__kind">
             {([["", "All"], ["ANIME", "Anime"], ["MANGA", "Manga"]] as const).map(([k, label]) => (
-              <button key={k} className={kind === k ? "is-active" : ""} onClick={() => setKind(k)}>
+              <button key={k} className={kind === k ? "is-active" : ""} onClick={() => {
+                  setKind(k);
+                  setType("");
+                  setAiring("");
+                }}>
                 {label}
               </button>
             ))}
@@ -274,15 +293,15 @@ export default function LibraryPage() {
           <div className="lside__filters">
             <select className="select" value={type} onChange={(e) => setType(e.target.value)}>
               <option value="">All types</option>
-              {TYPES.map((t) => (
+              {(reading ? MANGA_TYPES : TYPES).map((t) => (
                 <option key={t} value={t}>
                   {prettyEnum(t)}
                 </option>
               ))}
             </select>
             <select className="select" value={airing} onChange={(e) => setAiring(e.target.value)}>
-              <option value="">All airing statuses</option>
-              {AIRING.map((a) => (
+              <option value="">{reading ? "All statuses" : "All airing statuses"}</option>
+              {(reading ? MANGA_AIRING : AIRING).map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.label}
                 </option>

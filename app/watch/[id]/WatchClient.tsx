@@ -191,7 +191,13 @@ export default function WatchClient({ anime, related, recommendations, providers
 
   // Scroll the sidebar to the current episode.
   useEffect(() => {
-    activeRef.current?.scrollIntoView({ block: "nearest" });
+    // Scroll the list itself, never the page (scrollIntoView also moves the page when the list is part of it, as on a phone held sideways).
+    const el = activeRef.current;
+    let box = el?.parentElement ?? null;
+    while (box && !(box.scrollHeight > box.clientHeight && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
+    if (el && box && box !== document.documentElement && box !== document.body) {
+      box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - el.clientHeight) / 2;
+    }
   }, [ep, mounted, view]);
 
   // The sidebar's episode list is as tall as the player (--player-h on the page).

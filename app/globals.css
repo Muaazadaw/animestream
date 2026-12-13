@@ -2845,7 +2845,11 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 
 /* Phone held sideways: the episode list comes right after the player and its info, the community comments last. */
 @media (max-width: 1100px) and (max-height: 560px) and (orientation: landscape) {
-  .watch__layout { display: flex; flex-direction: column; }
+  .watch__layout { display: flex; flex-direction: column; align-items: stretch; }
+  .watch { padding-top: 64px; }
+  .watch__crumbs { display: none; }
+  /* The player fits the screen's height, so it's the first thing seen. */
+  .watch__main > .player, .watch__main > .player-wrap { width: min(100%, calc((100dvh - 72px) * 16 / 9)); margin-inline: auto; }
   .watch__main { display: contents; }
   .side { order: 1; width: 100%; }
   .watch__community { order: 2; }
@@ -2950,4 +2954,22 @@ html[data-search-pending] .search-page__bar::after {
   .admin__actions { justify-content: flex-start; margin-top: 4px; }
   .admin__head h1 { flex-basis: calc(100% - 52px); }
   .admin__head .sbtn { flex: 1; }
+}
+
+/* Phones: the Latest Updates controls stay on one line (the Type label goes, and the row scrolls sideways if it ever has to). */
+@media (max-width: 640px) {
+  .lupd__tools { flex-wrap: nowrap; justify-content: flex-start; gap: 6px; width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .lupd__tools::-webkit-scrollbar { display: none; }
+  .lupd__tools > * { flex: none; }
+  .lupd__type { padding-left: 4px; }
+  .lupd__type > span { display: none; }
+  .lupd__tools .mtabs { flex-wrap: nowrap; }
+}
+@media (max-width: 640px) {
+  .lupd__tools { gap: 4px; }
+  .lupd__tools .mtabs button { padding: 5px 8px; }
+  .lupd__tools .mtabs { padding: 2px; }
+  .lupd__type .select { width: 66px; padding: 6px 2px; padding-right: 22px; background-position: right 4px center; }
+  .lupd__tools .pager-pill { gap: 0; }
+  .lupd__tools .pager-pill button { width: 24px; }
 }

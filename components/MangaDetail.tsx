@@ -255,7 +255,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
         ) : chapters.length === 0 ? (
           <p className="empty clist__empty">
             {novel
-              ? "Novels can't be read on Mayoi yet."
+              ? "This novel isn't on a source Mayoi reads from yet. Only novels in Atsumaru's catalogue can be read here."
               : error
                 ? "Couldn't load chapters right now. Try again in a bit."
                 : "No chapters available to read on Mayoi yet."}
