@@ -3,6 +3,7 @@
 //
 // A novel is known by "ln-" + its page address in base64url; a chapter by "ln-" + the chapter's address.
 
+import type { MediaTitle } from "../anilist";
 import type { Chapter } from "./mangadex";
 
 const BASE = (process.env.NOVELS_URL ?? "").trim().replace(/\/$/, "");
@@ -77,4 +78,16 @@ export async function getChapter(novelKey: string, chapterId: string): Promise<{
   if (!novel || !url) return null;
   const data = await call<{ title: string | null; paragraphs: string[] }>("/chapter", { url, novel }, 25_000);
   return data?.paragraphs?.length ? data : null;
+}
+
+const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The service's key for the novel an AniList novel is (same title, English or romaji), or null. */
+export async function keyForTitle(title: MediaTitle): Promise<string | null> {
+  const names = [title.english, title.romaji].filter((n): n is string => !!n);
+  for (const q of names) {
+    const hit = (await searchTitles(q)).find((h) => names.some((n) => plain(h.title) === plain(n)));
+    if (hit) return hit.key;
+  }
+  return null;
 }

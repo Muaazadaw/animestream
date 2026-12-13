@@ -21,6 +21,7 @@ import { getChapters as getMangaKatanaChapters } from "./mangakatana";
 import { getChapters as getMangaPillChapters } from "./mangapill";
 import { getChapters as getMangaFireChapters } from "./mangafire";
 import { getExternalChapters, isExternalKey } from "./external";
+import * as lncrawl from "./lncrawl";
 import type { MangaSourceId, SourceChapters } from "./sources";
 
 /** How long the first answer waits for one source; a slower one keeps loading in the background. */
@@ -82,6 +83,11 @@ const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
   atsumaru: (t) => getAtsumaruChapters(t, null),
 };
 
+/** The novels service's key for an AniList novel, looked up once a day (and a miss again after 10 minutes). */
+export function novelKey(id: number, title: MediaTitle): Promise<string | null> {
+  return cached(`manga:lnkey:${id}`, { fresh: 86400, keep: 7 * 86400, freshFor: (k) => (k ? 86400 : 600), persist: (k) => !!k }, () => lncrawl.keyForTitle(title));
+}
+
 /** A title that isn't on AniList: its one source's chapters (see lib/manga/external). */
 export async function externalChapters(raw: string): Promise<SourceChapters> {
   return cached(
@@ -101,11 +107,22 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
   if (!m) return null;
   const budget = full ? FULL_MS : FAST_MS;
 
-  // Novels: only Atsumaru's text chapters (the comic sites carry the manga adaptation, which a
-  // title match would otherwise put on the novel's page).
+  // Novels: Atsumaru's text chapters and the novels service's (the comic sites carry the manga
+  // adaptation, which a title match would otherwise put on the novel's page).
   if (m.format === "NOVEL") {
-    const atsumaru = await list("atsumaru-novel", id, () => getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null), budget);
-    return { sources: atsumaru?.length ? { atsumaru } : {}, partial: atsumaru === null };
+    const [atsumaru, ln] = await Promise.all([
+      list("atsumaru-novel", id, () => getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null), budget),
+      lncrawl.configured()
+        ? list("lncrawl", id, async () => {
+            const key = await novelKey(id, m.title);
+            return key ? lncrawl.chapterList(key) : [];
+          }, budget)
+        : Promise.resolve([] as Chapter[]),
+    ]);
+    const sources: SourceChapters = {};
+    if (atsumaru?.length) sources.atsumaru = atsumaru;
+    if (ln?.length) sources.lncrawl = ln;
+    return { sources, partial: atsumaru === null || ln === null };
   }
 
   // MangaDex's id lookup runs alongside the other sources instead of in front of them.

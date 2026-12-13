@@ -4,7 +4,8 @@ import NovelReader from "@/components/NovelReader";
 import Reader from "@/components/Reader";
 import { getManga, titleOf, type MediaDetail } from "@/lib/anilist";
 import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
-import { CHAPTER_ID as LNCRAWL_ID, getChapter as getLnChapter } from "@/lib/manga/lncrawl";
+import { CHAPTER_ID as LNCRAWL_ID, chapterList as lnChapterList, getChapter as getLnChapter } from "@/lib/manga/lncrawl";
+import { novelKey } from "@/lib/manga/discover";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
 import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import { CHAPTER_ID as MANGABUDDY_ID } from "@/lib/manga/mangabuddy";
@@ -80,7 +81,8 @@ export default async function ReadPage({ params }: Props) {
   if (/^md-\d+$/.test(chapterId)) redirect(`/manga/${encodeURIComponent(id)}`);
 
   const novel = NOVEL_CHAPTER_ID.test(chapterId);
-  if (!novel && ![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, MANGAFIRE_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
+  const lnNovel = LNCRAWL_ID.test(chapterId);
+  if (!novel && !lnNovel && ![/^[0-9a-f-]{36}$/i, MANGAKATANA_ID, MANGAPILL_ID, ASURA_ID, MANGABUDDY_ID, MANGABUDDY_UK_ID, WEEBCENTRAL_ID, MANGAFIRE_ID, ATSUMARU_ID].some((id) => id.test(chapterId))) notFound();
 
   // One look at the title serves every branch below; a rate-limited AniList gets a retry
   // instead of the generic error screen.
@@ -94,6 +96,26 @@ export default async function ReadPage({ params }: Props) {
     return <BusyRetry what="this chapter" />;
   }
   if (!m) notFound();
+
+  // A novel read from the novels service: find which one it is, then render like the others.
+  if (lnNovel) {
+    const key = await novelKey(numeric, m.title);
+    if (!key) notFound();
+    const [chapter, list] = await Promise.all([getLnChapter(key, chapterId), lnChapterList(key)]);
+    if (!chapter) notFound();
+    const i = list.findIndex((c) => c.id === chapterId);
+    const nav = (c: (typeof list)[number] | undefined) => (c ? { id: c.id, number: c.number } : null);
+    return (
+      <NovelReader
+        manga={{ id: m.id, title: titleOf(m.title), cover: m.coverImage.large, format: m.format, type: "MANGA", chapters: m.chapters ?? null }}
+        number={i >= 0 ? list[i].number : "1"}
+        title={chapter.title}
+        paragraphs={chapter.paragraphs}
+        prev={i > 0 ? nav(list[i - 1]) : null}
+        next={i >= 0 ? nav(list[i + 1]) : null}
+      />
+    );
+  }
 
   // Novel chapters are text: render them here, with the neighbouring chapters for navigation.
   if (novel) {
