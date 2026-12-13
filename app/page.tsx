@@ -10,7 +10,7 @@ import SideList from "@/components/SideList";
 import { HeroSkeleton, HomeRowsSkeleton } from "@/components/Skeletons";
 import { airedEpisodes, getHome, plainText, titleOf } from "@/lib/anilist";
 import { cached } from "@/lib/cache";
-import { getHeroArt } from "@/lib/extras";
+import { getShowArt } from "@/lib/extras";
 
 export const revalidate = 900;
 
@@ -107,17 +107,12 @@ async function HomeRows() {
  * while the old slides are shown.
  */
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
-  return cached("home:hero:v8", { fresh: 1800, keep: 2 * 86400 }, async () => {
+  // A slide set where TMDB didn't answer for some show (no title logo) is looked at again after 5 minutes
+  // instead of half an hour, so a passing TMDB hiccup doesn't leave AniList's banner and plain text up.
+  return cached("home:hero:v9", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
-    const art = await Promise.all(
-      candidates.map((m) =>
-        getHeroArt(m.id, !!m.title.english, {
-          names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
-          year: m.seasonYear ?? null,
-          movie: m.format === "MOVIE",
-        }).catch(() => ({ backdrop: null, logo: null })),
-      ),
-    );
+    // Each show's TMDB art is cached on its own for a day (getShowArt), so one failed lookup doesn't wipe the rest.
+    const art = await Promise.all(candidates.map((m) => getShowArt(m).catch(() => ({ backdrop: null, logo: null }))));
     // Parts of one show (two Steel Ball Run "STAGE" entries) can share TMDB's art: one slide per
     // picture, the more popular part's.
     const seen = new Set<string>();

@@ -2899,7 +2899,3 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 @media (max-width: 760px) {
   .rail { top: auto; bottom: 0; transform: translateZ(0); will-change: transform; }
 }
-/* Wide screens: the hero text starts on the same line as the rows below it (the .container is 1600px, centred). */
-@media (min-width: 1700px) {
-  .hero__content { left: calc((100% - 1600px) / 2 + var(--gutter)); }
-}
