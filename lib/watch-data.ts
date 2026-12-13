@@ -68,7 +68,8 @@ function seasonList(m: MediaDetail, chain: Awaited<ReturnType<typeof getSeasonCh
   const ordered = (chain.some((c) => c.id === m.id) ? chain : [m]).map((c) => ({
     id: c.id,
     title: titleOf(c.title),
-    cover: c.bannerImage ?? c.coverImage.extraLarge,
+    // The poster: every season has one and it reads as that season (banners are often pale crops or missing).
+    cover: c.coverImage.extraLarge ?? c.bannerImage,
     format: c.format,
     year: c.seasonYear ?? null,
     ...(c.id === m.id ? { current: true } : {}),
