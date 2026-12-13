@@ -10,7 +10,7 @@ import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
 import ListStatusButton from "@/components/ListStatusButton";
-import SideMediaList, { type SideMedia } from "@/components/SideMediaList";
+import { SideTabs, type SideMedia } from "@/components/SideMediaList";
 import type { EpisodeMeta } from "@/lib/extras";
 import type { ProviderEpisodes } from "@/lib/sources";
 import type { EpisodeInfo, Stream } from "@/lib/sources/types";
@@ -953,8 +953,7 @@ export default function WatchClient({ anime, related, recommendations, providers
             </div>
           ) : null}
 
-          <SideMediaList title="Related" items={related} />
-          <SideMediaList title="Recommendations" items={recommendations} />
+          <SideTabs tabs={[{ title: "Recommendations", items: recommendations }, { title: "Related", items: related }]} />
         </aside>
       </div>
     </div>

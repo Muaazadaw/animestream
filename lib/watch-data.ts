@@ -112,8 +112,11 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     raceTimeout(getSeasonChain(m), SEASONS_MS, "seasons"),
   ]);
 
+  // Prequels and sequels first, then specials, side stories and the rest.
+  const order = (t: string) => (t === "PREQUEL" ? 0 : t === "SEQUEL" ? 1 : 2);
   const related = m.relations.edges
-    .filter((e) => e.node.type === "ANIME" && e.relationType !== "PREQUEL" && e.relationType !== "SEQUEL")
+    .filter((e) => e.node.type === "ANIME")
+    .sort((a, b) => order(a.relationType) - order(b.relationType))
     .map((e) => side(e.node, e.relationType));
   const recommendations = m.recommendations.nodes
     .map((n) => n.mediaRecommendation)
