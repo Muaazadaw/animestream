@@ -541,7 +541,7 @@ body { padding-left: var(--rail); }
 .ep.is-active { background: var(--accent); }
 .ep.is-active .ep__title { color: #fff; }
 .ep.is-watched { opacity: 0.55; }
-.ep.is-filler:not(.is-active) { border-left: 3px solid #ffbe6b; }
+.ep.is-filler:not(.is-active) { border: 1px solid rgba(255, 190, 107, 0.5); }
 .ep__progress { position: absolute; left: 0; bottom: 0; height: 3px; background: var(--accent); }
 
 /* Misc */
@@ -651,7 +651,7 @@ video::cue {
 .epc:hover { border-color: var(--line); }
 .epc.is-active { background: color-mix(in srgb, var(--accent-2) 55%, var(--bg-3)); border-color: var(--accent-2); }
 .epc.is-watched:not(.is-active) .epc__thumb img { opacity: 0.5; }
-.epc.is-filler:not(.is-active) { border-left: 3px solid #ffbe6b; }
+.epc.is-filler:not(.is-active) { border-color: rgba(255, 190, 107, 0.5); }
 .epc__thumb { position: relative; aspect-ratio: 16 / 10.5; background: #000; overflow: hidden; }
 .epc__thumb img { width: 100%; height: 100%; object-fit: cover; }
 .epc__thumb.is-hidden img { filter: blur(14px) brightness(0.5); transform: scale(1.15); }
@@ -2874,3 +2874,11 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .epc.is-active { background: color-mix(in srgb, var(--accent) 16%, var(--bg-3)); border-color: color-mix(in srgb, var(--accent) 70%, transparent); }
 .epc.is-active .epc__desc { color: var(--muted); }
 .epc.is-active .epc__foot { color: var(--text); }
+
+/* Watch page show card: meta items never split from their icon, and on phones Add to List drops under the title instead of squeezing it. */
+.watch__cardlink em { flex-wrap: wrap; row-gap: 2px; }
+.watch__cardlink em span { flex-direction: row; white-space: nowrap; }
+@media (max-width: 520px) {
+  .watch__cardtop { flex-wrap: wrap; }
+  .watch__cardtop > .lstatus { flex: 1 1 100%; justify-content: center; }
+}
