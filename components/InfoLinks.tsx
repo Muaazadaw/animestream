@@ -3,11 +3,10 @@ import type { Site } from "@/lib/manga/catalogs";
 
 // Links to the same anime / manga on database sites. A site only shows up when its id for this title is
 // known, so every link lands on the right page. The main ones are icons under the synopsis (AniList and
-// MyAnimeList; for manga also MangaBaka and MangaBuddy); every other site is a text chip under "External
-// links" (MoreLinks). A site is never in both.
+// MyAnimeList); every other site is a text chip under "External links" (MoreLinks). A site is never in both.
 
 /** The sites shown as icons up top. */
-const MAIN = new Set(["anilist.co", "myanimelist.net", "mangabaka.org", "mangak.io"]);
+const MAIN = new Set(["anilist.co", "myanimelist.net"]);
 
 function sites(kind: "anime" | "manga", id: number | null, ids: SiteIds, title: string): Site[] {
   const q = encodeURIComponent(title);
@@ -98,7 +97,9 @@ export function MoreLinks(props: Props & { all?: boolean; icons?: boolean }) {
       {props.icons ? <InfoLinks {...props} /> : null}
       <div className="hero__genres">
         {list.map((s) => (
-          <a key={s.name} className="chip" href={s.href} target="_blank" rel="noreferrer" aria-label={`${props.title} on ${s.name}`}>
+          <a key={s.name} className="chip chip--site" href={s.href} target="_blank" rel="noreferrer" aria-label={`${props.title} on ${s.name}`}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={`https://www.google.com/s2/favicons?domain=${s.domain}&sz=32`} alt="" width={14} height={14} loading="lazy" />
             {s.name}
           </a>
         ))}

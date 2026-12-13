@@ -208,7 +208,7 @@ export default async function AnimePage({ params }: Props) {
     ["Aired", start],
     ["Studio", m.studios.nodes.map((s) => s.name).join(", ") || null],
     ["Source", prettyEnum(m.source)],
-    ["Score", m.averageScore ? `${m.averageScore}%` : null],
+    ["Score", m.averageScore ? `★ ${(m.averageScore / 10).toFixed(1)}` : null],
     ["Popularity", m.popularity?.toLocaleString() ?? null],
   ];
 

@@ -317,13 +317,13 @@ export default async function SearchPage({ searchParams }: Props) {
               </Link>
             );
           })}
-          {externalSearch ? (
-            // Streams in after AniList's results, so they don't wait for it.
+          {externalSearch && !hasNext ? (
+            // Other sources' titles come after AniList's results have run out (here, on the first page), so a sort reads in one order.
             <Suspense fallback={null}>
               <OffAniList browse={browse} names={aniListNames} />
             </Suspense>
           ) : null}
-          {!characterId && !failed ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} /> : null}
+          {!characterId && !failed ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} extStart={externalSearch && !hasNext ? 2 : 0} /> : null}
         </div>
       ) : (
         <div className="latest__grid">

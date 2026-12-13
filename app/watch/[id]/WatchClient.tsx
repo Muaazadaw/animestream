@@ -115,6 +115,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   // kept across episodes and used whenever the new episode has a server of that name.
   const [server, setServer] = useState<string | null>(null);
   const [startAt, setStartAt] = useState<number | undefined>();
+  // The episode the loaded video belongs to. Right after an episode change the old video still reports its time
+  // (and once more as it's torn down); those reports must not be saved as the new episode's position.
+  const streamEp = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [prefs, setPrefsState] = useState({ autoplay: true, autoStart: true, autoSkip: false, hideSpoilers: true, hideComments: false });
@@ -355,6 +358,7 @@ export default function WatchClient({ anime, related, recommendations, providers
     const timer = setTimeout(() => ((slow = true), ctrl.abort()), STREAM_WAIT_MS);
     setLoading(true);
     setError(null);
+    streamEp.current = null;
     setStream(null);
     setStartAt(getPosition(anime.id, ep)?.t);
     fetch(`/api/stream?id=${anime.id}&ep=${ep}&source=${encodeURIComponent(sourceId)}&audio=${audio}`, {
@@ -363,6 +367,7 @@ export default function WatchClient({ anime, related, recommendations, providers
       .then(async (r) => {
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error ?? "Could not load stream");
+        streamEp.current = ep;
         setStream({ ...(data as Stream), captionsOff: audio === "dub" });
       })
       .catch((e: Error) => {
@@ -419,6 +424,22 @@ export default function WatchClient({ anime, related, recommendations, providers
     return { ...stream, sources: [pick, ...rest], subtitles: pick.hardSub ? [] : stream.subtitles };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [stream, serverIdx]);
+
+  // Saves this episode's position, only from the video that belongs to it (see streamEp).
+  function saveHere(time: number, duration: number) {
+    if (streamEp.current !== ep) return;
+    saveProgress({
+      id: anime.id,
+      title: anime.title,
+      cover: anime.cover,
+      banner: anime.banner,
+      format: anime.format,
+      episodes: anime.episodes,
+      episode: ep,
+      time,
+      duration,
+    });
+  }
 
   function pickServer(label: string) {
     setStartAt(getPosition(anime.id, ep)?.t); // carry on from where the other server was
@@ -508,19 +529,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 hasNext={!!next}
                 autoplayNext={prefs.autoplay}
                 onNext={() => next && setEp(next.number)}
-                onProgress={(time, duration) =>
-                  saveProgress({
-                    id: anime.id,
-                    title: anime.title,
-                    cover: anime.cover,
-                    banner: anime.banner,
-                    format: anime.format,
-                    episodes: anime.episodes,
-                    episode: ep,
-                    time,
-                    duration,
-                  })
-                }
+                onProgress={saveHere}
               />
             ) : playerKind === "artplayer" ? (
               <ArtPlayerView
@@ -534,19 +543,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 hasNext={!!next}
                 onNext={() => next && setEp(next.number)}
                 upscale={upscale}
-                onProgress={(time, duration) =>
-                  saveProgress({
-                    id: anime.id,
-                    title: anime.title,
-                    cover: anime.cover,
-                    banner: anime.banner,
-                    format: anime.format,
-                    episodes: anime.episodes,
-                    episode: ep,
-                    time,
-                    duration,
-                  })
-                }
+                onProgress={saveHere}
               />
             ) : (
               <Player
@@ -560,19 +557,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 hasNext={!!next}
                 onNext={() => next && setEp(next.number)}
                 upscale={upscale}
-                onProgress={(time, duration) =>
-                  saveProgress({
-                    id: anime.id,
-                    title: anime.title,
-                    cover: anime.cover,
-                    banner: anime.banner,
-                    format: anime.format,
-                    episodes: anime.episodes,
-                    episode: ep,
-                    time,
-                    duration,
-                  })
-                }
+                onProgress={saveHere}
               />
             )
           ) : (

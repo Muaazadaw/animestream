@@ -56,13 +56,13 @@ const mangaSites = cache(async (m: MediaDetail) => {
   return { ids: siteIds ?? { mal: m.idMal ?? null }, more: catalog?.links };
 });
 
-/** The icons: AniList, MyAnimeList, MangaBaka and MangaBuddy. */
+/** The icons: AniList and MyAnimeList. */
 async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
   const { ids, more } = await mangaSites(m);
   return <InfoLinks kind="manga" id={m.id} title={title} ids={ids} more={more} />;
 }
 
-/** Every other site (Kitsu, MangaUpdates, MangaDex…) as text chips. */
+/** Every other site (MangaBuddy, MangaBaka, Kitsu, MangaUpdates, MangaDex…) as text chips. */
 async function MangaMoreLinks({ m, title }: { m: MediaDetail; title: string }) {
   const { ids, more } = await mangaSites(m);
   return <MoreLinks kind="manga" id={m.id} title={title} ids={ids} more={more} />;
@@ -146,7 +146,7 @@ export default async function MangaPage({ params }: Props) {
     ["Volumes", m.volumes ?? null],
     ["Author", author],
     ["Art", art && art !== author ? art : null],
-    ["Score", m.averageScore ? `${m.averageScore}%` : null],
+    ["Score", m.averageScore ? `★ ${(m.averageScore / 10).toFixed(1)}` : null],
     ["Popularity", m.popularity?.toLocaleString() ?? null],
   ];
 

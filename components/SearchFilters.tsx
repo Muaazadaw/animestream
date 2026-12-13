@@ -157,9 +157,10 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
 function Select({ label, options, value, onChange }: { label: string; options: Option[]; value: string; onChange: (v: string) => void }) {
   return (
     <label className={`fsel fsel--native ${value ? "is-set" : ""}`}>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
+      <select value={options.some((o) => o.value === value && o.label === label) ? "" : value} onChange={(e) => onChange(e.target.value)} aria-label={label}>
         <option value="">{label}</option>
-        {options.map((o) => (
+        {/* The empty choice already reads as this label ("Most popular"): don't list it twice. */}
+        {options.filter((o) => o.label !== label).map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>
@@ -197,6 +198,11 @@ export default function SearchFilters({
   const router = useRouter();
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
+  // The results below aren't part of this component: mark the page while a new search loads, so they dim and show it's working.
+  useEffect(() => {
+    document.documentElement.toggleAttribute("data-search-pending", pending);
+    return () => document.documentElement.removeAttribute("data-search-pending");
+  }, [pending]);
   const [expanded, setExpanded] = useState(true);
   // The filters as last picked: a second pick while the first search is still loading builds on the first,
   // not on the URL the page was rendered with.

@@ -102,7 +102,7 @@ export default function GatePage() {
   return (
     <div className="gate">
       <div className="gate__card">
-        <LogoMark size={64} />
+        <LogoMark size={64} tile={false} />
         <h1>Mayoi</h1>
 
         {!configured ? <p className="form__error">The site owner still needs to finish setup (AUTH_SECRET isn&apos;t set).</p> : null}

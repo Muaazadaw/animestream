@@ -108,7 +108,10 @@ export default function ArtPlayerView({
         url: src.url,
         type: src.type === "hls" ? "m3u8" : "mp4",
         poster: poster ?? "",
-        theme: "#8b5cf6",
+        // The site's accent (Settings → Appearance can change it), as Sun H-Sub's player shows it.
+        theme: getComputedStyle(document.documentElement).getPropertyValue("--accent").trim() || "#d03a73",
+        // Buffering shows the site's own pink ring instead of ArtPlayer's grey dots.
+        icons: { loading: '<span class="mayoi-spin" aria-hidden="true"></span>' },
         volume: 1,
         autoplay: false,
         setting: true,

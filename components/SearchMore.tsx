@@ -7,15 +7,30 @@ import { Icon } from "./Menu";
 import { airedEpisodes, formatLabel, mediaHref, prettyEnum, statusDot, titleOf, type MediaCard } from "@/lib/anilist";
 import type { ExternalHit } from "@/lib/manga/external";
 
-type More = { media: MediaCard[]; hits: ExternalHit[]; hasNext: boolean };
+type More = { media: MediaCard[]; hits: ExternalHit[]; hasNext: boolean; anilistDone?: boolean; ext?: boolean };
 
 /**
  * The rest of a search, loaded as you scroll: when the end of the grid comes near, the next page is
  * fetched (/api/search/more) and its cards are added below. Replaces the page numbers.
  */
-export default function SearchMore({ query, manga, start = 2, hasMore }: { query: string; manga: boolean; start?: number; hasMore: boolean }) {
+export default function SearchMore({
+  query,
+  manga,
+  start = 2,
+  hasMore,
+  extStart = 0,
+}: {
+  query: string;
+  manga: boolean;
+  start?: number;
+  hasMore: boolean;
+  /** The first page of other sources' titles to load, when AniList's results are already all shown (0: AniList first). */
+  extStart?: number;
+}) {
   const [pages, setPages] = useState<More[]>([]);
   const [next, setNext] = useState(start);
+  // Which page of other sources' titles comes next; 0 while AniList still has pages.
+  const [ext, setExt] = useState(extStart);
   const [more, setMore] = useState(hasMore);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,7 +46,7 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
     setLoading(true);
     setBusy(false);
     try {
-      const res = await fetch(`/api/search/more?${query}&page=${next}`, { headers: { Accept: "application/json" } });
+      const res = await fetch(`/api/search/more?${query}&${ext ? `ext=${ext}` : `page=${next}`}`, { headers: { Accept: "application/json" } });
       if (!res.ok) throw new Error(String(res.status));
       const data = (await res.json()) as More;
       // A title already shown (by an earlier page) isn't repeated.
@@ -40,7 +55,9 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
       thin.current = media.length + hits.length < 6 ? thin.current + 1 : 0;
       if (thin.current >= 3) setStalled(true);
       setPages((p) => [...p, { media, hits, hasNext: data.hasNext }]);
-      setNext(next + 1);
+      if (ext) setExt(ext + 1);
+      else if (data.anilistDone) setExt(1);
+      else setNext(next + 1);
       setMore(data.hasNext);
     } catch {
       // AniList busy: try again in a moment (the next scroll or this timer).
@@ -49,7 +66,7 @@ export default function SearchMore({ query, manga, start = 2, hasMore }: { query
     } finally {
       setLoading(false);
     }
-  }, [loading, more, next, query]);
+  }, [loading, more, next, ext, query]);
 
   useEffect(() => {
     const el = sentinel.current;
