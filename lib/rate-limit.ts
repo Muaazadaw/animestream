@@ -23,9 +23,9 @@ export async function overLimit(req: Request, name: string, max: number, windowS
   const key = `rl:${name}:${clientIp(req)}`;
   try {
     const r = redisClient();
-    const n = await r.incr(key);
-    if (n === 1) await r.expire(key, windowSec);
-    return n > max;
+    // Start the window with its expiry in the same step, so a failure between the two can't leave a counter that never resets.
+    await r.set(key, 0, { nx: true, ex: windowSec });
+    return (await r.incr(key)) > max;
   } catch {
     return false;
   }

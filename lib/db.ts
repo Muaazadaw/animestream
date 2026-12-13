@@ -65,3 +65,32 @@ export async function dbSet(key: string, value: unknown): Promise<void> {
   queue = run.catch(() => {});
   await run;
 }
+
+const locks = new Map<string, Promise<unknown>>();
+
+/**
+ * Runs `work` with nobody else changing what `name` guards: in this process by queueing, and across Workers with a
+ * short Redis lock (it frees itself after 10 s, and after ~3 s of waiting it goes ahead rather than fail).
+ * For read-then-write changes, such as using up an invite or adding to an index.
+ */
+export async function withLock<T>(name: string, work: () => Promise<T>): Promise<T> {
+  const prev = locks.get(name) ?? Promise.resolve();
+  const run = prev.catch(() => {}).then(async () => {
+    const key = `lock:${name}`;
+    let held = false;
+    if (hasRedis()) {
+      for (let i = 0; i < 30 && !held; i++) {
+        held = !!(await redisClient().set(key, "1", { nx: true, ex: 10 }).catch(() => "skip"));
+        if (!held) await new Promise((r) => setTimeout(r, 100));
+      }
+    }
+    try {
+      return await work();
+    } finally {
+      if (held) await redisClient().del(key).catch(() => {});
+    }
+  });
+  locks.set(name, run);
+  run.catch(() => {}).finally(() => locks.get(name) === run && locks.delete(name));
+  return run;
+}

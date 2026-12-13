@@ -4,7 +4,7 @@
 
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
 import { promisify } from "util";
-import { dbGet, dbSet } from "./db";
+import { dbGet, dbSet, withLock } from "./db";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: string, len: number) => Promise<Buffer>;
 const INDEX = "invites:index";
@@ -52,7 +52,7 @@ export async function createInvite(note: string, maxUses: number): Promise<{ inv
     password,
   };
   await dbSet(`invite:${user}`, invite);
-  await dbSet(INDEX, [user, ...((await dbGet<string[]>(INDEX)) ?? [])]);
+  await withLock(INDEX, async () => dbSet(INDEX, [user, ...((await dbGet<string[]>(INDEX)) ?? [])]));
   return { invite: summary(invite), password };
 }
 
@@ -82,8 +82,12 @@ export async function inviteUsable(user: string): Promise<boolean> {
   return usable(await dbGet<Invite>(`invite:${user}`));
 }
 
-/** Record that `account` was created with this invite. */
-export async function useInvite(user: string, account: string) {
-  const invite = await dbGet<Invite>(`invite:${user}`);
-  if (invite) await dbSet(`invite:${user}`, { ...invite, usedBy: [...invite.usedBy, account] });
+/** Use up one place on this invite for `account`. False if the invite has no uses left (someone else just took the last one). */
+export async function useInvite(user: string, account: string): Promise<boolean> {
+  return withLock(`invite:${user}`, async () => {
+    const invite = await dbGet<Invite>(`invite:${user}`);
+    if (!usable(invite)) return false;
+    await dbSet(`invite:${user}`, { ...invite, usedBy: [...invite.usedBy, account] });
+    return true;
+  });
 }

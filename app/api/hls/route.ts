@@ -35,7 +35,9 @@ const CORS = {
 function allowed(u: URL) {
   if (u.protocol !== "https:") return false;
   const h = u.hostname;
-  return !(h === "localhost" || h.endsWith(".localhost") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":"));
+  // Names that mean "inside a network" and any port other than 443 are never video hosts either.
+  if (u.port && u.port !== "443") return false;
+  return !(h === "localhost" || /\.(localhost|local|internal|lan|home|intranet|corp)$/i.test(h) || !h.includes(".") || /^\d+\.\d+\.\d+\.\d+$/.test(h) || h.includes(":"));
 }
 
 /**
@@ -70,7 +72,12 @@ function bestOnly(text: string) {
 
 async function rewrite(text: string, base: string, referer: string, direct: boolean) {
   const abs = (x: string) => new URL(x.trim(), base).href;
-  const link = (x: string) => (direct ? Promise.resolve(abs(x)) : hlsLink(abs(x), referer));
+  // A playlist only gets signed links to addresses this proxy would fetch anyway; anything else is left unlisted.
+  const link = (x: string) => {
+    const u = abs(x);
+    if (!allowed(new URL(u))) return Promise.resolve("about:blank");
+    return direct ? Promise.resolve(u) : hlsLink(u, referer);
+  };
   const lines = text.split("\n");
   return (
     await Promise.all(

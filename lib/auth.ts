@@ -5,7 +5,7 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { promisify } from "util";
-import { dbDel, dbGet, dbSet } from "./db";
+import { dbDel, dbGet, dbSet, withLock } from "./db";
 import { anilistEndpoint } from "./anilist-endpoint";
 import { inviteUsable, listInvites, useInvite } from "./invites";
 import { GATE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, sessionCookieOptions, signValue, verifyValue } from "./signed";
@@ -21,6 +21,8 @@ type UserRecord = {
   avatar?: string | null;
   /** The invite this account was created with. */
   invite?: string;
+  /** Bumped to sign the account out on every device (a password reset does this); a login cookie carries the number it was made under. */
+  sv?: number;
   /** Local accounts only. */
   salt?: string;
   hash?: string;
@@ -40,8 +42,10 @@ export const ADMIN_ACCOUNT = "admin";
 const USERS_INDEX = "users:index";
 
 async function indexUser(name: string) {
-  const all = (await dbGet<string[]>(USERS_INDEX)) ?? [];
-  if (!all.includes(name)) await dbSet(USERS_INDEX, [name, ...all]);
+  await withLock(USERS_INDEX, async () => {
+    const all = (await dbGet<string[]>(USERS_INDEX)) ?? [];
+    if (!all.includes(name)) await dbSet(USERS_INDEX, [name, ...all]);
+  });
 }
 
 export function normalizeName(name: string) {
@@ -73,11 +77,16 @@ export async function isAdminLogin(name: string, password: string): Promise<bool
 export async function createLocalAccount(name: string, password: string): Promise<string | null> {
   const invite = await enteredInvite();
   if (!invite) return "Enter your invite first.";
-  if (await dbGet(`user:${name}`)) return "That username is taken.";
   const salt = randomBytes(16).toString("hex");
   const hash = (await scrypt(password, salt, 64)).toString("hex");
-  await dbSet(`user:${name}`, { name, createdAt: Date.now(), invite, salt, hash } satisfies UserRecord);
-  await useInvite(invite, name);
+  // One at a time per username, and the invite's place is taken before the account exists, so two signups can't share the last use.
+  const failed = await withLock(`signup:${name}`, async () => {
+    if (await dbGet(`user:${name}`)) return "That username is taken.";
+    if (!(await useInvite(invite, name))) return "That invite has just been used up.";
+    await dbSet(`user:${name}`, { name, createdAt: Date.now(), invite, salt, hash } satisfies UserRecord);
+    return null;
+  });
+  if (failed) return failed;
   await indexUser(name);
   (await cookies()).delete(GATE_COOKIE);
   await startSession(name);
@@ -172,10 +181,10 @@ export async function signInWithAniList(viewer: AniListViewer): Promise<{ accoun
         return { error: "This AniList account isn't on Mayoi yet. Enter an invite first." };
       }
       account = `al${viewer.id}`;
+      if (!(await useInvite(invite, account))) return { error: "That invite has just been used up." };
+      step("use invite");
       await dbSet(`user:${account}`, { name: account, createdAt: Date.now(), invite } satisfies UserRecord);
       step("save user");
-      await useInvite(invite, account);
-      step("use invite");
       await indexUser(account);
       step("index user");
       jar.delete(GATE_COOKIE);
@@ -194,9 +203,10 @@ export async function signInWithAniList(viewer: AniListViewer): Promise<{ accoun
 }
 
 export async function startSession(name: string) {
+  const sv = name === ADMIN_ACCOUNT ? 0 : ((await dbGet<UserRecord>(`user:${name}`))?.sv ?? 0);
   (await cookies()).set(
     SESSION_COOKIE,
-    await signValue(secret(), name, SESSION_MAX_AGE),
+    await signValue(secret(), sv ? `${name}|${sv}` : name, SESSION_MAX_AGE),
     sessionCookieOptions(process.env.NODE_ENV === "production"),
   );
 }
@@ -205,24 +215,30 @@ export async function endSession() {
   (await cookies()).delete(SESSION_COOKIE);
 }
 
-/** The name in this browser's login cookie, whether or not the account still exists. */
-async function sessionName(): Promise<string | null> {
+/** The login cookie's account name and the sign-out number it was made under (cookies from before there was one count as 0). */
+async function sessionParts(): Promise<{ name: string; sv: number } | null> {
   if (!process.env.AUTH_SECRET) return null;
-  return verifyValue(secret(), (await cookies()).get(SESSION_COOKIE)?.value);
+  const v = await verifyValue(secret(), (await cookies()).get(SESSION_COOKIE)?.value);
+  if (!v) return null;
+  const [name, sv] = v.split("|");
+  return { name, sv: Number(sv) || 0 };
 }
 
 /** The signed-in account name, or null. An account the owner deleted counts as signed out. */
 export async function currentUser(): Promise<string | null> {
-  const name = await sessionName();
-  if (!name) return null;
-  if (name === ADMIN_ACCOUNT) return name;
-  return (await dbGet(`user:${name}`)) ? name : null;
+  const s = await sessionParts();
+  if (!s) return null;
+  if (s.name === ADMIN_ACCOUNT) return s.name;
+  const user = await dbGet<UserRecord>(`user:${s.name}`);
+  return user && (user.sv ?? 0) === s.sv ? s.name : null;
 }
 
 /** True if this browser is signed in to an account that has since been deleted. */
 export async function sessionRemoved(): Promise<boolean> {
-  const name = await sessionName();
-  return !!name && name !== ADMIN_ACCOUNT && !(await dbGet(`user:${name}`));
+  const s = await sessionParts();
+  if (!s || s.name === ADMIN_ACCOUNT) return false;
+  const user = await dbGet<UserRecord>(`user:${s.name}`);
+  return !user || (user.sv ?? 0) !== s.sv;
 }
 
 export type AccountSummary = {
@@ -258,7 +274,7 @@ export async function deleteAccount(name: string): Promise<boolean> {
   await dbDel(`user:${name}`);
   await dbDel(`library:${name}`);
   if (user.anilistId) await dbDel(`anilist:${user.anilistId}`);
-  await dbSet(USERS_INDEX, ((await dbGet<string[]>(USERS_INDEX)) ?? []).filter((n) => n !== name));
+  await withLock(USERS_INDEX, async () => dbSet(USERS_INDEX, ((await dbGet<string[]>(USERS_INDEX)) ?? []).filter((n) => n !== name)));
   return true;
 }
 
@@ -271,6 +287,6 @@ export async function resetPassword(name: string): Promise<string | null> {
   const password = `${part()}-${part()}-${part()}`;
   const salt = randomBytes(16).toString("hex");
   const hash = (await scrypt(password, salt, 64)).toString("hex");
-  await dbSet(`user:${name}`, { ...user, salt, hash } satisfies UserRecord);
+  await dbSet(`user:${name}`, { ...user, salt, hash, sv: (user.sv ?? 0) + 1 } satisfies UserRecord);
   return password;
 }

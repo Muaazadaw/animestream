@@ -44,13 +44,7 @@ export async function GET(req: Request) {
     const r = await relayed(url, MANGABUDDY_REFERER, 3_000);
     if (r.ok) res = r;
   }
-  if (!res) res = await fetch(url, {
-    headers: {
-      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
-      Referer: referer,
-    },
-    cache: "no-store",
-  }).catch(() => null);
+  if (!res) res = await fetchChecked(url, referer);
   // Atsumaru turns Cloudflare away, and MangaFire's page CDN turns every datacenter away: both
   // come through the relay in anilist-proxy/, whose MangaFire requests leave through the
   // residential proxy the CDN answers.
@@ -72,4 +66,28 @@ export async function GET(req: Request) {
       "Cache-Control": "public, max-age=86400, s-maxage=2592000, immutable",
     },
   });
+}
+
+/** A fetch that follows redirects only to other manga image hosts this route accepts (never to an address of an attacker's choosing). */
+async function fetchChecked(first: string, referer: string): Promise<Response | null> {
+  let url = first;
+  for (let hops = 0; hops < 3; hops++) {
+    const res = await fetch(url, {
+      headers: {
+        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
+        Referer: referer,
+      },
+      cache: "no-store",
+      redirect: "manual",
+    }).catch(() => null);
+    const next = res && res.status >= 300 && res.status < 400 ? res.headers.get("location") : null;
+    if (!res || !next) return res;
+    try {
+      url = new URL(next, url).href;
+    } catch {
+      return null;
+    }
+    if (!refererFor(url)) return null;
+  }
+  return null;
 }
