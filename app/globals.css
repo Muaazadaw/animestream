@@ -3051,3 +3051,6 @@ html[data-search-pending] .search-page__bar::after {
 .sidetabs button:hover { color: var(--text); }
 .sidetabs button.is-active { background: var(--accent); color: #fff; }
 .sidetabs button span { font-size: 11px; opacity: 0.7; }
+.sidetabs button { transition: background 0.15s, color 0.15s; outline: none; }
+.sidetabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
+.sidetabs button.is-active span { opacity: 0.85; }
