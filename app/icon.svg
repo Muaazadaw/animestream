@@ -5,7 +5,6 @@
       <circle cx="40" cy="23" r="20" fill="#000"/>
     </mask>
   </defs>
-  <rect width="64" height="64" rx="14" fill="#0b0a10"/>
   <circle cx="27" cy="34" r="24" fill="#d03a73" mask="url(#m)"/>
   <circle cx="46.500" cy="20.500" r="3.500" fill="#ececf3"/>
 </svg>
