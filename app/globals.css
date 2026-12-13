@@ -2973,3 +2973,13 @@ html[data-search-pending] .search-page__bar::after {
   .lupd__tools .pager-pill { gap: 0; }
   .lupd__tools .pager-pill button { width: 24px; }
 }
+
+/* Phones, search open: lined up with the page gutter, the page dimmed behind it, Search in the accent and Close set apart. */
+@media (max-width: 760px) {
+  .topbar .search.is-open { left: 21px; right: 10px; }
+  .topbar .search.is-open::before { content: ""; position: absolute; z-index: -1; left: -40px; right: -40px; top: -40px; height: 200vh; background: rgba(0, 0, 0, 0.5); pointer-events: none; }
+  .topbar .search.is-open button[type="submit"] { color: var(--accent); }
+  .topbar .search.is-open .search__close { border-left: 1px solid var(--line); }
+  .topbar .search.is-open input::placeholder { color: var(--muted); }
+  .topbar .search.is-open button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -3px; border-radius: 12px; }
+}
