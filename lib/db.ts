@@ -8,7 +8,7 @@
 
 import { promises as fs } from "fs";
 import path from "path";
-import { hasRedis, redisClient } from "./redis";
+import { cacheClient, hasRedis, redisClient } from "./redis";
 
 const FILE = path.join(process.cwd(), ".data", "db.json");
 
@@ -80,14 +80,14 @@ export async function withLock<T>(name: string, work: () => Promise<T>): Promise
     let held = false;
     if (hasRedis()) {
       for (let i = 0; i < 30 && !held; i++) {
-        held = !!(await redisClient().set(key, "1", { nx: true, ex: 10 }).catch(() => "skip"));
+        held = !!(await cacheClient().set(key, "1", { nx: true, ex: 10 }).catch(() => "skip"));
         if (!held) await new Promise((r) => setTimeout(r, 100));
       }
     }
     try {
       return await work();
     } finally {
-      if (held) await redisClient().del(key).catch(() => {});
+      if (held) await cacheClient().del(key).catch(() => {});
     }
   });
   locks.set(name, run);

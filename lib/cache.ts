@@ -14,7 +14,7 @@
 // copy keeps being served.
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
-import { hasRedis, redisClient } from "./redis";
+import { cacheClient, hasRedis } from "./redis";
 
 type Entry<T> = { at: number; data: T };
 
@@ -88,7 +88,7 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
   const hit = fromMemory<T>(key);
   if (hit) return hit;
   if (!hasRedis()) return null;
-  const stored = await redisClient()
+  const stored = await cacheClient()
     .get<Entry<T>>(key)
     .catch(() => null);
   if (stored && typeof stored.at === "number") {
@@ -114,7 +114,7 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
       if (persist && hasRedis()) {
-        await redisClient()
+        await cacheClient()
           .set(key, entry, { ex: opts.keep })
           .catch(() => {});
       }

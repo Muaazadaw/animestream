@@ -19,6 +19,7 @@ const STATUS = listStatuses(false);
 
 /** About how many cards a page holds; the exact number is whole rows of however many columns the grid has. */
 const PER_PAGE = 28;
+const MAX_PAGES = 5;
 
 function ago(airingAt: number) {
   const s = Date.now() / 1000 - airingAt;
@@ -34,7 +35,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
   const audio = usePrefs()?.audio ?? "sub";
   // Dub shows the dub release schedule (real dub times); without one, the same list as Sub.
   const noDub = audio === "dub" && !dubItems?.length;
-  const items = audio === "dub" && !noDub ? dubItems! : subItems;
+  const all = audio === "dub" && !noDub ? dubItems! : subItems;
   // "1h ago" depends on the viewer's clock; render it after mount to avoid hydration mismatches.
   const [mounted, setMounted] = useState(false);
   useEffect(() => setMounted(true), []);
@@ -61,9 +62,13 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
     return () => ro.disconnect();
   }, []);
   const perPage = cols * Math.max(4, Math.round(PER_PAGE / cols));
+  // Both lists stop at 5 pages.
+  const items = all.slice(0, perPage * MAX_PAGES);
   const pages = Math.max(1, Math.ceil(items.length / perPage));
   // The last page shows the final full page's worth (it overlaps the one before) rather than a short row.
-  const start = Math.min(page * perPage, Math.max(0, items.length - perPage));
+  // Switching Sub/Dub can leave the page past the end of the shorter list.
+  const cur = Math.min(page, pages - 1);
+  const start = Math.min(cur * perPage, Math.max(0, items.length - perPage));
   const slice = items.slice(start, start + perPage);
   const shown = slice.length >= perPage ? slice : slice.slice(0, Math.floor(slice.length / cols) * cols || slice.length);
 
@@ -82,18 +87,18 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
         {pages > 1 ? (
           <div className="pager-pill">
             <button
-              disabled={page === 0}
-              onClick={() => setPage(page - 1)}
+              disabled={cur === 0}
+              onClick={() => setPage(cur - 1)}
               aria-label="Previous page"
             >
               <Icon name="prev" size={14} />
             </button>
             <span>
-              {page + 1}/{pages}
+              {cur + 1}/{pages}
             </span>
             <button
-              disabled={page >= pages - 1}
-              onClick={() => setPage(page + 1)}
+              disabled={cur >= pages - 1}
+              onClick={() => setPage(cur + 1)}
               aria-label="Next page"
             >
               <Icon name="next" size={14} />

@@ -2,7 +2,7 @@
 
 import { searchMangaTitle } from "../anilist";
 import { background } from "../cache";
-import { hasRedis, redisClient } from "../redis";
+import { hasRedis, cacheClient } from "../redis";
 import type { LatestChapter } from "./mangadex";
 import { norm } from "./text";
 
@@ -35,7 +35,7 @@ async function loadBook() {
   if (!hasRedis() || Date.now() - bookLoaded < 60_000) return;
   bookLoaded = Date.now();
   try {
-    const r = redisClient();
+    const r = cacheClient();
     const [found, missing] = await Promise.all([r.hgetall<Record<string, number>>(FOUND), r.hgetall<Record<string, number>>(MISSING)]);
     for (const name of Object.keys(missing ?? {})) if (!matched.has(name)) matched.set(name, null);
     for (const [name, id] of Object.entries(found ?? {})) if (Number(id) > 0) matched.set(name, Number(id));
@@ -47,7 +47,7 @@ async function loadBook() {
 /** Remembers one lookup's answer in Redis for other isolates. */
 function saveMatch(name: string, id: number | null) {
   if (!hasRedis()) return;
-  const r = redisClient();
+  const r = cacheClient();
   const [hash, days] = id ? [FOUND, 30] : [MISSING, 3];
   background(
     Promise.all([r.hset(hash, { [name]: id ?? 0 }), r.expire(hash, days * 86400)]).catch(() => {}),

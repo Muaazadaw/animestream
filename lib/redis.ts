@@ -31,3 +31,17 @@ export function redisClient(): Redis {
   client = new Redis({ ...creds, enableAutoPipelining: true });
   return client;
 }
+
+let cacheClientInstance: Redis | null = null;
+
+/**
+ * Client for the answer cache (lib/cache.ts). Uses its own database when
+ * CACHE_REDIS_REST_URL / _TOKEN are set, so cache traffic doesn't eat the
+ * accounts database's quota; otherwise it shares the main client.
+ */
+export function cacheClient(): Redis {
+  const url = process.env.CACHE_REDIS_REST_URL;
+  const token = process.env.CACHE_REDIS_REST_TOKEN;
+  if (!url || !token) return redisClient();
+  return (cacheClientInstance ??= new Redis({ url, token, enableAutoPipelining: true }));
+}

@@ -123,6 +123,9 @@ export async function getHome() {
     soon: Page;
     latest: { airingSchedules: (LatestEpisode & { media: MediaCard & { isAdult: boolean; popularity: number } })[] };
     latest2: { airingSchedules: (LatestEpisode & { media: MediaCard & { isAdult: boolean; popularity: number } })[] };
+    latest3: { airingSchedules: (LatestEpisode & { media: MediaCard & { isAdult: boolean; popularity: number } })[] };
+    latest4: { airingSchedules: (LatestEpisode & { media: MediaCard & { isAdult: boolean; popularity: number } })[] };
+    latest5: { airingSchedules: (LatestEpisode & { media: MediaCard & { isAdult: boolean; popularity: number } })[] };
   }>(
     `query ($season: MediaSeason, $year: Int, $nSeason: MediaSeason, $nYear: Int, $since: Int, $now: Int) {
       trending: Page(perPage: 20) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
@@ -142,23 +145,38 @@ export async function getHome() {
           episode airingAt media { ${CARD_FIELDS} isAdult popularity }
         }
       }
+      latest3: Page(page: 3, perPage: 50) {
+        airingSchedules(airingAt_greater: $since, airingAt_lesser: $now, sort: TIME_DESC) {
+          episode airingAt media { ${CARD_FIELDS} isAdult popularity }
+        }
+      }
+      latest4: Page(page: 4, perPage: 50) {
+        airingSchedules(airingAt_greater: $since, airingAt_lesser: $now, sort: TIME_DESC) {
+          episode airingAt media { ${CARD_FIELDS} isAdult popularity }
+        }
+      }
+      latest5: Page(page: 5, perPage: 50) {
+        airingSchedules(airingAt_greater: $since, airingAt_lesser: $now, sort: TIME_DESC) {
+          episode airingAt media { ${CARD_FIELDS} isAdult popularity }
+        }
+      }
     }`,
     {
       season: now.season,
       year: now.year,
       nSeason: next.season,
       nYear: next.year,
-      since: nowTs - 7 * 86400,
+      since: nowTs - 14 * 86400,
       now: nowTs,
     },
     900,
-    "home:v1",
+    "home:v2",
   );
 
   // One entry per show (its newest episode), skipping adult and very obscure titles.
   const seen = new Set<number>();
   const latest: LatestEpisode[] = [];
-  for (const s of [...data.latest.airingSchedules, ...data.latest2.airingSchedules]) {
+  for (const s of [data.latest, data.latest2, data.latest3, data.latest4, data.latest5].flatMap((p) => p.airingSchedules)) {
     if (s.media.isAdult || s.media.popularity < 2000 || seen.has(s.media.id)) continue;
     seen.add(s.media.id);
     latest.push(s);

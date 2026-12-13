@@ -3,7 +3,7 @@
 // It counts attempts per visitor address in a fixed window and says when there have been too many. If Redis isn't
 // configured or can't be reached it lets the request through (a broken limiter must never lock real people out).
 
-import { hasRedis, redisClient } from "./redis";
+import { hasRedis, cacheClient } from "./redis";
 
 /** The visitor's address as Cloudflare reports it (the first hop of x-forwarded-for elsewhere). */
 export function clientIp(req: Request): string {
@@ -22,7 +22,7 @@ export async function overLimit(req: Request, name: string, max: number, windowS
   if (!hasRedis()) return false;
   const key = `rl:${name}:${clientIp(req)}`;
   try {
-    const r = redisClient();
+    const r = cacheClient();
     // Start the window with its expiry in the same step, so a failure between the two can't leave a counter that never resets.
     await r.set(key, 0, { nx: true, ex: windowSec });
     return (await r.incr(key)) > max;
@@ -35,7 +35,7 @@ export async function overLimit(req: Request, name: string, max: number, windowS
 export async function lockedOut(req: Request, name: string, max: number): Promise<boolean> {
   if (!hasRedis()) return false;
   try {
-    return Number((await redisClient().get(`rl:${name}:${clientIp(req)}`)) ?? 0) > max;
+    return Number((await cacheClient().get(`rl:${name}:${clientIp(req)}`)) ?? 0) > max;
   } catch {
     return false;
   }

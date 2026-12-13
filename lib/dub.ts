@@ -18,12 +18,12 @@ function isoWeek(d: Date): { week: number; year: number } {
   return { week: Math.ceil(((t.getTime() - jan1) / 86400000 + 1) / 7), year: t.getUTCFullYear() };
 }
 
-/** The dub timetable for this week and the two before it (so Dub has a full page); empty without a token or when the API fails. Kept 15 minutes. */
+/** The dub timetable for this week and the five before it (so Dub has a full page); empty without a token or when the API fails. Kept 15 minutes. */
 function timetable(): Promise<Entry[]> {
   const token = process.env.ANIMESCHEDULE_TOKEN;
   if (!token) return Promise.resolve([]);
-  return cached("dub:timetable:v2", { fresh: 900, keep: 86400, persist: (e) => e.length > 0 }, async () => {
-    const weeks = [0, 1, 2].map((n) => isoWeek(new Date(Date.now() - n * 7 * 86400000)));
+  return cached("dub:timetable:v3", { fresh: 900, keep: 86400, persist: (e) => e.length > 0 }, async () => {
+    const weeks = [0, 1, 2, 3, 4, 5].map((n) => isoWeek(new Date(Date.now() - n * 7 * 86400000)));
     const got = await Promise.allSettled(
       weeks.map(async ({ week, year }) => {
         const res = await fetch(`https://animeschedule.net/api/v3/timetables/dub?week=${week}&year=${year}`, {
@@ -41,7 +41,12 @@ function timetable(): Promise<Entry[]> {
 }
 
 /** Dub episodes that have aired, newest first, one card per show: matched by title to `pool`, else looked up on AniList. */
-export async function getDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {
+export function getDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {
+  // The whole matched list is kept, so a home render doesn't redo the title matching and AniList lookups.
+  return cached("dub:episodes:v1", { fresh: 600, keep: 86400, persist: (l) => l.length > 0 }, () => buildDubEpisodes(pool));
+}
+
+async function buildDubEpisodes(pool: MediaCard[]): Promise<LatestEpisode[]> {
   const entries = await timetable();
   if (!entries.length) return [];
   const byTitle = new Map<string, MediaCard>();

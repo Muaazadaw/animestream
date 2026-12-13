@@ -84,10 +84,13 @@ const plain = (s: string) => s.normalize("NFKC").toLowerCase().replace(/[^\p{L}\
 
 /** The service's key for the novel an AniList novel is (same title, English or romaji), or null. */
 export async function keyForTitle(title: MediaTitle): Promise<string | null> {
-  const names = [title.english, title.romaji].filter((n): n is string => !!n);
-  for (const q of names) {
-    const hit = (await searchTitles(q)).find((h) => names.some((n) => plain(h.title) === plain(n)));
-    if (hit) return hit.key;
-  }
-  return null;
+  const names = [title.english, title.romaji, title.native].filter((n): n is string => !!n);
+  // "Masamune-kun's Revenge" and "Masamune-kun no Revenge" are one book: compare without "'s"/"no", and
+  // ignore a "(Light Novel)" or "Vol. 1" tail on the source's side.
+  const loose = (s: string) =>
+    plain(s.replace(/\((?:light\s*)?novel\)|\bvol(?:ume)?\.?\s*\d+.*$/gi, "").replace(/['’]s\b/g, "").replace(/\bno\b/gi, ""));
+  const wanted = new Set(names.map(loose).filter(Boolean));
+  // Searched together: each search asks every source and is slow, so one after another ran out of time.
+  const found = await Promise.all(names.slice(0, 2).map((q) => searchTitles(q).catch(() => [] as Hit[])));
+  return found.flat().find((h) => wanted.has(loose(h.title)))?.key ?? null;
 }

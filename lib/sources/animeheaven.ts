@@ -12,7 +12,7 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { background, cached } from "../cache";
-import { hasRedis, redisClient } from "../redis";
+import { hasRedis, cacheClient } from "../redis";
 import { relayJson } from "../relay";
 import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";
 import { decodeHtml, titleScore, titlesOf } from "./util";
@@ -254,13 +254,13 @@ const FILE_LINK = /^https:\/\/[a-z0-9]+\.animeheaven\.me\/video\.mp4\?[a-z0-9&;=
 async function resolveFast(anime: AnimeRef, episode: number): Promise<string | null> {
   const showKey = `aheaven:show:${anime.id}`;
   let show: string | null = null;
-  if (hasRedis()) show = await redisClient().get<string>(showKey).catch(() => null);
+  if (hasRedis()) show = await cacheClient().get<string>(showKey).catch(() => null);
   const out = await relayJson<{ file: string | null; show?: string | null }>(
     "/aheaven",
     { op: "resolve", titles: titlesOf(anime).slice(0, 4), episode, ...(show ? { show } : {}) },
     25_000,
   );
-  if (out?.show && out.show !== show && hasRedis()) background(redisClient().set(showKey, out.show, { ex: 7 * 86400 }).then(() => null).catch(() => null));
+  if (out?.show && out.show !== show && hasRedis()) background(cacheClient().set(showKey, out.show, { ex: 7 * 86400 }).then(() => null).catch(() => null));
   return out?.file && FILE_LINK.test(out.file) ? out.file : null;
 }
 

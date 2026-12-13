@@ -2517,11 +2517,11 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .whatsnew { padding: 0; border: 0; background: none; color: var(--text); max-width: min(640px, calc(100vw - 32px)); width: 100%; }
 .whatsnew::backdrop { background: rgba(0, 0, 0, 0.6); }
 .whatsnew__box { display: flex; flex-direction: column; max-height: min(860px, calc(100svh - 48px)); padding: 22px 24px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line); text-align: left; }
-.whatsnew h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; margin-bottom: 14px; }
+.whatsnew h2 { display: flex; align-items: center; gap: 10px; font-size: 21px; margin-bottom: 4px; }
 .whatsnew__ver { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-3); font: 700 12px ui-monospace, monospace; color: var(--muted); }
-.whatsnew__body { overflow-y: auto; padding-right: 8px; scrollbar-width: thin; }
-.whatsnew ul { margin: 0; padding-left: 20px; display: grid; gap: 5px; font-size: 14px; line-height: 1.5; color: #cfcfdb; }
-.whatsnew__foot { display: flex; justify-content: flex-end; margin-top: 16px; }
+.whatsnew__body { overflow-y: auto; padding-right: 8px; padding-top: 2px; scrollbar-width: thin; }
+.whatsnew ul { margin: 0; padding-left: 20px; display: grid; gap: 12px; font-size: 14px; line-height: 1.5; color: #cfcfdb; }
+.whatsnew__foot { display: flex; justify-content: flex-end; margin-top: 20px; }
 
 /* Status page. */
 .status { max-width: 720px; }
@@ -2593,7 +2593,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .lupd__meta { margin-top: auto; display: flex; justify-content: space-between; gap: 8px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .lupd__meta span:first-child { display: inline-flex; align-items: center; gap: 5px; color: var(--accent); font-weight: 600; }
 @media (max-width: 640px) { .lupd__list { grid-template-columns: 1fr; } .lupd__tools { justify-content: flex-start; } }
-.whatsnew__date { margin: -6px 0 10px; font-size: 12px; color: var(--muted); }
+.whatsnew__date { margin: 0 0 16px; font-size: 12px; color: var(--muted); }
 
 /* Scrollbars: a thin rounded thumb on a dark track, no arrow buttons. */
 ::-webkit-scrollbar { width: 10px; height: 10px; }
@@ -3033,3 +3033,13 @@ html[data-search-pending] .search-page__bar::after {
 /* Trending shelf: arrows move a whole page of posters, grey out at the ends, and the edge fades only on the side where a poster is cut. */
 .mshelf__track { scroll-padding-inline: 0; --fade-l: 0px; --fade-r: 44px; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
 .mshelf__track[data-end="true"] { --fade-r: 0px; }
+
+/* Search centred on the window, not on the area right of the rail (desktop). */
+@media (min-width: 641px) { .topbar .search { transform: translateX(calc(var(--rail) / -2)); } }
+
+/* "Not available to read yet": same height and shape as the buttons beside it, quietly outlined instead of a washed-out pill. */
+.hero__actions .btn--disabled {
+  height: 42px; padding: 0 18px; font-size: 14px; border-radius: 999px; opacity: 1;
+  background: transparent; border: 1px dashed rgba(255, 255, 255, 0.18); color: var(--muted); font-weight: 600;
+}
+@media (max-width: 640px) { .hero__actions .btn--disabled { height: 40px; border-radius: 8px; padding: 0 16px; } }
