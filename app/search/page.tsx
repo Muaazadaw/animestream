@@ -10,6 +10,7 @@ import { browseExternal, browseTotal, type Browse } from "@/lib/manga/external";
 import { browseOf, countAniList, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
 import { raceTimeout } from "@/lib/timeout";
+import { cached } from "@/lib/cache";
 import {
   airedEpisodes,
   characterMedia,
@@ -87,7 +88,7 @@ async function ResultCount({
   }
   const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
   // Our own count past AniList's 5,000 cap (see countAniList); it falls back to the capped number if it times out.
-  const ani = anilistTotal >= 5000 ? await raceTimeout(countAniList(params), 8000, "count").catch(() => null) : null;
+  const ani = anilistTotal >= 5000 ? await raceTimeout(cached(`search:count:v1:${JSON.stringify({ ...params, page: 1 })}`, { fresh: 6 * 3600, keep: 24 * 3600 }, () => countAniList(params)), 40000, "count").catch(() => null) : null;
   const n = Math.max(other, ani?.n ?? anilistTotal);
   if (!n) return null;
   const approx = !other && anilistTotal >= 5000 && (ani?.approx ?? true);

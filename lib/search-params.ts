@@ -77,7 +77,7 @@ const CAP = 5000; // AniList stops counting here
  * missed, hence `approx`). `budget` limits the requests (AniList allows the site 30 a minute, shared with every
  * search); a slice that can't be counted adds 0.
  */
-export async function countAniList(p: SearchParams, budget = 6): Promise<{ n: number; approx: boolean }> {
+export async function countAniList(p: SearchParams, budget = 45): Promise<{ n: number; approx: boolean }> {
   let left = budget;
   let approx = false;
   const slice = async (lo: number, hi: number): Promise<number> => {
@@ -91,5 +91,5 @@ export async function countAniList(p: SearchParams, budget = 6): Promise<{ n: nu
   if (first < CAP) return { n: first, approx: false };
   const n = await slice(p.yearFrom ?? 1900, p.yearTo ?? new Date().getFullYear() + 2);
   // Slices past the budget count 0, but the whole is at least the cap.
-  return { n: Math.max(n, CAP), approx: true };
+  return { n: Math.max(n, CAP), approx };
 }
