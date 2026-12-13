@@ -22,7 +22,7 @@ function isoWeek(d: Date): { week: number; year: number } {
 function timetable(): Promise<Entry[]> {
   const token = process.env.ANIMESCHEDULE_TOKEN;
   if (!token) return Promise.resolve([]);
-  return cached("dub:timetable:v3", { fresh: 900, keep: 86400, persist: (e) => e.length > 0 }, async () => {
+  return cached("dub:timetable:v3", { fresh: 900, keep: 3 * 86400, persist: (e) => e.length > 0 }, async () => {
     const weeks = [0, 1, 2, 3, 4, 5].map((n) => isoWeek(new Date(Date.now() - n * 7 * 86400000)));
     const got = await Promise.allSettled(
       weeks.map(async ({ week, year }) => {
@@ -47,7 +47,7 @@ export function getDubEpisodes(pool: MediaCard[] | (() => Promise<MediaCard[]>))
   // read at the same time as the page's other data instead of after it.
   return cached(
     "dub:episodes:v1",
-    { fresh: 600, freshFor: (l) => (l.length ? 600 : 30), keep: 86400, persist: (l) => l.length > 0 },
+    { fresh: 600, freshFor: (l) => (l.length ? 600 : 30), keep: 3 * 86400, persist: (l) => l.length > 0 },
     async () => buildDubEpisodes(typeof pool === "function" ? await pool() : pool),
   );
 }
