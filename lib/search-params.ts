@@ -74,9 +74,10 @@ const CAP = 5000; // AniList stops counting here
 /**
  * How many titles AniList really has for a search. Its own total tops out at 5,000, so a bigger result is
  * counted by splitting the release years in halves until every slice is under the cap (undated titles are
- * missed, hence `approx`). `budget` limits the requests; a slice that can't be counted adds 0.
+ * missed, hence `approx`). `budget` limits the requests (AniList allows the site 30 a minute, shared with every
+ * search); a slice that can't be counted adds 0.
  */
-export async function countAniList(p: SearchParams, budget = 16): Promise<{ n: number; approx: boolean }> {
+export async function countAniList(p: SearchParams, budget = 6): Promise<{ n: number; approx: boolean }> {
   let left = budget;
   let approx = false;
   const slice = async (lo: number, hi: number): Promise<number> => {

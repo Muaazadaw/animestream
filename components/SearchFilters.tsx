@@ -171,7 +171,7 @@ function Select({ label, options, value, onChange }: { label: string; options: O
 }
 
 export default function SearchFilters({
-  values,
+  values: urlValues,
   genres,
   tags,
   formats,
@@ -198,9 +198,14 @@ export default function SearchFilters({
   const pathname = usePathname();
   const [pending, startTransition] = useTransition();
   const [expanded, setExpanded] = useState(true);
+  // The filters as last picked: a second pick while the first search is still loading builds on the first,
+  // not on the URL the page was rendered with.
+  const [values, setValues] = useState(urlValues);
+  useEffect(() => setValues(urlValues), [urlValues]);
   const list = (k: string) => (values[k] ? values[k].split(",").filter(Boolean) : []);
 
   function apply(next: FilterValues) {
+    setValues(next);
     const qs = new URLSearchParams();
     for (const [k, v] of Object.entries(next)) if (v && k !== "page") qs.set(k, v);
     startTransition(() => router.push(`${pathname}${qs.size ? `?${qs}` : ""}`, { scroll: false }));
