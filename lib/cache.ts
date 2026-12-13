@@ -98,6 +98,11 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
   return null;
 }
 
+/** What's stored under `key` now (fresh or not), without loading anything. */
+export async function peekCache<T>(key: string, keep: number): Promise<T | null> {
+  return (await read<T>(key, keep))?.data ?? null;
+}
+
 /** Fetch a fresh answer and store it. Concurrent calls for one key share a single fetch. */
 export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => Promise<T>): Promise<T> {
   const running = inflight.get(key);

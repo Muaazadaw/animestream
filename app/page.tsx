@@ -109,7 +109,7 @@ async function HomeRows() {
 function heroSlides(trending: Trending): Promise<HeroItem[]> {
   // A slide set where TMDB didn't answer for some show (no title logo) is looked at again after 5 minutes
   // instead of half an hour, so a passing TMDB hiccup doesn't leave AniList's banner and plain text up.
-  return cached("home:hero:v9", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 2 * 86400 }, async () => {
+  return cached("home:hero:v10", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 2 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     // Each show's TMDB art is cached on its own for a day (getShowArt), so one failed lookup doesn't wipe the rest.
     const art = await Promise.all(candidates.map((m) => getShowArt(m).catch(() => ({ backdrop: null, logo: null }))));

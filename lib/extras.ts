@@ -5,7 +5,7 @@
 
 import { plainText, type MediaDetail } from "./anilist";
 import { anilistQuery } from "./anilist-cache";
-import { cached } from "./cache";
+import { cached, peekCache } from "./cache";
 import { relayJson } from "./relay";
 
 export type EpisodeMeta = {
@@ -294,13 +294,19 @@ export async function getHeroArt(
  * ani.zip or TMDB down for a moment), and that shouldn't stick for days.
  */
 export function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | "format">): Promise<{ backdrop: string | null; logo: string | null }> {
-  return cached(`showart:v7:${m.id}`, { fresh: 86400, freshFor: (a) => (a.logo ? 86400 : 3600), keep: 7 * 86400 }, () =>
-    getHeroArt(m.id, !!m.title.english, {
+  const key = `showart:v8:${m.id}`;
+  const opts = { fresh: 86400, freshFor: (a: { logo: string | null }) => (a.logo ? 86400 : 3600), keep: 7 * 86400 };
+  return cached(key, opts, async () => {
+    const art = await getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
       year: m.seasonYear ?? null,
       movie: m.format === "MOVIE",
-    }),
-  );
+    });
+    if (art.logo && art.backdrop) return art;
+    // A lookup that came back short (TMDB slow or down for a moment) keeps the logo and backdrop found before.
+    const before = await peekCache<{ backdrop: string | null; logo: string | null }>(key, opts.keep).catch(() => null);
+    return { backdrop: art.backdrop ?? before?.backdrop ?? null, logo: art.logo ?? before?.logo ?? null };
+  });
 }
 
 /** Whether every aired episode has a title and a still. */
