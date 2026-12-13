@@ -114,12 +114,13 @@ export default function GatePage() {
               <span>Mayoi is private. You need an invite to make an account.</span>
             </div>
             <form className="gate__form" onSubmit={redeem}>
-              <input value={inviteUser} onChange={(e) => setInviteUser(e.target.value)} placeholder="Invite username" autoComplete="off" autoFocus required />
+              <input value={inviteUser} onChange={(e) => setInviteUser(e.target.value)} placeholder="Invite username" aria-label="Invite username" autoComplete="off" autoCapitalize="none" spellCheck={false} autoFocus required />
               <input
                 type="password"
                 value={invitePass}
                 onChange={(e) => setInvitePass(e.target.value)}
                 placeholder="Invite password"
+                aria-label="Invite password"
                 autoComplete="off"
                 required
               />
@@ -183,7 +184,7 @@ export default function GatePage() {
           </>
         ) : null}
 
-        {error ? <p className="form__error gate__error">{error}</p> : null}
+        {error ? <p className="form__error gate__error" role="alert">{error}</p> : null}
       </div>
     </div>
   );

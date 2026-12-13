@@ -127,10 +127,10 @@ export default function AdminPage() {
           <h1>Invites</h1>
           <p className="gate__sub">Owner only.</p>
           <div className="gate__form">
-            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Admin password" autoFocus required />
+            <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Admin password" aria-label="Admin password" autoComplete="current-password" autoFocus required />
             <button className="gate__submit">Unlock</button>
           </div>
-          {error ? <p className="form__error gate__error">{error}</p> : null}
+          {error ? <p className="form__error gate__error" role="alert">{error}</p> : null}
         </form>
       </div>
     );
@@ -159,7 +159,7 @@ export default function AdminPage() {
       </header>
 
       <form className="admin__create" onSubmit={create}>
-        <input value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who is it for? (optional note)" maxLength={80} />
+        <input aria-label="Note" value={note} onChange={(e) => setNote(e.target.value)} placeholder="Who is it for? (optional note)" maxLength={80} />
         <label>
           Uses
           <input type="number" min={1} max={100} value={maxUses} onChange={(e) => setMaxUses(Number(e.target.value) || 1)} />
@@ -191,7 +191,7 @@ export default function AdminPage() {
         </div>
       ) : null}
 
-      {error ? <p className="form__error">{error}</p> : null}
+      {error ? <p className="form__error" role="alert">{error}</p> : null}
 
       <table className="admin__table">
         <thead>
@@ -215,21 +215,36 @@ export default function AdminPage() {
           ) : null}
           {invites.map((i) => (
             <tr key={i.user} className={i.revoked ? "is-revoked" : ""}>
-              <td>
+              <td data-label="Invite">
                 <code>{i.user}</code>
               </td>
-              <td>{i.password ? <code>{i.password}</code> : <span className="muted" title="Made before passwords were kept">—</span>}</td>
-              <td>{i.note || "—"}</td>
-              <td>
-                {i.revoked ? "Revoked" : `${i.usedBy.length} / ${i.maxUses}`}
+              <td data-label="Password">{i.password ? <code>{i.password}</code> : <span className="muted" title="Made before passwords were kept">—</span>}</td>
+              <td data-label="Note">{i.note || "—"}</td>
+              <td data-label="Used">
+                <span className={`admin__pill ${i.revoked ? "is-revoked" : i.usedBy.length < i.maxUses ? "is-open" : ""}`}>
+                  {i.revoked ? "Revoked" : `${i.usedBy.length} / ${i.maxUses}`}
+                </span>
               </td>
-              <td>{i.usedBy.join(", ") || "—"}</td>
-              <td>{new Date(i.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
+              <td data-label="Accounts">{i.usedBy.join(", ") || "—"}</td>
+              <td data-label="Created">{new Date(i.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}</td>
               <td>
                 {!i.revoked && i.usedBy.length < i.maxUses ? (
-                  <button className="sbtn sbtn--danger" onClick={() => revoke(i.user)}>
-                    Revoke
-                  </button>
+                  <div className="admin__actions">
+                    {i.password ? (
+                      <button
+                        className="sbtn"
+                        onClick={() => navigator.clipboard?.writeText(`Mayoi invite
+Site: ${location.origin}
+Username: ${i.user}
+Password: ${i.password}`)}
+                      >
+                        Copy
+                      </button>
+                    ) : null}
+                    <button className="sbtn sbtn--danger" onClick={() => revoke(i.user)}>
+                      Revoke
+                    </button>
+                  </div>
                 ) : null}
               </td>
             </tr>
@@ -274,14 +289,15 @@ export default function AdminPage() {
           ) : null}
           {accounts.map((a) => (
             <tr key={a.name}>
-              <td>
+              <td data-label="Account">
                 <strong>{a.display ?? a.name}</strong>
                 {a.display ? <span className="muted"> · {a.name}</span> : null}
               </td>
-              <td>{a.kind === "local" ? "Username + password" : "AniList"}</td>
-              <td>{a.invite ? <code>{a.invite}</code> : "—"}</td>
-              <td>{a.createdAt ? new Date(a.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
-              <td className="admin__actions">
+              <td data-label="Sign-in">{a.kind === "local" ? "Username + password" : "AniList"}</td>
+              <td data-label="Invite">{a.invite ? <code>{a.invite}</code> : "—"}</td>
+              <td data-label="Created">{a.createdAt ? new Date(a.createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "—"}</td>
+              <td>
+                <div className="admin__actions">
                 {a.kind === "local" ? (
                   <button className="sbtn" onClick={() => resetAccount(a.name)}>
                     Reset password
@@ -290,6 +306,7 @@ export default function AdminPage() {
                 <button className="sbtn sbtn--danger" onClick={() => removeAccount(a.name)}>
                   Delete
                 </button>
+                </div>
               </td>
             </tr>
           ))}
