@@ -311,6 +311,8 @@ export default function Player({
       if (cancelled) return;
 
       const plyr = new PlyrCtor(video, {
+        // The icon sprite from this site, not Plyr's CDN: when that is blocked (ad blockers, some networks) every button is blank.
+        iconUrl: "/plyr.svg",
         controls: [
           "play-large", "play", "rewind", "fast-forward", "progress", "current-time", "duration",
           "mute", "volume", "captions", "settings", "pip", "airplay", "fullscreen",
