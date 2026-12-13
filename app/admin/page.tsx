@@ -123,7 +123,7 @@ export default function AdminPage() {
     return (
       <div className="gate">
         <form className="gate__card" onSubmit={unlock}>
-          <LogoMark size={56} />
+          <LogoMark size={56} tile={false} />
           <h1>Invites</h1>
           <p className="gate__sub">Owner only.</p>
           <div className="gate__form">
@@ -139,7 +139,7 @@ export default function AdminPage() {
   return (
     <div className="admin">
       <header className="admin__head">
-        <LogoMark size={36} />
+        <LogoMark size={36} tile={false} />
         <h1>Mayoi admin</h1>
         <button className="sbtn sbtn--primary" onClick={openAsAdmin}>
           Open site as admin

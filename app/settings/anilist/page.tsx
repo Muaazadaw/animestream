@@ -33,7 +33,7 @@ export default function AniListCallbackPage() {
   return (
     <div className="gate">
       <div className="gate__card">
-        <LogoMark size={56} />
+        <LogoMark size={56} tile={false} />
         {error ? (
           <>
             <p className="form__error gate__error">Couldn&apos;t sign in with AniList: {error}</p>
