@@ -2752,6 +2752,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   .detail__info h1 { font-size: clamp(32px, 4vw, 58px); }
   .detail .dmeta { font-size: 15px; }
   .detail .hero__actions .hbtn, .detail .hero__actions .lstatus--hero { height: 40px; padding: 0 16px; font-size: 14px; border-radius: 8px; }
+  .detail .hero__actions .lstatus--hero { border-radius: 999px; }
   .detail .detail__desc { font-size: 16px; line-height: 1.6; max-width: 720px; }
   .detail .row__track:has(> .epcard) { grid-auto-columns: 256px; gap: 12px; }
   .dabout { grid-template-columns: minmax(260px, 352px) minmax(0, 1fr); gap: 48px; }
@@ -3042,4 +3043,4 @@ html[data-search-pending] .search-page__bar::after {
   height: 42px; padding: 0 18px; font-size: 14px; border-radius: 999px; opacity: 1;
   background: transparent; border: 1px dashed rgba(255, 255, 255, 0.18); color: var(--muted); font-weight: 600;
 }
-@media (max-width: 640px) { .hero__actions .btn--disabled { height: 40px; border-radius: 8px; padding: 0 16px; } }
+@media (max-width: 640px) { .hero__actions .btn--disabled { height: 40px; padding: 0 16px; } }
