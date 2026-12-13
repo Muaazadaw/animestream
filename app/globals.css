@@ -2993,3 +2993,12 @@ html[data-search-pending] .search-page__bar::after {
   .pcard:hover .pcard__title { color: inherit; }
   .pcard:hover .pcard__img img { filter: none; }
 }
+
+/* Phone tab bar: items spread evenly across the bar, a quiet accent-tinted pill for the current page instead of a white block, and a calmer surface. */
+@media (max-width: 760px) {
+  .rail { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; align-items: center; justify-items: center; padding-left: 8px; padding-right: 8px; background: color-mix(in srgb, var(--bg) 92%, transparent); -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+  .rail__nav, .rail__bottom { display: contents; }
+  .rail__item { width: 56px; height: 38px; border-radius: 12px; }
+  .rail__item.is-active { background: color-mix(in srgb, var(--accent) 20%, transparent); color: var(--accent); }
+  .rail__item:not(.is-active) svg { filter: none; }
+}
