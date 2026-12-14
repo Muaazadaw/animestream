@@ -7,7 +7,7 @@ import { useEffect } from "react";
 // connection to their image servers doesn't leave the page full of broken pictures.
 // Listens at the document, so every <img> on every page is covered without touching each one.
 
-const HOSTS = new Set(["s4.anilist.co", "image.tmdb.org"]);
+const HOSTS = new Set(["s4.anilist.co", "image.tmdb.org", "artworks.thetvdb.com"]);
 // Manga sources' covers: the same retry, through the manga image route (it sends their Referer).
 const MANGA_HOST = /(^|\.)(?:sags2mobile|compsci88|mangakatana)\.com$/i;
 

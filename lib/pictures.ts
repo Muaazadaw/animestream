@@ -26,6 +26,8 @@ export function allowedPicture(url: URL): boolean {
   if (url.protocol !== "https:") return false;
   if (url.hostname === "s4.anilist.co") return url.pathname.startsWith("/file/anilistcdn/");
   if (url.hostname === "image.tmdb.org") return url.pathname.startsWith("/t/p/");
+  // TheTVDB's banners and title logos, which the hero uses when TMDB has no art for a show.
+  if (url.hostname === "artworks.thetvdb.com") return url.pathname.startsWith("/banners/");
   return false;
 }
 
@@ -53,7 +55,7 @@ export function looksLikePicture(bytes: Uint8Array, type: string): boolean {
 async function load(url: string): Promise<Picture> {
   const parsed = new URL(url);
   // AniList's image server answers 403 to Cloudflare Workers, so it goes through the relay
-  // (TMDB doesn't need it).
+  // (TMDB and TheTVDB don't need it).
   const res =
     parsed.hostname === "s4.anilist.co"
       ? await relayed(url, "", 12_000)

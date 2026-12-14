@@ -12,9 +12,9 @@ const BATCH = 12;
 /** The 5-minute picture cron warms a bigger slice: Redis reads, and relay fetches while healing. */
 export const PICTURE_CRON_BATCH = 30;
 
-function original(url: string | null | undefined): string | null {
+/** The original address behind an artwork URL (rewritten or not), or null when it isn't artwork. */
+export function artworkUrl(url: string | null | undefined): string | null {
   if (!url) return null;
-  if (url.startsWith("https://s4.anilist.co/")) return url;
   if (url.startsWith("/api/cover?u=")) {
     try {
       return new URL(url, "https://mayoi.co").searchParams.get("u");
@@ -22,6 +22,13 @@ function original(url: string | null | undefined): string | null {
       return null;
     }
   }
+  // A direct artwork address (an answer read before it was rewritten, or a card from a source that
+  // already points at the CDN). Only the addresses /api/cover serves, so nothing else is warmed.
+  if (url.startsWith("https://s4.anilist.co/file/anilistcdn/")) return url;
+  // TMDB's full-size backdrops are left direct (lib/images.ts), so warming one would fill Redis
+  // with a picture nothing asks this route for.
+  if (url.startsWith("https://image.tmdb.org/t/p/") && !url.startsWith("https://image.tmdb.org/t/p/original/")) return url;
+  if (url.startsWith("https://artworks.thetvdb.com/banners/")) return url;
   return null;
 }
 
@@ -44,7 +51,7 @@ export async function warmHomePictures(batch = BATCH): Promise<number> {
     ...new Set(
       cards
         .flatMap((m) => [m.coverImage.extraLarge, m.coverImage.large, m.bannerImage])
-        .map(original)
+        .map(artworkUrl)
         .filter((u): u is string => !!u),
     ),
   ];

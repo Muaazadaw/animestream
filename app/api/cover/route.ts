@@ -11,7 +11,8 @@ import { allowedPicture, picture, pictureKey, type Picture } from "@/lib/picture
 // - Redis (a month), shared by every location and Worker;
 // - the browser keeps it for a year, so repeat visits don't ask at all.
 //
-// Only AniList's artwork paths and TMDB's images are accepted, so this can't be pointed anywhere else.
+// Only AniList's artwork paths, TMDB's images and TheTVDB's banners are accepted, so this can't be
+// pointed anywhere else.
 
 const YEAR = "public, max-age=31536000, s-maxage=31536000, immutable";
 

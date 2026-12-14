@@ -6,7 +6,8 @@ import { airedEpisodes, getHome, plainText, titleOf } from "@/lib/anilist";
 import { cached } from "@/lib/cache";
 import { getDubEpisodes } from "@/lib/dub";
 import { getShowArt } from "@/lib/extras";
-import { warmHomePictures } from "./warm";
+import { picture } from "@/lib/pictures";
+import { artworkUrl, warmHomePictures } from "./warm";
 
 type Trending = Awaited<ReturnType<typeof getHome>>["trending"];
 
@@ -50,11 +51,20 @@ export function heroSlides(trending: Trending): Promise<HeroItem[]> {
   });
 }
 
-/** Fills the home page's caches (hero slides, the Dub list and a batch of row covers; the home data on the way), so a visit never waits for them. */
+/** Fills the home page's caches (hero slides and their pictures, the Dub list and a batch of row covers; the home data on the way), so a visit never waits for them. */
 export async function warmHome() {
   const home = await getHome();
+  const slides = await heroSlides(home.trending).catch(() => []);
+  // The hero's backdrop and title logo are the biggest pictures on the page. They go through
+  // /api/cover too, so warming them here means the first visitor in a location isn't the one
+  // waiting on TMDB or TheTVDB for the picture at the top of the screen.
+  const slidePictures = slides
+    .slice(0, 3)
+    .flatMap((s) => [s.banner, s.logo])
+    .map(artworkUrl)
+    .filter((u): u is string => !!u);
   await Promise.allSettled([
-    heroSlides(home.trending),
+    Promise.allSettled(slidePictures.map((u) => picture(u))),
     getDubEpisodes([...home.latest.map((l) => l.media), ...home.season, ...home.trending, ...home.topAiring]),
     // A few covers per run: the browser's own requests then find them already cached.
     warmHomePictures(),
