@@ -315,7 +315,13 @@ export default {
     if (event.cron === PICTURE_CRON) {
       if (env.AUTH_SECRET) {
         const req = new Request("https://mayoi.co/api/cover/warm", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
-        ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).catch(() => null));
+        // Logged so `wrangler tail` shows whether the warm-up ran, what it answered, and how many
+        // pictures it fetched — otherwise a broken secret would look like a quiet success.
+        ctx.waitUntil(
+          Promise.resolve(handler.fetch(req, env, ctx))
+            .then((res) => console.log(`[cron] cover warm answered ${res.status}`))
+            .catch((err) => console.error(`[cron] cover warm failed: ${err instanceof Error ? err.message : String(err)}`)),
+        );
       }
       return;
     }

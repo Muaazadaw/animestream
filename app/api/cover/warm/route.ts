@@ -21,5 +21,7 @@ export async function POST(req: Request) {
   if (!allowed(req.headers.get("x-cron-key"))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const started = Date.now();
   const warmed = await warmHomePictures(PICTURE_CRON_BATCH).catch(() => 0);
+  // Shows up in `wrangler tail`, so a scheduled run is visible without opening the site.
+  console.log(`[cover/warm] warmed ${warmed} pictures in ${Date.now() - started} ms`);
   return NextResponse.json({ ok: true, warmed, ms: Date.now() - started });
 }
