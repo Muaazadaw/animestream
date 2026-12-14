@@ -6,6 +6,7 @@ import { animotvslashHardSubProvider, animotvslashProvider } from "./animotvslas
 import { anipmProvider } from "./anipm";
 import { demoProvider } from "./demo";
 import { kickassanimeProvider } from "./kickassanime";
+import { previewProvider } from "./preview";
 import { reanimeHardSubProvider, reanimeProvider } from "./reanime";
 import { selfHostedProvider } from "./self-hosted";
 import { strmcxHardSubProvider, strmcxProvider } from "./strmcx";
@@ -41,6 +42,8 @@ const PROVIDERS: SourceProvider[] = [
   // other
   selfHostedProvider,
   demoProvider,
+  // Last resort for a show that has only just started: its trailer stands in for the episode.
+  previewProvider,
 ];
 
 export function enabledProviders() {
@@ -53,7 +56,7 @@ export function findProvider(id: string) {
 
 export function toAnimeRef(m: MediaDetail): AnimeRef {
   const titles = [...new Set([titleOf(m.title), m.title.english, m.title.romaji, m.title.native, ...(m.synonyms ?? [])].filter((t): t is string => !!t))];
-  return { id: m.id, title: titleOf(m.title), titles, totalEpisodes: m.episodes, airedEpisodes: airedEpisodes(m) };
+  return { id: m.id, title: titleOf(m.title), titles, totalEpisodes: m.episodes, airedEpisodes: airedEpisodes(m), ...(m.trailer?.site === "youtube" ? { trailer: m.trailer.id } : {}) };
 }
 
 export async function animeRef(id: number): Promise<AnimeRef | null> {

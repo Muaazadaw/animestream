@@ -527,7 +527,20 @@ export default function WatchClient({ anime, related, recommendations, providers
             </button>
           ) : null}
           {stream ? (
-            (playing ?? stream).sources[0]?.type === "embed" || (playerKind === "strmcx" && (playing ?? stream).sources[0]?.type !== "mp4") ? (
+            (playing ?? stream).sources[0]?.preview ? (
+              <div className="player player--embed">
+                <div className="player__host">
+                  <iframe
+                    src={(playing ?? stream).sources[0].url}
+                    title={`${anime.title} preview`}
+                    allow="autoplay; fullscreen; picture-in-picture; encrypted-media"
+                    allowFullScreen
+                    referrerPolicy="origin"
+                    sandbox="allow-scripts allow-same-origin allow-presentation"
+                  />
+                </div>
+              </div>
+            ) : (playing ?? stream).sources[0]?.type === "embed" || (playerKind === "strmcx" && (playing ?? stream).sources[0]?.type !== "mp4") ? (
               // Sun's own pages, or any HLS server's stream in strm.cx's player (MP4 servers, which stream
               // whole files through this site, play in Mayoi's own player instead).
               <EmbedPlayer

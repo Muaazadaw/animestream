@@ -12,6 +12,8 @@ export type AnimeRef = {
   totalEpisodes: number | null;
   /** Episodes that have aired so far. */
   airedEpisodes: number;
+  /** YouTube id of the show's trailer, when AniList has one. */
+  trailer?: string;
 };
 
 export type EpisodeInfo = {
@@ -37,6 +39,8 @@ export type StreamSource = {
    * two or more labelled sources the watch page shows a Server menu to pick between them.
    */
   label?: string;
+  /** A trailer / preview stood in for the episode (a plain YouTube embed, not a player that reports back). */
+  preview?: boolean;
   /** Subtitles burned into the video: the separate subtitle tracks are hidden for it. */
   hardSub?: boolean;
   /** The same HLS stream at its highest quality only, for the strm.cx player (set by /api/stream). */
