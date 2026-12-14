@@ -22,13 +22,19 @@ export function hasRedis(): boolean {
 
 let client: Redis | null = null;
 
+// Upstash's Node build sends every request with cache: "no-store", and one such fetch while `next build`
+// prerenders the home page turns it into a page rendered on every visit (and slows the build past its
+// 60 s limit). During the build only, ask for the platform default instead; at run time nothing changes
+// (the Worker uses Upstash's Cloudflare build, which sets no cache mode).
+const buildOptions = process.env.NEXT_PHASE === "phase-production-build" ? { cache: "default" as RequestCache } : {};
+
 /** The shared Redis client. Throws when the credentials aren't configured. */
 export function redisClient(): Redis {
   if (client) return client;
   const creds = credentials();
   if (!creds) throw new Error("UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN are not set");
   // Commands issued in the same tick are batched into one HTTP request.
-  client = new Redis({ ...creds, enableAutoPipelining: true });
+  client = new Redis({ ...creds, enableAutoPipelining: true, ...buildOptions });
   return client;
 }
 
@@ -43,5 +49,5 @@ export function cacheClient(): Redis {
   const url = process.env.CACHE_REDIS_REST_URL;
   const token = process.env.CACHE_REDIS_REST_TOKEN;
   if (!url || !token) return redisClient();
-  return (cacheClientInstance ??= new Redis({ url, token, enableAutoPipelining: true }));
+  return (cacheClientInstance ??= new Redis({ url, token, enableAutoPipelining: true, ...buildOptions }));
 }
