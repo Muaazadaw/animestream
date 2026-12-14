@@ -347,7 +347,9 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const markRead = () => {
     if (marked.current || number === "?") return;
     marked.current = true;
-    markChapterRead({ ...manga, chapters: manga.chapters }, parseFloat(number));
+    // AniList counts a decimal chapter (10.5) as a chapter of its own, so progress is how many chapters
+    // are up to this one in the list when that's more than its number (it can pass the total).
+    markChapterRead({ ...manga, chapters: manga.chapters }, parseFloat(number), index + 1);
   };
   useEffect(() => {
     if (!strip || !data || !endRef.current) return;

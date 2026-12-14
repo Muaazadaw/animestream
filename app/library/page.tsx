@@ -220,8 +220,7 @@ export default function LibraryPage() {
       const m = typeof e.id === "number" ? info[e.id] : undefined;
       if (kind && (kind === "MANGA") !== isManga(e)) return false;
       if (type && (m?.format ?? e.format) !== type) return false;
-      // Entries whose release status isn't known (not loaded yet, or from a source without one) stay.
-      if (airing && m?.status && m.status !== airing) return false;
+      if (airing && m?.status !== airing) return false;
       if (term && !e.title.toLowerCase().includes(term)) return false;
       return true;
     });
@@ -413,6 +412,8 @@ export default function LibraryPage() {
                 const m = typeof e.id === "number" ? info[e.id] : undefined;
                 const manga = isManga(e);
                 const eps = manga ? e.chapters : (m?.episodes ?? e.episodes);
+                // The card shows at most the total; the stored count can be higher (decimal chapters count on AniList).
+                const progress = eps ? Math.min(e.progress, eps) : e.progress;
                 return (
                   <Link key={e.id} href={manga ? `/manga/${e.id}` : `/anime/${e.id}`} className="lcard">
                     <span className="lcard__img">
@@ -423,9 +424,9 @@ export default function LibraryPage() {
                           <Icon name="heart" size={12} />
                         </span>
                       ) : null}
-                      {e.progress && eps ? (
+                      {progress && eps ? (
                         <span className="progress">
-                          <span style={{ width: `${Math.min(100, (e.progress / eps) * 100)}%` }} />
+                          <span style={{ width: `${Math.min(100, (progress / eps) * 100)}%` }} />
                         </span>
                       ) : null}
                     </span>
@@ -436,9 +437,9 @@ export default function LibraryPage() {
                     <span className="chips">
                       {m?.format ?? e.format ? <span>{formatLabel({ format: m?.format ?? e.format, countryOfOrigin: m?.countryOfOrigin ?? e.countryOfOrigin })}</span> : null}
                       {m?.seasonYear ? <span>{m.seasonYear}</span> : null}
-                      {eps || (manga && e.progress) ? (
+                      {eps || (manga && progress) ? (
                         <span>
-                          {manga ? "Ch. " : <Icon name="cc" size={11} />} {e.progress ? `${e.progress}${eps ? "/" : ""}` : ""}
+                          {manga ? "Ch. " : <Icon name="cc" size={11} />} {progress ? `${progress}${eps ? "/" : ""}` : ""}
                           {eps ?? ""}
                         </span>
                       ) : null}

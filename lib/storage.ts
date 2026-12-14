@@ -125,8 +125,8 @@ export function saveProgress(entry: Omit<HistoryEntry, "updatedAt">) {
   // Finishing an episode moves the show along in the viewer's list.
   if (prefs.autoSyncList && isWatched(entry.time, entry.duration)) {
     const cur = getLists()[entry.id];
-    // Only shows being watched (or not in a list yet) move along; Planning/Paused etc. are left alone.
-    const tracking = !cur || cur.status === "CURRENT" || cur.status === "REPEATING";
+    // Only shows already in the list and being watched move along; nothing is added on its own, and Planning/Paused etc. are left alone.
+    const tracking = !!cur && (cur.status === "CURRENT" || cur.status === "REPEATING");
     if (tracking && (!cur || cur.progress < entry.episode)) {
       const done = !!entry.episodes && entry.episode >= entry.episodes;
       setListEntry({
@@ -193,17 +193,19 @@ export function setListEntry(entry: Omit<ListEntry, "updatedAt">) {
 }
 
 /**
- * Record that a manga chapter was read: moves list progress forward (never back)
+ * Record that a manga chapter was read: moves progress forward (never back) for a manga already in the list
  * and marks it Reading, or Completed at the last chapter. Pushed to AniList if linked.
  */
-export function markChapterRead(manga: SavedAnime, chapter: number) {
+export function markChapterRead(manga: SavedAnime, chapter: number, counted = 0) {
   const prefs = getPrefs();
   if (prefs.pauseHistory || !prefs.autoSyncList || !Number.isFinite(chapter)) return;
-  const n = Math.floor(chapter);
+  // Progress counts every chapter read (decimals too); finishing is judged by the chapter's own number.
+  const n = Math.floor(Math.max(chapter, counted));
   const cur = getLists()[manga.id];
-  if (cur && cur.progress >= n) return;
-  if (cur && cur.status !== "CURRENT" && cur.status !== "REPEATING" && cur.status !== "PLANNING") return;
-  const done = !!manga.chapters && n >= manga.chapters;
+  // Reading something that isn't in the list doesn't add it.
+  if (!cur || cur.progress >= n) return;
+  if (cur.status !== "CURRENT" && cur.status !== "REPEATING" && cur.status !== "PLANNING") return;
+  const done = !!manga.chapters && Math.floor(chapter) >= manga.chapters;
   setListEntry({
     ...manga,
     type: "MANGA",

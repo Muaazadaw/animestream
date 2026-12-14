@@ -1,0 +1,170 @@
+"use client";
+
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { Icon } from "@/components/Menu";
+
+// The one carousel behaviour every horizontal row of cards uses (Row, the manga shelves, the episode strip).
+//
+//  - Fit: on screens wider than a phone the row shows a whole number of cards. The number comes from the row's own
+//    card size (--card-target on its track), so a row of big cards shows fewer than a row of small ones, and no card
+//    is ever cut at rest. Phones keep free touch scrolling.
+//  - Pages: the arrows move one page of whole cards with a fixed 420 ms ease-in-out slide. Clicking again while it
+//    slides carries on from where the last click was going, so fast clicking never jumps back or stalls.
+//  - Edges: arrows grey out at both ends, and hide when everything fits. data-start / data-end drive the edge fade
+//    that phones use.
+
+const SLIDE_MS = 420;
+/** Below this width the row is a plain touch scroller. */
+const FIT_FROM = 641;
+const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+export function useShelf(resetKey?: unknown) {
+  const ref = useRef<HTMLDivElement | null>(null);
+  // The track can mount late (a shelf that waits for data), so it is tracked as state too.
+  const [node, setNode] = useState<HTMLDivElement | null>(null);
+  const attach = useCallback((n: HTMLDivElement | null) => {
+    ref.current = n;
+    setNode(n);
+  }, []);
+  const [edge, setEdge] = useState({ start: true, end: true });
+  const slide = useRef<{ raf: number; target: number }>({ raf: 0, target: 0 });
+
+  const measure = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.scrollLeft < 4;
+    const end = el.scrollLeft + el.clientWidth >= el.scrollWidth - 4;
+    setEdge((e) => (e.start === start && e.end === end ? e : { start, end }));
+  }, []);
+
+  const stop = useCallback(() => {
+    const el = ref.current;
+    cancelAnimationFrame(slide.current.raf);
+    slide.current.raf = 0;
+    if (el) el.style.scrollSnapType = "";
+  }, []);
+
+  /** Cards on a page: as many whole cards as the track's width holds at this row's card size. */
+  const fit = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const cs = getComputedStyle(el);
+    const width = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight);
+    const target = parseFloat(cs.getPropertyValue("--card-target"));
+    const gap = parseFloat(cs.columnGap) || 16;
+    if (innerWidth < FIT_FROM || !target || width <= 0) {
+      el.removeAttribute("data-fit");
+      el.style.removeProperty("--n");
+      return;
+    }
+    const n = Math.min(12, Math.max(2, Math.round((width + gap) / (target + gap))));
+    el.style.setProperty("--n", String(n));
+    el.style.setProperty("--g", `${gap}px`);
+    el.dataset.fit = "";
+  }, []);
+
+  useLayoutEffect(() => {
+    const el = node;
+    if (!el) return;
+    let width = el.clientWidth;
+    const refit = () => {
+      fit();
+      // A new card width moves every card: put the row back on a card edge.
+      const [a, b] = [el.children[0] as HTMLElement | undefined, el.children[1] as HTMLElement | undefined];
+      if (a && b && el.clientWidth !== width) {
+        el.scrollLeft = Math.round(el.scrollLeft / (b.offsetLeft - a.offsetLeft)) * (b.offsetLeft - a.offsetLeft);
+      }
+      width = el.clientWidth;
+      measure();
+    };
+    refit();
+    const ro = new ResizeObserver(refit);
+    ro.observe(el);
+    // Cards added or swapped (a filter, a tab) change what scrolls.
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true });
+    return () => {
+      ro.disconnect();
+      mo.disconnect();
+      stop();
+    };
+  }, [node, fit, measure, stop]);
+
+  // A new set of cards (another tab) starts from the left.
+  useEffect(() => {
+    stop();
+    ref.current?.scrollTo({ left: 0 });
+    measure();
+  }, [resetKey, stop, measure]);
+
+  const go = useCallback(
+    (dir: 1 | -1) => {
+      const el = ref.current;
+      const [a, b] = [el?.children[0] as HTMLElement | undefined, el?.children[1] as HTMLElement | undefined];
+      if (!el || !a || !b) return;
+      const pitch = b.offsetLeft - a.offsetLeft;
+      const gap = parseFloat(getComputedStyle(el).columnGap) || 0;
+      // The fitted count when there is one (a width like 874.6 must not round a page down a card).
+      const page = Number(el.style.getPropertyValue("--n")) || Math.max(1, Math.floor((el.clientWidth + gap) / pitch + 0.05));
+      const max = el.scrollWidth - el.clientWidth;
+      // From where the slide in progress is heading, so clicks add up.
+      const from = slide.current.raf ? slide.current.target : el.scrollLeft;
+      const target = Math.max(0, Math.min(max, (Math.round(from / pitch) + dir * page) * pitch));
+      if (Math.abs(target - el.scrollLeft) < 1) return;
+
+      cancelAnimationFrame(slide.current.raf);
+      slide.current.target = target;
+      const start = el.scrollLeft;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.scrollLeft = target;
+        slide.current.raf = 0;
+        measure();
+        return;
+      }
+      el.style.scrollSnapType = "none"; // snapping would fight the slide
+      const t0 = performance.now();
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - t0) / SLIDE_MS);
+        el.scrollLeft = start + (target - start) * easeInOutCubic(t);
+        measure(); // the arrows follow the slide itself, not only scroll events
+        if (t < 1) slide.current.raf = requestAnimationFrame(frame);
+        else {
+          slide.current.raf = 0;
+          el.style.scrollSnapType = "";
+        }
+      };
+      slide.current.raf = requestAnimationFrame(frame);
+    },
+    [measure],
+  );
+
+  return {
+    edge,
+    go,
+    /** Spread onto the scrolling track. */
+    props: {
+      ref: attach,
+      onScroll: measure,
+      // Touching or wheeling the row takes over from a slide in progress.
+      onPointerDown: stop,
+      onWheel: stop,
+      "data-start": edge.start,
+      "data-end": edge.end,
+    },
+  };
+}
+
+/** The previous / next pill, the same on every row; hidden (but keeping its space) when all cards fit. */
+export function ShelfArrows({ shelf }: { shelf: ReturnType<typeof useShelf> }) {
+  const idle = shelf.edge.start && shelf.edge.end;
+  return (
+    <div className="pager-pill shelf__arrows" data-idle={idle}>
+      <button onClick={() => shelf.go(-1)} aria-label="Previous cards" disabled={shelf.edge.start}>
+        <Icon name="prev" size={14} />
+      </button>
+      <button onClick={() => shelf.go(1)} aria-label="Next cards" disabled={shelf.edge.end}>
+        <Icon name="next" size={14} />
+      </button>
+    </div>
+  );
+}

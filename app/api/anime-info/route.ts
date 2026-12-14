@@ -67,7 +67,7 @@ export async function POST(req: Request) {
       const data = await anilist<{ media: { media: AnimeInfo[] }; aired: { airingSchedules: AiredEpisode[] } }>(
         `query ($ids: [Int], $from: Int, $to: Int) {
           media: Page(perPage: 50) {
-            media(id_in: $ids, type: ANIME) {
+            media(id_in: $ids) {
               id ${TITLE} coverImage { large } bannerImage format countryOfOrigin status episodes seasonYear averageScore
               nextAiringEpisode { episode airingAt }
               relations { edges { relationType node {

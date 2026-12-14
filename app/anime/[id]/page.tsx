@@ -296,7 +296,7 @@ export default async function AnimePage({ params }: Props) {
         </Suspense>
 
         {relations.length > 0 ? (
-          <Row title="Related">
+          <Row title="Related" size="sm">
             {relations.map((r) => (
               <AnimeCard key={r.node.id} anime={r.node} badge={prettyEnum(r.relationType)} />
             ))}
@@ -304,7 +304,7 @@ export default async function AnimePage({ params }: Props) {
         ) : null}
 
         {recs.length > 0 ? (
-          <Row title="More like this">
+          <Row title="More like this" size="sm">
             {recs.map((r) => (
               <AnimeCard key={r.id} anime={r} />
             ))}

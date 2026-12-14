@@ -75,7 +75,7 @@ async function HomeRows() {
         </aside>
       </div>
 
-      <Row title={`Popular this season · ${home.seasonLabel}`} href="/trending">
+      <Row title={`Popular this season · ${home.seasonLabel}`} href="/trending" size="md">
         {home.season.map((m) => (
           <AnimeCard
             key={m.id}
@@ -84,12 +84,12 @@ async function HomeRows() {
           />
         ))}
       </Row>
-      <Row title="Upcoming next season" href="/search?status=NOT_YET_RELEASED">
+      <Row title="Upcoming next season" href="/search?status=NOT_YET_RELEASED" size="sm">
         {home.upcoming.map((m) => (
           <AnimeCard key={m.id} anime={m} badge="Soon" />
         ))}
       </Row>
-      <Row title="Top Rated" href="/search?sort=SCORE_DESC">
+      <Row title="Top Rated" href="/search?sort=SCORE_DESC" size="lg">
         {home.top.map((m, i) => (
           <AnimeCard key={m.id} anime={m} badge={`#${i + 1}`} />
         ))}

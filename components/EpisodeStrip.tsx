@@ -1,9 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { getHistory, getLists, getPrefs, onPrefsChange, setPrefs, STORAGE_EVENT } from "@/lib/storage";
 import { Icon } from "./Menu";
+import { ShelfArrows, useShelf } from "./Shelf";
 
 export type StripEpisode = { number: number; title: string | null; image: string | null; date: string | null; length?: number | null };
 
@@ -14,7 +15,6 @@ export type StripEpisode = { number: number; title: string | null; image: string
  * same one the watch page uses.
  */
 export default function EpisodeStrip({ animeId, duration, episodes }: { animeId: number; duration: number | null; episodes: StripEpisode[] }) {
-  const ref = useRef<HTMLDivElement>(null);
   // Until mounted nothing is known about the viewer, so everything starts hidden (no flash of spoilers).
   const [hide, setHide] = useState(true);
   const [reached, setReached] = useState(0);
@@ -34,7 +34,7 @@ export default function EpisodeStrip({ animeId, duration, episodes }: { animeId:
     };
   }, [animeId]);
 
-  const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: "smooth" });
+  const shelf = useShelf();
 
   return (
     <section className="row">
@@ -52,15 +52,10 @@ export default function EpisodeStrip({ animeId, duration, episodes }: { animeId:
           <Link href={`/watch/${animeId}`} className="row__more">
             View all
           </Link>
-          <button className="icon-btn" onClick={() => scroll(-1)} aria-label="Scroll left">
-            ‹
-          </button>
-          <button className="icon-btn" onClick={() => scroll(1)} aria-label="Scroll right">
-            ›
-          </button>
+          <ShelfArrows shelf={shelf} />
         </div>
       </div>
-      <div className="row__track" ref={ref}>
+      <div className="row__track" {...shelf.props}>
         {episodes.map((e) => {
           const spoiler = hide && e.number > reached;
           return (

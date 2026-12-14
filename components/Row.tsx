@@ -1,11 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useRef } from "react";
+import { ShelfArrows, useShelf } from "./Shelf";
 
-export default function Row({ title, href, children }: { title: string; href?: string; children: React.ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  const scroll = (dir: number) => ref.current?.scrollBy({ left: dir * ref.current.clientWidth * 0.85, behavior: "smooth" });
+/** `size` is the card width this row aims for (sm 140, md 175, lg 210 px): rows differ in how many cards they show. */
+export default function Row({ title, href, size = "md", children }: { title: string; href?: string; size?: "sm" | "md" | "lg"; children: React.ReactNode }) {
+  const shelf = useShelf();
 
   return (
     <section className="row">
@@ -17,15 +17,10 @@ export default function Row({ title, href, children }: { title: string; href?: s
               View all
             </Link>
           ) : null}
-          <button className="icon-btn" onClick={() => scroll(-1)} aria-label="Scroll left">
-            ‹
-          </button>
-          <button className="icon-btn" onClick={() => scroll(1)} aria-label="Scroll right">
-            ›
-          </button>
+          <ShelfArrows shelf={shelf} />
         </div>
       </div>
-      <div className="row__track" ref={ref}>
+      <div className="row__track" data-size={size} {...shelf.props}>
         {children}
       </div>
     </section>

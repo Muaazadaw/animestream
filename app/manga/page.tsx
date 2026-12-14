@@ -32,7 +32,7 @@ export default async function MangaHomePage() {
           { id: "new", label: "New", items: home.fresh },
         ]}
       />
-      <Row title="Publishing now" href="/search?type=manga&status=RELEASING">
+      <Row title="Publishing now" href="/search?type=manga&status=RELEASING" size="md">
         {home.releasing.map((m) => (
           <AnimeCard key={m.id} anime={m} />
         ))}

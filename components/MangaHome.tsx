@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { formatLabel, statusDot, titleOf, type MediaCard } from "@/lib/anilist";
 import { getLists, STORAGE_EVENT, type ListEntry } from "@/lib/storage";
 import type { FeedCard } from "@/lib/manga/mangabuddy";
 import { isManga } from "@/lib/state";
 import Cover from "./Cover";
 import { Icon } from "./Menu";
+import { ShelfArrows, useShelf } from "./Shelf";
 
 function ago(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -69,6 +70,7 @@ function hideReading(id: ListEntry["id"]) {
 /** Manga in your list that you're reading, with your place in each. */
 export function ContinueReading() {
   const [items, setItems] = useState<ListEntry[]>([]);
+  const shelf = useShelf();
   useEffect(() => {
     const sync = () => {
       const hidden = hiddenReading();
@@ -92,11 +94,14 @@ export function ContinueReading() {
           <h2>Continue Reading</h2>
           <span>From your list</span>
         </div>
-        <Link href="/library" className="row__more">
-          My List
-        </Link>
+        <div className="row__tools">
+          <Link href="/library" className="row__more">
+            My List
+          </Link>
+          <ShelfArrows shelf={shelf} />
+        </div>
       </div>
-      <div className="mshelf__track">
+      <div className="mshelf__track" data-size="sm" {...shelf.props}>
         {items.map((l) => (
           <Link key={l.id} href={`/manga/${l.id}`} className="pcard">
             <span className="pcard__img">
@@ -137,6 +142,7 @@ export function ContinueReading() {
 export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items: MediaCard[] }[] }) {
   const [tab, setTab] = useState(tabs[0]?.id);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
+  const shelf = useShelf(current.id);
   return (
     <section className="mshelf">
       <div className="row__head">
@@ -144,15 +150,18 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
           <h2>{current.label}</h2>
           <span>Right now on AniList</span>
         </div>
-        <div className="mtabs">
-          {tabs.map((t) => (
-            <button key={t.id} className={t.id === current.id ? "is-active" : ""} onClick={() => setTab(t.id)}>
-              {t.label}
-            </button>
-          ))}
+        <div className="row__tools">
+          <div className="mtabs">
+            {tabs.map((t) => (
+              <button key={t.id} className={t.id === current.id ? "is-active" : ""} onClick={() => setTab(t.id)}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <ShelfArrows shelf={shelf} />
         </div>
       </div>
-      <div className="mshelf__track">
+      <div className="mshelf__track" data-size="md" {...shelf.props}>
         {current.items.map((m) => (
           <MangaPoster
             key={m.id}
@@ -190,32 +199,10 @@ const PERIODS = [
   { id: "month", label: "Month" },
 ] as const;
 
-/** Trending for the day, week or month, scrolled with the arrows. */
+/** Trending for the day, week or month, slid with the arrows. */
 export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[number]["id"], FeedCard[]> }) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("day");
-  const track = useRef<HTMLDivElement>(null);
-  // Which sides still have posters off screen: the arrows grey out at the ends and the edges fade where a poster is cut.
-  const [edge, setEdge] = useState({ start: true, end: false });
-  const measure = () => {
-    const el = track.current;
-    if (el) setEdge({ start: el.scrollLeft < 4, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 4 });
-  };
-  // A page is a whole number of posters, so each stop lines a poster up at the left edge.
-  const scroll = (dir: 1 | -1) => {
-    const el = track.current;
-    const [a, b] = [el?.children[0] as HTMLElement | undefined, el?.children[1] as HTMLElement | undefined];
-    if (!el || !a || !b) return;
-    const pitch = b.offsetLeft - a.offsetLeft;
-    el.scrollBy({ left: dir * Math.max(1, Math.floor(el.clientWidth / pitch)) * pitch, behavior: "smooth" });
-  };
-  useEffect(() => {
-    measure();
-    window.addEventListener("resize", measure);
-    return () => window.removeEventListener("resize", measure);
-  }, [period]);
-  useEffect(() => {
-    track.current?.scrollTo({ left: 0 });
-  }, [period]);
+  const shelf = useShelf(period);
   return (
     <section className="mshelf">
       <div className="row__head">
@@ -231,17 +218,10 @@ export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[nu
               </button>
             ))}
           </div>
-          <div className="pager-pill">
-            <button onClick={() => scroll(-1)} aria-label="Scroll back" disabled={edge.start}>
-              <Icon name="prev" size={14} />
-            </button>
-            <button onClick={() => scroll(1)} aria-label="Scroll on" disabled={edge.end}>
-              <Icon name="next" size={14} />
-            </button>
-          </div>
+          <ShelfArrows shelf={shelf} />
         </div>
       </div>
-      <div className="mshelf__track" ref={track} onScroll={measure} data-start={edge.start} data-end={edge.end}>
+      <div className="mshelf__track" data-size="lg" {...shelf.props}>
         {periods[period].map((c) => (
           <FeedPoster key={c.key} c={c} />
         ))}
