@@ -3055,28 +3055,12 @@ html[data-search-pending] .search-page__bar::after {
 .sidetabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: 2px; }
 .sidetabs button.is-active span { opacity: 0.85; }
 
-/* Recommendations / Related: the pink pill slides to the chosen tab, and the rows swoop in from that side one after another. */
+/* Recommendations / Related: the pink pill marks the chosen tab (no sliding, rows appear at once). */
 .sidetabs { position: relative; isolation: isolate; }
 .sidetabs::before {
   content: ""; position: absolute; z-index: -1; top: 3px; bottom: 3px; left: 3px; border-radius: 999px; background: var(--accent);
   width: calc((100% - 6px - (var(--n) - 1) * 4px) / var(--n));
   transform: translateX(calc(var(--i) * (100% + 4px)));
-  transition: transform 0.45s cubic-bezier(0.3, 1.25, 0.4, 1);
   box-shadow: 0 6px 18px -6px color-mix(in srgb, var(--accent) 70%, transparent);
 }
 .sidetabs button.is-active { background: none; }
-.sidelist__items .sidelist__item {
-  animation: side-in 0.55s cubic-bezier(0.2, 0.9, 0.25, 1) both;
-  animation-delay: calc(var(--k) * 60ms);
-}
-.sidelist__items .sidelist__bg { animation: side-bg 0.9s ease-out both; animation-delay: calc(var(--k) * 60ms + 150ms); }
-@keyframes side-in {
-  from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 34px)) scale(0.96); filter: blur(6px); }
-  60% { filter: blur(0); }
-  to { opacity: 1; transform: none; filter: none; }
-}
-@keyframes side-bg { from { opacity: 0; transform: translateX(calc(var(--dir, 1) * 40px)); } to { opacity: 0.18; transform: none; } }
-@media (prefers-reduced-motion: reduce) {
-  .sidetabs::before { transition: none; }
-  .sidelist__items .sidelist__item, .sidelist__items .sidelist__bg { animation: none; }
-}
