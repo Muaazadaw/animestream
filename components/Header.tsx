@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { flushSync } from "react-dom";
@@ -11,8 +12,11 @@ import { openSettings } from "@/lib/settings-modal";
 import AccountMenu from "./AccountMenu";
 import { LogoMark } from "./Logo";
 import { Icon } from "./Menu";
-import PickForMe from "./PickForMe";
-import SearchSuggestions from "./SearchSuggestions";
+
+// Both appear only on interaction (focusing the search box / opening the manga header), so they
+// stay out of the script the header needs to paint.
+const PickForMe = dynamic(() => import("./PickForMe"), { ssr: false });
+const SearchSuggestions = dynamic(() => import("./SearchSuggestions"), { ssr: false });
 
 const NAV = [
   { href: "/", label: "Home", icon: "home" },
@@ -51,6 +55,8 @@ export default function Header() {
   const [scrolled, setScrolled] = useState(false);
   // Phones: the search field opens over the top bar when you tap the icon.
   const [searchOpen, setSearchOpen] = useState(false);
+  // Suggestions (and their script) are asked for on the first focus, not with the page.
+  const [suggest, setSuggest] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
 
   // "/" jumps to the search bar (unless you're already typing somewhere).
@@ -139,6 +145,7 @@ export default function Header() {
             href="/settings"
             className={`rail__item ${active("/settings") ? "is-active" : ""}`}
             title="Settings"
+            prefetch={false}
             onClick={(e) => (e.preventDefault(), openSettings("profile"))}
           >
             <Icon name="gear" size={20} />
@@ -181,6 +188,7 @@ export default function Header() {
             onChange={(e) => setQ(e.target.value)}
             placeholder={manga ? "Search manga…" : "Search anime…"}
             aria-label={manga ? "Search manga" : "Search anime"}
+            onFocus={() => setSuggest(true)}
             onBlur={(e) => !e.currentTarget.value && setSearchOpen(false)}
             onKeyDown={(e) => e.key === "Escape" && (setSearchOpen(false), e.currentTarget.blur())}
           />
@@ -193,7 +201,9 @@ export default function Header() {
           <button type="button" className="search__close" aria-label="Close search" onClick={() => (setQ(""), setSearchOpen(false))}>
             <Icon name="close" size={17} />
           </button>
-          <SearchSuggestions q={q} manga={manga} onPick={() => (setQ(""), setSearchOpen(false), searchRef.current?.blur())} />
+          {suggest ? (
+            <SearchSuggestions q={q} manga={manga} onPick={() => (setQ(""), setSearchOpen(false), searchRef.current?.blur())} />
+          ) : null}
         </form>
         <AccountMenu />
       </header>

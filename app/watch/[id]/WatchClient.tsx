@@ -1,12 +1,10 @@
 "use client";
 
 import Link from "next/link";
+import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
 import Menu, { Icon, MenuItem } from "@/components/Menu";
-import ArtPlayerView from "@/components/ArtPlayerView";
 import CommunityComments, { TIMESTAMP_EVENT } from "@/components/CommunityComments";
-import EmbedPlayer from "@/components/EmbedPlayer";
-import Player from "@/components/Player";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
 import ListStatusButton from "@/components/ListStatusButton";
@@ -33,6 +31,17 @@ import {
 
 import { followFullscreenOrientation } from "@/lib/orientation";
 import type { Season, WireProvider } from "@/lib/watch-data";
+
+// The three players carry hls.js / Plyr / ArtPlayer and are the page's heaviest scripts. Each is
+// fetched only when a stream is actually about to play (WatchGate starts the one the viewer picked
+// while the page's shell is on screen), so opening the page paints immediately.
+const Player = dynamic(() => import("@/components/Player"), { ssr: false, loading: PlayerPending });
+const ArtPlayerView = dynamic(() => import("@/components/ArtPlayerView"), { ssr: false, loading: PlayerPending });
+const EmbedPlayer = dynamic(() => import("@/components/EmbedPlayer"), { ssr: false, loading: PlayerPending });
+
+function PlayerPending() {
+  return <div className="player player--placeholder" aria-busy="true" />;
+}
 
 export type { Season, WireProvider };
 

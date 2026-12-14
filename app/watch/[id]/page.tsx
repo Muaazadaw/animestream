@@ -15,8 +15,9 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const id = Number((await params).id);
   if (!Number.isInteger(id)) return {};
   // A busy AniList must not hold the page open: the page below is a shell that loads in the
-  // browser, so it can start painting without the title.
-  const m = await raceTimeout(getAnime(id), 2500, "watch metadata");
+  // browser, so it can start painting without the title. (The title is only the tab's wording;
+  // the show's name is in the page itself once the browser has it.)
+  const m = await raceTimeout(getAnime(id), 1200, "watch metadata");
   return m ? { title: `Watch ${titleOf(m.title)}` } : {};
 }
 
@@ -37,7 +38,7 @@ export default async function WatchPage({ params, searchParams }: Props) {
       const art = await getShowArt(m).catch(() => null);
       return { title: titleOf(m.title), backdrop: art?.backdrop ?? m.bannerImage ?? m.coverImage.extraLarge ?? null, logo: art?.logo ?? null };
     })(),
-    1500,
+    900,
     "watch shell",
   );
 

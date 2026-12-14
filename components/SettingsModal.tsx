@@ -1,9 +1,16 @@
 "use client";
 
 import { usePathname } from "next/navigation";
+import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { OPEN_SETTINGS_EVENT, type SettingsSection } from "@/lib/settings-modal";
-import SettingsPanel from "./SettingsPanel";
+
+// The panel is the site's biggest script (every settings section). It's only needed once the
+// gear is pressed, so it loads then, not with the page.
+const SettingsPanel = dynamic(() => import("./SettingsPanel"), {
+  ssr: false,
+  loading: () => <div className="skel" style={{ width: "min(720px, 92vw)", height: "min(70vh, 560px)", borderRadius: 16 }} />,
+});
 
 /** Settings as a pop-up over the current page; opened with openSettings(). */
 export default function SettingsModal() {

@@ -1,15 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { Geist, Roboto } from "next/font/google";
-import AppearanceClient from "@/components/AppearanceClient";
 import FooterLinks from "@/components/FooterLinks";
-import ImageRescue from "@/components/ImageRescue";
-import SelectMenu from "@/components/SelectMenu";
-import PwaClient from "@/components/PwaClient";
 import Header from "@/components/Header";
 import ListEditor from "@/components/ListEditor";
 import SettingsModal from "@/components/SettingsModal";
-import SyncClient from "@/components/SyncClient";
+import SiteChrome from "@/components/SiteChrome";
 import { APPEARANCE_SCRIPT } from "@/lib/appearance";
+import { CHANGELOG } from "@/lib/changelog";
 import { DEVICE_SCRIPT } from "@/lib/device";
 import { UPDATED, UPDATES, VERSION } from "@/lib/version";
 import "./globals.css";
@@ -35,6 +32,8 @@ const captionFont = Roboto({ subsets: ["latin"], weight: ["700"], variable: "--f
 const controlsFont = Geist({ subsets: ["latin"], variable: "--font-controls", display: "swap" });
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
+  // Only the newest entry is shown; passing it down keeps the whole changelog out of every page's script.
+  const latest = CHANGELOG[0] ?? null;
   return (
     <html lang="en" suppressHydrationWarning>
       <head>
@@ -43,17 +42,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: DEVICE_SCRIPT }} />
       </head>
       <body className={`${captionFont.variable} ${controlsFont.variable}`}>
-        <SyncClient />
-        <ImageRescue />
-        <SelectMenu />
-        <AppearanceClient />
-        <PwaClient />
+        <SiteChrome />
         <SettingsModal />
         <ListEditor />
         <Header />
         <main>{children}</main>
         <footer className="footer">
-          <FooterLinks />
+          <FooterLinks latest={latest} />
           <p>Copyright Mayoi. All rights reserved.</p>
           <p className="footer__credits">
             Data from <a href="https://anilist.co" target="_blank" rel="noreferrer">AniList</a> and artwork from{" "}

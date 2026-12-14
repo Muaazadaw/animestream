@@ -99,7 +99,8 @@ export default function Hero({ items }: { items: HeroItem[] }) {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  });
+    // Re-registered only when the slide (or the number of slides) changes, not on every hover.
+  }, [i, count]);
 
   useEffect(() => {
     const sync = () => setListed(new Set(Object.keys(getLists()).map(Number)));
@@ -192,8 +193,11 @@ export default function Hero({ items }: { items: HeroItem[] }) {
         return (
           <div key={it.id} className={`hero__content ${n === i ? "is-active" : ""}`} aria-hidden={n !== i}>
             {it.logo ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img className="hero__logo" src={it.logo} alt={it.title} draggable={false} />
+              // Like the backdrops: only this slide's and its neighbours' logos are fetched, not all ten at once.
+              seen.has(n) ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img className="hero__logo" src={it.logo} alt={it.title} draggable={false} />
+              ) : null
             ) : (
               <h1>{it.title}</h1>
             )}
@@ -204,10 +208,10 @@ export default function Hero({ items }: { items: HeroItem[] }) {
             </div>
             <p className="hero__desc">{it.description}</p>
             <div className="hero__actions">
-              <Link href={`/watch/${it.id}`} className="hbtn hbtn--white" draggable={false}>
+              <Link href={`/watch/${it.id}`} className="hbtn hbtn--white" draggable={false} prefetch={n === i}>
                 <Icon name="play" size={15} /> Watch Now
               </Link>
-              <Link href={`/anime/${it.id}`} className="hbtn" draggable={false}>
+              <Link href={`/anime/${it.id}`} className="hbtn" draggable={false} prefetch={n === i}>
                 <Icon name="info" size={16} /> Details
               </Link>
               <button

@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import WatchShell from "@/components/WatchShell";
+import { getPlayerKind } from "@/lib/player-choice";
 import { loadWatchData, loadWatchServers } from "@/lib/watch-client";
 import type { WatchData, WireProvider } from "@/lib/watch-data";
 import WatchClient from "./WatchClient";
@@ -43,6 +44,19 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
   const [data, setData] = useState<WatchData | null>(null);
   const [state, setState] = useState<"loading" | "slow" | "busy" | "missing">("loading");
   const [attempt, setAttempt] = useState(0);
+
+  // The player's script (hls.js / Plyr / ArtPlayer) is the page's biggest download. Start it while
+  // the shell is on screen and the servers are being asked, so it's usually already here when the
+  // stream arrives — instead of making the viewer wait for it at that moment.
+  useEffect(() => {
+    const t = setTimeout(() => {
+      const kind = getPlayerKind();
+      if (kind === "artplayer") void import("@/components/ArtPlayerView");
+      else if (kind === "strmcx") void import("@/components/EmbedPlayer");
+      else void import("@/components/Player");
+    }, 700);
+    return () => clearTimeout(t);
+  }, []);
 
   useEffect(() => {
     let alive = true;

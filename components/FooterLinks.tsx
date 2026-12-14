@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { CHANGELOG } from "@/lib/changelog";
 import { VERSION } from "@/lib/version";
 
 /** When the manga feed is next checked for new chapters: every quarter hour (custom-worker.ts), shown in the visitor's own time. */
@@ -28,9 +27,8 @@ function NextCheck() {
 }
 
 /** The footer's links: "What's new" opens the changelog over the page; Status has its own page. */
-export default function FooterLinks() {
+export default function FooterLinks({ latest }: { latest: { date: string; items: string[] } | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const latest = CHANGELOG[0];
   return (
     <>
       <nav className="footer__links">

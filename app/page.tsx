@@ -7,7 +7,7 @@ import LatestEpisodes from "@/components/LatestEpisodes";
 import { getDubEpisodes } from "@/lib/dub";
 import Row from "@/components/Row";
 import SideList from "@/components/SideList";
-import { HeroSkeleton, HomeRowsSkeleton } from "@/components/Skeletons";
+import { HeroSkeleton, HomeLatestSkeleton, HomeRowsSkeleton } from "@/components/Skeletons";
 import { getHome } from "@/lib/anilist";
 import { heroSlides } from "@/lib/home";
 
@@ -26,6 +26,11 @@ export default function HomePage() {
       </Suspense>
       <div className="container home">
         <ContinueWatching />
+        {/* Two independent sections: Latest Episodes appears as soon as its own data (and the Dub
+            list) is ready, without holding back the poster rows below it. */}
+        <Suspense fallback={<HomeLatestSkeleton />}>
+          <HomeLatest />
+        </Suspense>
         <Suspense fallback={<HomeRowsSkeleton />}>
           <HomeRows />
         </Suspense>
@@ -54,7 +59,7 @@ async function HomeHero() {
   return <Hero items={await heroSlides(home.trending).catch(() => [])} />;
 }
 
-async function HomeRows() {
+async function HomeLatest() {
   // The Dub list is read from the cache while the home data is; it only waits for the home data when it has to be rebuilt.
   const [home, dubItems] = await Promise.all([
     homeOrNull(),
@@ -65,16 +70,23 @@ async function HomeRows() {
   ]);
   if (!home) return <p className="empty home__offline">Couldn&apos;t load the latest shows right now. Refresh in a moment.</p>;
   return (
-    <>
-      {/* Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones). */}
-      <div className="home__split">
-        <LatestEpisodes items={home.latest} dubItems={dubItems} />
-        <aside className="home__lists">
-          <SideList title="Top Airing" items={home.topAiring} />
-          <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
-        </aside>
-      </div>
+    // Latest Episodes, with Top Airing and Upcoming beside it on wide screens (below it on narrow ones).
+    <div className="home__split">
+      <LatestEpisodes items={home.latest} dubItems={dubItems} />
+      <aside className="home__lists">
+        <SideList title="Top Airing" items={home.topAiring} />
+        <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
+      </aside>
+    </div>
+  );
+}
 
+async function HomeRows() {
+  const home = await homeOrNull();
+  // The offline message belongs to the section above; this one just stays empty if AniList is down.
+  if (!home) return null;
+  return (
+    <>
       <Row title={`Popular this season · ${home.seasonLabel}`} href="/trending" size="md">
         {home.season.map((m) => (
           <AnimeCard

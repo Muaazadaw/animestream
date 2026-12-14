@@ -41,19 +41,26 @@ export function SideListSkeleton({ items = 5 }: { items?: number }) {
   );
 }
 
-/** Everything below the home banner. */
+/** The Latest Episodes block and the side lists above the poster rows. */
+export function HomeLatestSkeleton() {
+  return (
+    <div className="home__split">
+      <section className="latest">
+        <RowSkeleton />
+      </section>
+      <aside className="home__lists">
+        <SideListSkeleton />
+        <SideListSkeleton />
+      </aside>
+    </div>
+  );
+}
+
+/** The poster rows below the Latest Episodes block. */
 export function HomeRowsSkeleton() {
   return (
     <>
-      <div className="home__split">
-        <section className="latest">
-          <RowSkeleton />
-        </section>
-        <aside className="home__lists">
-          <SideListSkeleton />
-          <SideListSkeleton />
-        </aside>
-      </div>
+      <RowSkeleton />
       <RowSkeleton />
       <RowSkeleton />
     </>
