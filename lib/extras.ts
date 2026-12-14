@@ -263,6 +263,31 @@ async function prequelTmdb(id: number): Promise<string | null> {
 }
 
 /**
+ * Art lent by the franchise for a title with none of its own (a special, OVA or movie): walks back through the
+ * prequels (else the parent show), nearest first, and takes the first one that has a title logo, so a special shows
+ * the logo of the season before it, or the original's if that has none.
+ */
+async function lentArt(id: number): Promise<{ backdrop: string | null; logo: string | null } | null> {
+  type Edge = { relationType: string; node: { id: number; type: string } };
+  const seen = new Set([id]);
+  let cur = id;
+  for (let hop = 0; hop < 6; hop++) {
+    const data = await anilistQuery<{ Media?: { relations?: { edges?: Edge[] } } }>(
+      { query: PREQUEL_QUERY, variables: { id: cur } },
+      { ttl: 86400 },
+    ).catch(() => null);
+    const edges = (data?.Media?.relations?.edges ?? []).filter((e) => e.node.type === "ANIME" && !seen.has(e.node.id));
+    const prev = (edges.find((e) => e.relationType === "PREQUEL") ?? edges.find((e) => e.relationType === "PARENT"))?.node.id;
+    if (!prev) return null;
+    seen.add(prev);
+    const art = await getHeroArt(prev, true).catch(() => null);
+    if (art?.logo) return art;
+    cur = prev;
+  }
+  return null;
+}
+
+/**
  * Hero art: a wide, sharp background, TMDB's best textless backdrop or else TVDB's top-rated
  * 1080p one (both far sharper than AniList's banner strip), and a transparent title logo from
  * TMDB. ani.zip maps most shows to TMDB; new ones are looked up there by title, then through
@@ -294,7 +319,7 @@ export async function getHeroArt(
  * ani.zip or TMDB down for a moment), and that shouldn't stick for days.
  */
 export function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | "format">): Promise<{ backdrop: string | null; logo: string | null }> {
-  const key = `showart:v8:${m.id}`;
+  const key = `showart:v9:${m.id}`;
   const opts = { fresh: 86400, freshFor: (a: { logo: string | null }) => (a.logo ? 86400 : 3600), keep: 7 * 86400 };
   return cached(key, opts, async () => {
     const art = await getHeroArt(m.id, !!m.title.english, {
@@ -305,7 +330,11 @@ export function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | 
     if (art.logo && art.backdrop) return art;
     // A lookup that came back short (TMDB slow or down for a moment) keeps the logo and backdrop found before.
     const before = await peekCache<{ backdrop: string | null; logo: string | null }>(key, opts.keep).catch(() => null);
-    return { backdrop: art.backdrop ?? before?.backdrop ?? null, logo: art.logo ?? before?.logo ?? null };
+    const own = { backdrop: art.backdrop ?? before?.backdrop ?? null, logo: art.logo ?? before?.logo ?? null };
+    if (own.logo) return own;
+    // No logo of its own (a special, OVA or movie): the earlier season's.
+    const lent = await lentArt(m.id);
+    return { backdrop: own.backdrop ?? lent?.backdrop ?? null, logo: lent?.logo ?? null };
   });
 }
 
