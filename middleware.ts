@@ -40,9 +40,11 @@ const OPEN = [
   /^\/settings\/anilist$/, // AniList sends people back here to finish signing in
   /^\/api\/(auth|gate|admin)$/,
   /^\/api\/health$/, // secret-free uptime/storage check
+  /^\/api\/cover$/, // cached AniList / TMDB artwork, linked by every <img>; not private
   /^\/api\/hls$/, // signed video links (see lib/hls-link), loaded by the strm.cx player's iframe without the login
   /^\/api\/subs$/, // signed subtitle links, also loaded by the strm.cx player
   /^\/api\/manga\/refresh$/, // the Worker's own scheduled task; the route checks its x-cron-key
+  /^\/api\/cover\/warm$/, // the Worker's own scheduled task (artwork prewarm); checks its x-cron-key
 ];
 
 export async function middleware(req: NextRequest) {

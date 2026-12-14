@@ -22,6 +22,18 @@ export default function ImageRescue() {
       } catch {
         return;
       }
+      // This site's own cached copy failed: ask AniList / TMDB directly instead (the reverse of
+      // the rescue below), so the card still gets its picture when the server route can't.
+      if (url.origin === location.origin) {
+        if (url.pathname !== "/api/cover") return;
+        const original = url.searchParams.get("u");
+        if (!original) return;
+        img.dataset.rescued = "1";
+        img.removeAttribute("srcset");
+        img.removeAttribute("sizes");
+        img.src = original;
+        return;
+      }
       const manga = MANGA_HOST.test(url.hostname);
       if (!HOSTS.has(url.hostname) && !manga) return;
       img.dataset.rescued = "1";

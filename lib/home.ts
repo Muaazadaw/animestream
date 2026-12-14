@@ -6,6 +6,7 @@ import { airedEpisodes, getHome, plainText, titleOf } from "@/lib/anilist";
 import { cached } from "@/lib/cache";
 import { getDubEpisodes } from "@/lib/dub";
 import { getShowArt } from "@/lib/extras";
+import { warmHomePictures } from "./warm";
 
 type Trending = Awaited<ReturnType<typeof getHome>>["trending"];
 
@@ -18,7 +19,7 @@ type Trending = Awaited<ReturnType<typeof getHome>>["trending"];
 export function heroSlides(trending: Trending): Promise<HeroItem[]> {
   // A slide set where TMDB didn't answer for some show (no title logo) is looked at again after 5 minutes
   // instead of half an hour, so a passing TMDB hiccup doesn't leave AniList's banner and plain text up.
-  return cached("home:hero:v10", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 3 * 86400 }, async () => {
+  return cached("home:hero:v11", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 3 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     // Each show's TMDB art is cached on its own for a day (getShowArt), so one failed lookup doesn't wipe the rest.
     const art = await Promise.all(candidates.map((m) => getShowArt(m).catch(() => ({ backdrop: null, logo: null }))));
@@ -49,11 +50,13 @@ export function heroSlides(trending: Trending): Promise<HeroItem[]> {
   });
 }
 
-/** Fills the home page's caches (hero slides and the Dub list; the home data on the way), so a visit never waits for them. */
+/** Fills the home page's caches (hero slides, the Dub list and a batch of row covers; the home data on the way), so a visit never waits for them. */
 export async function warmHome() {
   const home = await getHome();
   await Promise.allSettled([
     heroSlides(home.trending),
     getDubEpisodes([...home.latest.map((l) => l.media), ...home.season, ...home.trending, ...home.topAiring]),
+    // A few covers per run: the browser's own requests then find them already cached.
+    warmHomePictures(),
   ]);
 }

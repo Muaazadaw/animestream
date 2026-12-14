@@ -11,6 +11,7 @@
 
 import { anilistEndpoint } from "./anilist-endpoint";
 import { cached } from "./cache";
+import { proxiedImages } from "./images";
 
 type Payload = { query: string; variables?: Record<string, unknown> };
 
@@ -47,10 +48,13 @@ export async function anilistQuery<T>(
   opts: { ttl?: number; token?: string | null; key?: string } = {},
 ): Promise<T> {
   const ttl = opts.ttl ?? 3600;
-  if (opts.token) return run<T>(payload, ttl, opts.token);
+  if (opts.token) return proxiedImages(await run<T>(payload, ttl, opts.token));
   // A query whose variables include the time gets a fixed `key`, so its last answer is still
   // there to fall back on once the time has moved on.
-  return cached(opts.key ? `anilist:gql:${opts.key}` : await cacheKey(payload), { fresh: ttl, keep: KEEP_SECONDS }, async () => {
+  const key = opts.key ? `anilist:gql:${opts.key}` : await cacheKey(payload);
+  // Every cached answer (this one included) comes back with its artwork behind /api/cover; see
+  // lib/cache.ts. A signed-in copy is personal and never cached, so it is rewritten here.
+  return cached<T>(key, { fresh: ttl, keep: KEEP_SECONDS }, async () => {
     try {
       return await run<T>(payload, ttl);
     } catch (e) {

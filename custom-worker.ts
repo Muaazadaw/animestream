@@ -26,6 +26,8 @@ import { connect } from "cloudflare:sockets";
 
 /** The wrangler.jsonc cron that rebuilds the manga feed. */
 const MANGA_CRON = "*/15 * * * *";
+/** The wrangler.jsonc cron that warms the home rows' artwork (and the manga feed's on the way). */
+const PICTURE_CRON = "*/5 * * * *";
 
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 
@@ -304,6 +306,15 @@ export default {
     if (event.cron === MANGA_CRON) {
       if (env.AUTH_SECRET) {
         const req = new Request("https://mayoi.co/api/manga/refresh", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
+        ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).catch(() => null));
+      }
+      return;
+    }
+    // Every 5 minutes: fetch another slice of the home rows' artwork into the cache, so visitors
+    // find covers in Redis (milliseconds) instead of waiting on AniList's image CDN (seconds).
+    if (event.cron === PICTURE_CRON) {
+      if (env.AUTH_SECRET) {
+        const req = new Request("https://mayoi.co/api/cover/warm", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
         ctx.waitUntil(Promise.resolve(handler.fetch(req, env, ctx)).catch(() => null));
       }
       return;

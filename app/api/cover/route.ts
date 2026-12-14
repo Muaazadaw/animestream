@@ -1,19 +1,43 @@
 import { NextResponse } from "next/server";
-import { relayed } from "@/lib/relay";
+import { fromBase64, validPictureData } from "@/lib/base64";
+import { background, dropCache } from "@/lib/cache";
+import { allowedPicture, picture, pictureKey, type Picture } from "@/lib/pictures";
 
-// GET /api/cover?u=<AniList or TMDB image URL> → the image, fetched by this server.
-// Covers, banners and logos load straight from AniList's and TMDB's image servers. When a
-// browser can't reach one (a flaky connection, a blocking extension, a network that filters
-// them), components/ImageRescue asks for the same picture through here instead. Only those two
-// image paths are accepted, so this can't be pointed at anything else.
+// GET /api/cover?u=<AniList or TMDB image URL> → the picture, from this site's cache.
+// Every cover, banner and logo in the app points here (lib/images.ts), so a row never waits on
+// AniList's slow image CDN and a picture that was seen once is served in milliseconds:
+//
+// - Cloudflare's edge cache, per location, without touching Redis;
+// - Redis (a month), shared by every location and Worker;
+// - the browser keeps it for a year, so repeat visits don't ask at all.
+//
+// Only AniList's artwork paths and TMDB's images are accepted, so this can't be pointed anywhere else.
 
-const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif", svg: "image/svg+xml" };
+const YEAR = "public, max-age=31536000, s-maxage=31536000, immutable";
 
-function allowed(url: URL): boolean {
-  if (url.protocol !== "https:") return false;
-  if (url.hostname === "s4.anilist.co") return url.pathname.startsWith("/file/anilistcdn/");
-  if (url.hostname === "image.tmdb.org") return url.pathname.startsWith("/t/p/");
-  return false;
+/** Cloudflare's per-location cache, or null outside Workers (next dev). */
+function edgeCache(): Cache | null {
+  try {
+    const caches = (globalThis as { caches?: { default?: Cache } }).caches;
+    return caches?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The picture at `url`: the cached copy when it is intact, otherwise one fresh fetch (kept in its
+ * place, so the next view is instant). `null` when the picture can't be had right now.
+ */
+async function cachedPicture(url: URL, key: string): Promise<Picture | null> {
+  const intact = (pic: Picture | null): pic is Picture => !!pic && validPictureData(pic.b64);
+  const first = await picture(url.href).catch(() => null);
+  if (intact(first)) return first;
+  // An unusable stored copy (padding left mid-string by the encoder that shipped on 14 December,
+  // or a truncated write) can't be repaired in place, so fetch the picture again.
+  await dropCache(`img:v1:${key}`);
+  const second = await picture(url.href).catch(() => null);
+  return intact(second) ? second : null;
 }
 
 export async function GET(req: Request) {
@@ -23,21 +47,35 @@ export async function GET(req: Request) {
   } catch {
     return NextResponse.json({ error: "Bad address" }, { status: 400 });
   }
-  if (!allowed(url)) return NextResponse.json({ error: "Not an AniList or TMDB image" }, { status: 400 });
+  if (!allowedPicture(url)) return NextResponse.json({ error: "Not an AniList or TMDB image" }, { status: 400 });
 
-  // AniList's image server answers 403 to Cloudflare Workers, so it goes through the relay (TMDB doesn't need it).
-  const res =
-    url.hostname === "s4.anilist.co"
-      ? await relayed(url.href, "", 15_000)
-      : await fetch(url, { headers: { Accept: "image/*" }, signal: AbortSignal.timeout(10_000) }).catch(() => null);
-  if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
+  const edge = edgeCache();
+  const key = await pictureKey(url.href);
+  const cacheKey = new Request(new URL(`/__picture/${key}`, req.url));
 
-  const ext = url.pathname.split(".").pop()?.toLowerCase() ?? "";
-  return new Response(res.body, {
+  const hit = await edge?.match(cacheKey).catch(() => undefined);
+  if (hit) return hit;
+
+  const pic = await cachedPicture(url, key);
+  let bytes: ArrayBuffer;
+  try {
+    if (!pic) throw new Error("unreachable");
+    bytes = fromBase64(pic.b64);
+  } catch {
+    // Nothing cached and the relay couldn't fetch it: hand the browser the original address so it
+    // can load the picture from its own network, rather than leaving the card a flat colour. A
+    // redirect isn't cached, so the next view tries this route (and its cache) again.
+    return NextResponse.redirect(url.href, { status: 302, headers: { "Cache-Control": "no-store" } });
+  }
+
+  const res = new Response(bytes, {
     headers: {
-      "Content-Type": res.headers.get("content-type")?.startsWith("image/") ? res.headers.get("content-type")! : (TYPES[ext] ?? "image/jpeg"),
-      // Each URL is one fixed picture, so it can be kept a long time.
-      "Cache-Control": "public, max-age=86400, s-maxage=2592000, immutable",
+      "Content-Type": pic.type,
+      "Cache-Control": YEAR,
+      // The picture never changes under one address.
+      "X-Content-Type-Options": "nosniff",
     },
   });
+  if (edge) background(edge.put(cacheKey, res.clone()).catch(() => null));
+  return res;
 }

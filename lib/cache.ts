@@ -14,6 +14,7 @@
 // copy keeps being served.
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
+import { proxiedImages } from "./images";
 import { cacheClient, hasRedis } from "./redis";
 
 type Entry<T> = { at: number; data: T };
@@ -86,16 +87,31 @@ export function background(work: Promise<unknown>) {
 
 async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
   const hit = fromMemory<T>(key);
-  if (hit) return hit;
+  // Artwork saved before it moved behind /api/cover is rewritten here too, so a copy composed in
+  // another cache (the manga feed, a season list) can't send a page back to AniList's slow CDN.
+  if (hit) {
+    hit.data = proxiedImages(hit.data);
+    return hit;
+  }
   if (!hasRedis()) return null;
   const stored = await cacheClient()
     .get<Entry<T>>(key)
     .catch(() => null);
   if (stored && typeof stored.at === "number") {
+    stored.data = proxiedImages(stored.data);
     toMemory(key, stored, keep);
     return stored;
   }
   return null;
+}
+
+/** Drop an entry from memory and Redis (a corrupt copy, so the next read loads it again). */
+export async function dropCache(key: string): Promise<void> {
+  forget(key);
+  if (!hasRedis()) return;
+  await cacheClient()
+    .del(key)
+    .catch(() => {});
 }
 
 /** What's stored under `key` now (fresh or not), without loading anything. */
@@ -109,7 +125,7 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
   if (running) return running as Promise<T>;
   const job = (async () => {
     try {
-      const data = await load();
+      const data = proxiedImages(await load());
       const entry: Entry<T> = { at: Date.now(), data };
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
