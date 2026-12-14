@@ -57,11 +57,13 @@ export async function GET(req: Request) {
   if (hit) return hit;
 
   const pic = await cachedPicture(url, key);
-  let bytes: ArrayBuffer;
+  let bytes: ArrayBuffer | null = null;
   try {
-    if (!pic) throw new Error("unreachable");
-    bytes = fromBase64(pic.b64);
+    bytes = pic ? fromBase64(pic.b64) : null;
   } catch {
+    // A stored copy that still can't be decoded: fall through to the redirect below.
+  }
+  if (!bytes || !pic) {
     // Nothing cached and the relay couldn't fetch it: hand the browser the original address so it
     // can load the picture from its own network, rather than leaving the card a flat colour. A
     // redirect isn't cached, so the next view tries this route (and its cache) again.
