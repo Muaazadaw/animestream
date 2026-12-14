@@ -942,8 +942,9 @@ export default function WatchClient({ anime, related, recommendations, providers
                     href={`/watch/${s.id}`}
                     className={`season ${s.current ? "is-active" : ""}`}
                     title={s.title}
-                    style={{ backgroundImage: s.cover ? `url(${s.cover})` : undefined }}
                   >
+                    {/* An <img>, not a CSS background: a picture that fails to load is retried through /api/cover (ImageRescue). */}
+                    {s.cover ? /* eslint-disable-next-line @next/next/no-img-element */ <img className="season__img" src={s.cover} alt="" loading="lazy" /> : null}
                     <span className="season__label">{s.label}</span>
                     {s.year ? <span className="season__year">{s.year}</span> : null}
                   </Link>

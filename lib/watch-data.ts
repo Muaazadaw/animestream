@@ -10,6 +10,7 @@ import { getAnime, getSeasonChain, prettyEnum, titleOf, type MediaCard, type Med
 import type { SideMedia } from "@/components/SideMediaList";
 import { getEpisodeMeta, getShowArt, type EpisodeMeta } from "./extras";
 import { episodesWithin, toAnimeRef, type Audio } from "./sources";
+import { background, cached } from "./cache";
 import { raceTimeout, withTimeout } from "./timeout";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
@@ -47,7 +48,7 @@ const LISTS_BUDGET_MS = 1200;
 /** Episode titles, stills and the player's backdrop are nice to have: never hold the page for them. */
 const EXTRAS_MS = 2200;
 /** Walking prequels/sequels is a nicety too. */
-const SEASONS_MS = 2500;
+const SEASONS_MS = 4000;
 
 function side(n: MediaCard, relation?: string): SideMedia {
   return {
@@ -65,11 +66,14 @@ function side(n: MediaCard, relation?: string): SideMedia {
 }
 
 function seasonList(m: MediaDetail, chain: Awaited<ReturnType<typeof getSeasonChain>>): Season[] {
-  const ordered = (chain.some((c) => c.id === m.id) ? chain : [m]).map((c) => ({
+  // No full list (AniList slow): the direct prequels and sequels, so the panel never disappears.
+  const neighbours = (type: string) => m.relations.edges.filter((e) => e.node.type === "ANIME" && e.relationType === type).map((e) => e.node);
+  const known = chain.some((c) => c.id === m.id) ? chain : [...neighbours("PREQUEL"), m, ...neighbours("SEQUEL")];
+  const ordered = known.map((c) => ({
     id: c.id,
     title: titleOf(c.title),
     // The poster: every season has one and it reads as that season (banners are often pale crops or missing).
-    cover: c.coverImage.extraLarge ?? c.bannerImage,
+    cover: c.coverImage?.extraLarge ?? c.coverImage?.large ?? c.bannerImage ?? null,
     format: c.format,
     year: c.seasonYear ?? null,
     ...(c.id === m.id ? { current: true } : {}),
@@ -105,11 +109,15 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
   const m = await withTimeout(getAnime(id), 7000, "watch anime");
   if (!m) return null;
 
+  // The whole season list is kept (a franchise takes several AniList requests to walk), and keeps being
+  // built after the answer is sent if it didn't finish in time, so the next visit has it.
+  const chainJob = cached(`seasons:v1:${m.id}`, { fresh: 86400, keep: 7 * 86400, persist: (c) => c.length > 0 }, () => getSeasonChain(m));
+  background(chainJob);
   const [batch, meta, art, chain] = await Promise.all([
     raceTimeout(episodesWithin(toAnimeRef(m), LISTS_BUDGET_MS), LISTS_MS, "episode lists"),
     raceTimeout(getEpisodeMeta(m), EXTRAS_MS, "episode details"),
     raceTimeout(getShowArt(m), EXTRAS_MS, "show art"),
-    raceTimeout(getSeasonChain(m), SEASONS_MS, "seasons"),
+    raceTimeout(chainJob, SEASONS_MS, "seasons"),
   ]);
 
   // Prequels and sequels first, then specials, side stories and the rest.
