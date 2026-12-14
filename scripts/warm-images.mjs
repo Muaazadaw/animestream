@@ -4,9 +4,11 @@
 //
 //   node --env-file=.env.local scripts/warm-images.mjs [--limit N] [image-url ...]
 //
-// With image URLs given, it warms just those (handy after changing one row). Run it before
-// `wrangler deploy` (or any time the rows change). It only needs the CACHE_REDIS_*
-// credentials and outbound HTTPS.
+// With image URLs given, it warms just those (handy after changing one row). It uses the
+// CACHE_REDIS_* credentials in the env file; the deployed Worker's Redis is a Worker secret, so
+// it may be a different database. Production keeps its own copy warm with the 5-minute cron
+// (/api/cover/warm), which is why this script is a convenience for local or preview work rather
+// than a required step before deploying. It only needs outbound HTTPS.
 
 import { createHash } from "node:crypto";
 import { Redis } from "@upstash/redis";

@@ -1,7 +1,9 @@
 // Drop image-cache entries written by the encoder that padded each 24 KiB piece with `=`, so
 // `atob` (and every browser) refused them. Such a copy can't be repaired in place: removing the
 // padding shifts the character groups that follow. Deleting it makes /api/cover fetch the picture
-// again, and scripts/warm-images.mjs can refill it correctly.
+// again, and scripts/warm-images.mjs can refill it correctly. It cleans the CACHE_REDIS_* database
+// in the env file; /api/cover also drops and refetches a bad entry by itself, so this is a tidy-up
+// rather than a required step.
 //
 //   node --env-file=.env.local scripts/clean-images.mjs [--dry-run]
 
