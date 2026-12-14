@@ -269,11 +269,14 @@ export default function WatchClient({ anime, related, recommendations, providers
   // The same servers as state, so the Provider list greys out the ones that just failed.
   const [failedIds, setFailedIds] = useState<string[]>([]);
   const manual = useRef(false);
+  // Whether any server failed for a reason other than "doesn't have it (yet)" or "too slow".
+  const brokenSeen = useRef(false);
   const [switchNote, setSwitchNote] = useState<string | null>(null);
   // Bumped by "Try again" once every server has failed.
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     tried.current = new Set();
+    brokenSeen.current = false;
     setFailedIds([]);
     manual.current = false;
   }, [ep, audio, attempt]);
@@ -379,8 +382,14 @@ export default function WatchClient({ anime, related, recommendations, providers
       .catch((e: Error) => {
         if (e.name === "AbortError" && !slow) return; // left this episode or server
         const message = slow ? "This server took too long to answer" : e.name === "TypeError" ? "Couldn't reach the server" : e.message;
+        if (!slow && !/not available/i.test(e.message)) brokenSeen.current = true;
         if (!failOver(slow ? "took too long" : "couldn't load this episode")) {
-          setError(`${message}. Every server for this episode has been tried.`);
+          // A new episode is often on no server for the first hours; say so instead of blaming the last one tried.
+          setError(
+            brokenSeen.current
+              ? `${message}. Every server for this episode has been tried.`
+              : "No server has this episode yet. New episodes can take a few hours to show up, so try again later.",
+          );
           setLoading(false);
         }
       })

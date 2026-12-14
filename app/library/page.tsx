@@ -220,7 +220,8 @@ export default function LibraryPage() {
       const m = typeof e.id === "number" ? info[e.id] : undefined;
       if (kind && (kind === "MANGA") !== isManga(e)) return false;
       if (type && (m?.format ?? e.format) !== type) return false;
-      if (airing && m?.status !== airing) return false;
+      // Entries whose release status isn't known (not loaded yet, or from a source without one) stay.
+      if (airing && m?.status && m.status !== airing) return false;
       if (term && !e.title.toLowerCase().includes(term)) return false;
       return true;
     });
