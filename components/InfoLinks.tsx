@@ -1,4 +1,5 @@
 import type { SiteIds } from "@/lib/extras";
+import SiteIcon from "./SiteIcon";
 import type { Site } from "@/lib/manga/catalogs";
 
 // Links to the same anime / manga on database sites. A site only shows up when its id for this title is
@@ -79,8 +80,7 @@ export default function InfoLinks(props: Props) {
     <div className="infolinks">
       {list.map((s) => (
         <a key={s.name} href={s.href} target="_blank" rel="noreferrer" title={s.name} aria-label={`${props.title} on ${s.name}`}>
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={`https://www.google.com/s2/favicons?domain=${s.domain}&sz=64`} alt="" width={20} height={20} loading="lazy" />
+          <SiteIcon domain={s.domain} size={20} />
         </a>
       ))}
     </div>
@@ -98,8 +98,7 @@ export function MoreLinks(props: Props & { all?: boolean; icons?: boolean }) {
       <div className="hero__genres">
         {list.map((s) => (
           <a key={s.name} className="chip chip--site" href={s.href} target="_blank" rel="noreferrer" aria-label={`${props.title} on ${s.name}`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={`https://www.google.com/s2/favicons?domain=${s.domain}&sz=32`} alt="" width={14} height={14} loading="lazy" />
+            <SiteIcon domain={s.domain} size={14} />
             {s.name}
           </a>
         ))}

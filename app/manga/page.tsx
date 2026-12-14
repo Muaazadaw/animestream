@@ -21,6 +21,7 @@ export default async function MangaHomePage() {
 
   return (
     <div className="container page manga-home">
+      <h1 className="sr-only">Manga</h1>
       <ContinueReading />
       <TrendingShelf periods={{ day, week: weekCards, month }} />
       <LatestUpdates fresh={fresh} hot={hot} />

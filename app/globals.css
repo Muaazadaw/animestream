@@ -3069,3 +3069,5 @@ html[data-search-pending] .search-page__bar::after {
 .season__img { position: absolute !important; inset: 0; z-index: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 25%; }
 .season::before, .season.is-active::before { z-index: 1; }
 .season > span { z-index: 2; }
+
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
