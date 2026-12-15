@@ -1,8 +1,8 @@
 // The search page's URL filters as AniList / external-source requests, shared by the page (first page)
 // and /api/search/more (the pages that load as you scroll). Server only.
 
-import { ADULT_GENRE, searchAnime, type SearchParams } from "./anilist";
-import type { Browse } from "./manga/external";
+import { ADULT_GENRE, type SearchParams } from "./anilist";
+import { BAKA_TYPE, type Browse } from "./manga/external";
 
 export type Sp = Record<string, string | undefined>;
 
@@ -63,33 +63,9 @@ export function browseOf(sp: Sp, page: number): Browse {
 
 /**
  * Whether other sources' titles are mixed into this manga search. Filters MangaBaka can't apply (score,
- * tags, source, country, chapters) turn them off.
+ * tags, source, country, chapters, and formats it has no type for, like One Shot) turn them off.
  */
 export function externalEnabled(sp: Sp): boolean {
+  if (csv(sp.formats).some((f) => !(f in BAKA_TYPE))) return false;
   return sp.type === "manga" && !sp.character && !sp.score && !sp.scoreMax && !sp.tags && !sp.source && !sp.country && !sp.chapters && !sp.chaptersMax;
-}
-
-const CAP = 5000; // AniList stops counting here
-
-/**
- * How many titles AniList really has for a search. Its own total tops out at 5,000, so a bigger result is
- * counted by splitting the release years in halves until every slice is under the cap (undated titles are
- * missed, hence `approx`). `budget` limits the requests (AniList allows the site 30 a minute, shared with every
- * search); a slice that can't be counted adds 0.
- */
-export async function countAniList(p: SearchParams, budget = 45): Promise<{ n: number; approx: boolean }> {
-  let left = budget;
-  let approx = false;
-  const slice = async (lo: number, hi: number): Promise<number> => {
-    if (left-- <= 0) return (approx = true), 0;
-    const t = (await searchAnime({ ...p, yearFrom: lo, yearTo: hi, page: 1 })).pageInfo.total ?? 0;
-    if (t < CAP || lo >= hi) return t;
-    const mid = Math.floor((lo + hi) / 2);
-    return (await Promise.all([slice(lo, mid), slice(mid + 1, hi)])).reduce((a, b) => a + b, 0);
-  };
-  const first = (await searchAnime({ ...p, page: 1 })).pageInfo.total ?? 0;
-  if (first < CAP) return { n: first, approx: false };
-  const n = await slice(p.yearFrom ?? 1900, p.yearTo ?? new Date().getFullYear() + 2);
-  // Slices past the budget count 0, but the whole is at least the cap.
-  return { n: Math.max(n, CAP), approx };
 }

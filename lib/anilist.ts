@@ -402,23 +402,8 @@ export type SearchParams = {
   page?: number;
 };
 
-/**
- * Extra manga "formats" for the search filter. AniList files Korean and Chinese comics as
- * MANGA, so these become MANGA plus a country of origin.
- */
-export const COMIC_FORMATS = ["MANHWA", "MANHUA"];
-const COMIC_COUNTRY: Record<string, string> = { MANHWA: "KR", MANHUA: "CN" };
-
-/** The real AniList formats and country for a format filter that may include Manhwa / Manhua. */
-function comicFormats(formats: string[] = [], country?: string): { formats: string[]; country?: string } {
-  const comics = formats.filter((f) => f in COMIC_COUNTRY);
-  if (!comics.length) return { formats, country };
-  const real = formats.filter((f) => !(f in COMIC_COUNTRY));
-  // AniList takes one country, so only "just Manhwa" or "just Manhua" can narrow it down;
-  // with plain Manga ticked too, every comic is wanted anyway.
-  const narrow = comics.length === 1 && !real.includes("MANGA") && !country ? COMIC_COUNTRY[comics[0]] : country;
-  return { formats: real.includes("MANGA") ? real : [...real, "MANGA"], country: narrow };
-}
+export { COMIC_FORMATS, formatBranches, searchOrder, searchResult, type SearchAnswer, type SearchPage } from "./search-formats";
+import { formatBranches, searchResult, type SearchAnswer, type SearchPage } from "./search-formats";
 
 export const SEARCH_PER_PAGE = 28;
 
@@ -428,20 +413,29 @@ export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "yearF
 /** Picking this genre in a manga search lists the adult (18+) titles, which stay hidden otherwise. */
 export const ADULT_GENRE = "Adult";
 
-/** The search query and its variables, shared by the server page and its in-browser fallback. */
+/**
+ * The search query and its variables, shared by the server page and its in-browser fallback: one
+ * aliased Page per format branch, so it is one request either way. Null when nothing can match.
+ */
 export function searchAnimeRequest(p: SearchParams) {
   const sort = p.sort || (p.search ? "SEARCH_MATCH" : "POPULARITY_DESC");
-  const fc = comicFormats(p.formats, p.country);
+  const branches = formatBranches(p.formats, p.country);
+  if (!branches.length) return null;
+  const pages = branches.map(
+    (_, i) => `b${i}: Page(page: $page, perPage: $perPage) {
+        pageInfo { hasNextPage total }
+        media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $f${i}, status: $status,
+              seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin_in: $ci${i}, countryOfOrigin_not_in: $cn${i},
+              averageScore_greater: $minScore, averageScore_lesser: $maxScore, startDate_greater: $startGt, startDate_lesser: $startLt, chapters_lesser: $chaptersLt, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } popularity trending favourites }
+      }`,
+  );
   return {
-    query: `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $formats: [MediaFormat], $status: MediaStatus,
-            $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $country: CountryCode, $minScore: Int, $maxScore: Int,
-            $startGt: FuzzyDateInt, $startLt: FuzzyDateInt, $chaptersLt: Int, $minChapters: Int, $adult: Boolean, $sort: [MediaSort], $page: Int, $perPage: Int) {
-      Page(page: $page, perPage: $perPage) {
-        pageInfo { hasNextPage currentPage total }
-        media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $formats, status: $status,
-              seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin: $country,
-              averageScore_greater: $minScore, averageScore_lesser: $maxScore, startDate_greater: $startGt, startDate_lesser: $startLt, chapters_lesser: $chaptersLt, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } }
-      }
+    query: `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $status: MediaStatus,
+            $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $minScore: Int, $maxScore: Int,
+            $startGt: FuzzyDateInt, $startLt: FuzzyDateInt, $chaptersLt: Int, $minChapters: Int, $adult: Boolean, $sort: [MediaSort], $page: Int, $perPage: Int${branches
+              .map((_, i) => `, $f${i}: [MediaFormat], $ci${i}: [CountryCode], $cn${i}: [CountryCode]`)
+              .join("")}) {
+      ${pages.join("\n      ")}
     }`,
     variables: {
       type: p.type ?? "ANIME",
@@ -449,13 +443,12 @@ export function searchAnimeRequest(p: SearchParams) {
       // "Adult" isn't an AniList genre: it only switches the search to adult titles.
       genres: p.genres?.filter((g) => g !== ADULT_GENRE).length ? p.genres.filter((g) => g !== ADULT_GENRE) : undefined,
       tags: p.tags?.length ? p.tags : undefined,
-      formats: fc.formats.length ? fc.formats : undefined,
+      ...Object.fromEntries(branches.flatMap((b, i) => [[`f${i}`, b.formats], [`ci${i}`, b.countryIn], [`cn${i}`, b.countryNotIn]])),
       status: p.status || undefined,
       year: p.type === "MANGA" ? undefined : p.year || undefined,
       yearLike: p.type === "MANGA" && p.year ? `${p.year}%` : undefined,
       season: p.season || undefined,
       source: p.source || undefined,
-      country: fc.country || undefined,
       minScore: p.minScore || undefined,
       // averageScore_lesser is "below", so one more than the chosen top.
       maxScore: p.maxScore && p.maxScore < 100 ? p.maxScore + 1 : undefined,
@@ -473,27 +466,9 @@ export function searchAnimeRequest(p: SearchParams) {
   };
 }
 
-/**
- * A text search with no sort picked: AniList chooses the matches, listed in the order they
- * came out, so a franchise reads Season 1, 2, 3… with its specials and movies in between.
- */
-export function searchOrder(media: MediaCard[], p: Pick<SearchParams, "search" | "sort">) {
-  if (!p.search || p.sort) return media;
-  const at = (m: MediaCard & { startDate?: { year: number | null; month: number | null; day: number | null } }) => {
-    const d = m.startDate;
-    return d?.year ? d.year * 10000 + (d.month ?? 12) * 100 + (d.day ?? 31) : Infinity;
-  };
-  return [...media].sort((a, b) => at(a) - at(b));
-}
-
-export async function searchAnime(p: SearchParams) {
+export async function searchAnime(p: SearchParams): Promise<SearchPage> {
   const request = searchAnimeRequest(p);
-  const data = await query<{ Page: { pageInfo: { hasNextPage: boolean; currentPage: number; total?: number }; media: MediaCard[] } }>(
-    request.query,
-    request.variables,
-    600,
-  );
-  return { ...data.Page, media: searchOrder(data.Page.media, p) };
+  return searchResult(request ? await query<SearchAnswer>(request.query, request.variables, 600) : null, p);
 }
 
 export type PersonCard = { id: number; name: string; native: string | null; image: string | null; favourites: number; sub: string | null };

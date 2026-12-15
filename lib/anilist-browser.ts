@@ -11,10 +11,11 @@
 import {
   seasonalRequest,
   searchAnimeRequest,
-  searchOrder,
+  searchResult,
   type MediaCard,
   type MediaTitle,
   type QuickHit,
+  type SearchAnswer,
   type SearchParams,
 } from "./anilist";
 
@@ -105,12 +106,8 @@ export async function browserSuggestions(term: string, type: "anime" | "manga"):
 /** A search results page, asked of AniList from this browser (the server's proxy is busy). */
 export async function browserSearch(p: SearchParams): Promise<{ media: MediaCard[]; hasNextPage: boolean }> {
   const request = searchAnimeRequest(p);
-  const data = await gql<{ Page: { pageInfo: { hasNextPage: boolean }; media: MediaCard[] } }>(
-    request.query,
-    request.variables,
-    12_000,
-  );
-  return { media: searchOrder(data.Page.media, p), hasNextPage: data.Page.pageInfo.hasNextPage };
+  const page = searchResult(request ? await gql<SearchAnswer>(request.query, request.variables, 12_000) : null, p);
+  return { media: page.media, hasNextPage: page.pageInfo.hasNextPage };
 }
 
 /** One page of a season, asked of AniList from this browser (the server's proxy is busy). */

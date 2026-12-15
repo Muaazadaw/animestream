@@ -518,7 +518,7 @@ async function withRatings(titles: BakaTitle[]): Promise<BakaTitle[]> {
 /** The search page's filters, as far as MangaBaka can apply them. */
 export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean };
 
-const BAKA_TYPE: Record<string, string> = { MANGA: "manga", MANHWA: "manhwa", MANHUA: "manhua", NOVEL: "novel" };
+export const BAKA_TYPE: Record<string, string> = { MANGA: "manga", MANHWA: "manhwa", MANHUA: "manhua", NOVEL: "novel" };
 const BAKA_STATUS: Record<string, string> = { RELEASING: "releasing", FINISHED: "completed", HIATUS: "hiatus", CANCELLED: "cancelled", NOT_YET_RELEASED: "upcoming" };
 const BAKA_SORT: Record<string, string> = {
   POPULARITY_DESC: "popularity_desc",
@@ -556,8 +556,18 @@ export async function browseTotal(b: Browse): Promise<number> {
 export async function browseExternal(b: Browse, onAniList: Set<string>): Promise<{ hits: ExternalHit[]; hasNext: boolean }> {
   const baka = await withTimeout(browseBaka(b.q ?? "", b.adult, bakaFilter(b)), 8000, "baka browse").catch(() => ({ titles: [] as BakaTitle[], hasNext: false, total: 0 }));
   const rated = await withRatings(baka.titles);
-  const titles = b.yearFrom || b.yearTo ? rated.filter((t) => (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) && (!b.yearTo || (t.year ?? 9999) <= b.yearTo)) : baka.titles;
-  if (b.q && b.page === 1) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
+  // MangaBaka applies type, status and genre itself; years and (to be sure) the type are checked here. A title
+  // without a year or type it can name doesn't count as a match.
+  const types = new Set(b.formats.map((f) => BAKA_TYPE[f]));
+  const titles = rated.filter(
+    (t) =>
+      (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) &&
+      (!b.yearTo || (t.year ?? 9999) <= b.yearTo) &&
+      (!types.size || types.has((t.type ?? "").toLowerCase())),
+  );
+  // The sites' own searches know nothing of genre, status, year or type: only a search by name alone asks them.
+  const filtered = b.formats.length || b.genres.some((g) => g !== "Adult") || b.status || b.yearFrom || b.yearTo;
+  if (b.q && b.page === 1 && !filtered) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {
     // Filtering without a name: anything MangaBaka links to AniList is on AniList's own pages.

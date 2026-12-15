@@ -6,11 +6,10 @@ import { Icon } from "@/components/Menu";
 import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
 import SearchMore from "@/components/SearchMore";
-import { browseExternal, browseTotal, type Browse } from "@/lib/manga/external";
-import { browseOf, countAniList, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
+import { browseExternal, browseTotal, type Browse, type ExternalHit } from "@/lib/manga/external";
+import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
 import { raceTimeout } from "@/lib/timeout";
-import { cached } from "@/lib/cache";
 import {
   airedEpisodes,
   characterMedia,
@@ -26,8 +25,6 @@ import {
   formatLabel,
   prettyEnum,
   searchAnime,
-  type SearchParams,
-  SEARCH_FILTER_KEYS,
   searchPeople,
   SOURCES,
   statusDot,
@@ -59,27 +56,29 @@ const TYPES = [
 const opt = (values: string[]) => values.map((v) => ({ value: v, label: prettyEnum(v) }));
 const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 
-/** "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's (which stops counting at 5,000). */
+/**
+ * "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's, which
+ * stops counting at 5,000 ("5,000+": counting past it took dozens of AniList requests per search).
+ */
 async function ResultCount({
   anilistTotal,
-  params,
   shown,
   hasNext,
   browse,
-  names,
+  external,
 }: {
   anilistTotal: number;
-  params: SearchParams;
   /** AniList cards on this page, and whether AniList has more pages. */
   shown: number;
   hasNext: boolean;
   browse: Browse | null;
-  names: string[];
+  /** The other sources' first page, when it's listed (shared with OffAniList, so it's asked for once). */
+  external: Promise<{ hits: ExternalHit[]; hasNext: boolean } | null> | null;
 }) {
   // A short result list is counted by what's actually listed (AniList's own total isn't exact for small
   // searches, and the other sources add to it).
   if (!hasNext) {
-    const ext = browse ? await browseExternal(browse, new Set(names.map(norm))).catch(() => null) : null;
+    const ext = await external;
     // More of the other sources' pages to come: fall through to the catalogue's own count below.
     if (!ext?.hasNext) {
       const n = shown + (ext?.hits.length ?? 0);
@@ -87,20 +86,17 @@ async function ResultCount({
     }
   }
   const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
-  // Our own count past AniList's 5,000 cap (see countAniList); it falls back to the capped number if it times out.
-  const ani = anilistTotal >= 5000 ? await raceTimeout(cached(`search:count:v1:${JSON.stringify({ ...params, page: 1 })}`, { fresh: 6 * 3600, keep: 24 * 3600 }, () => countAniList(params)), 40000, "count").catch(() => null) : null;
-  const n = Math.max(other, ani?.n ?? anilistTotal);
+  const n = Math.max(other, anilistTotal);
   if (!n) return null;
-  const approx = !other && anilistTotal >= 5000 && (ani?.approx ?? true);
-  return <>{approx ? "~" : ""}{n.toLocaleString("en-US")} titles</>;
+  return <>{n.toLocaleString("en-US")}{other < 5000 && anilistTotal >= 5000 ? "+" : ""} titles</>;
 }
 
 /**
  * Manga searches also list titles that aren't on AniList, read straight from a source (first
  * page only); AniList's own results' names tell which titles are already listed above.
  */
-async function OffAniList({ browse, names }: { browse: Browse; names: string[] }) {
-  const external = (await browseExternal(browse, new Set(names.map(norm))).catch(() => null))?.hits ?? [];
+async function OffAniList({ found, names }: { found: Promise<{ hits: ExternalHit[] } | null>; names: string[] }) {
+  const external = (await found)?.hits ?? [];
   if (!external.length) return names.length ? null : <p className="empty search-page__none">Nothing matched. Try fewer filters.</p>;
   // Cards only: they go into the same grid as AniList's, so the rows run on without a gap.
   return (
@@ -181,6 +177,9 @@ export default async function SearchPage({ searchParams }: Props) {
   const browse = browseOf({ ...sp, type }, 1);
   // The rest of the query for the scrolling pages (every filter; the page number is added per page).
   const moreQuery = new URLSearchParams(Object.entries({ ...sp, type }).filter(([k, v]) => v && k !== "page" && k !== "character") as [string, string][]).toString();
+  // Other sources' titles follow once AniList's results have run out (here, on the first page).
+  const offAniList = externalSearch && !hasNext && !failed;
+  const external = offAniList ? browseExternal(browse, new Set(aniListNames.map(norm))).catch(() => null) : null;
 
   const pager = (
     <div className="spager">
@@ -250,7 +249,6 @@ export default async function SearchPage({ searchParams }: Props) {
         </div>
       ) : media ? (
         <SearchFilters
-          key={SEARCH_FILTER_KEYS.map((k) => sp[k] ?? "").join("|")}
           values={Object.fromEntries(Object.entries(sp).filter(([, v]) => v)) as Record<string, string>}
           genres={[...GENRES, ...(manga ? [ADULT_GENRE] : [])].map((g) => ({ value: g, label: g }))}
           tags={tags.map((t) => ({ value: t.name, label: t.name, group: t.category.split("-")[0] }))}
@@ -270,11 +268,10 @@ export default async function SearchPage({ searchParams }: Props) {
             <Suspense fallback={null}>
               <ResultCount
                 anilistTotal={total}
-                params={requestParams}
                 shown={anime?.media.length ?? 0}
                 hasNext={hasNext}
                 browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null}
-                names={aniListNames}
+                external={external}
               />
             </Suspense>
           ) : null}
@@ -292,13 +289,14 @@ export default async function SearchPage({ searchParams }: Props) {
         <p className="empty">Nothing matched. Try fewer filters.</p>
       ) : media ? (
         <div className="latest__grid">
-          {anime!.media.map((m) => {
+          {anime!.media.map((m, i) => {
             const eps = manga ? m.chapters : (m.episodes ?? airedEpisodes(m));
             return (
               <Link key={m.id} href={mediaHref(m)} className="pcard">
                 <span className="pcard__img">
+                  {/* The first rows are on screen at once: no waiting for the lazy loader. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" />
+                  <img src={m.coverImage.large ?? undefined} alt="" loading={i < 8 ? "eager" : "lazy"} decoding="async" />
                   {m.averageScore ? <span className="pcard__score">★ {(m.averageScore / 10).toFixed(1)}</span> : null}
                 </span>
                 <span className="chips">
@@ -318,13 +316,24 @@ export default async function SearchPage({ searchParams }: Props) {
               </Link>
             );
           })}
-          {externalSearch && !hasNext ? (
-            // Other sources' titles come after AniList's results have run out (here, on the first page), so a sort reads in one order.
+          {external ? (
+            // Other sources' titles come after AniList's results have run out, so a sort reads in one order.
             <Suspense fallback={null}>
-              <OffAniList browse={browse} names={aniListNames} />
+              <OffAniList found={external} names={aniListNames} />
             </Suspense>
           ) : null}
-          {!characterId && !failed ? <SearchMore query={moreQuery} manga={manga} hasMore={hasNext || externalSearch} extStart={externalSearch && !hasNext ? 2 : 0} /> : null}
+          {!characterId && !failed ? (
+            // Keyed by the search: new filters start their pages afresh instead of adding to the last search's.
+            <SearchMore
+              key={moreQuery}
+              query={moreQuery}
+              params={requestParams}
+              shownIds={anime!.media.map((m) => m.id)}
+              manga={manga}
+              hasMore={hasNext || externalSearch}
+              extStart={offAniList ? 2 : 0}
+            />
+          ) : null}
         </div>
       ) : (
         <div className="latest__grid">

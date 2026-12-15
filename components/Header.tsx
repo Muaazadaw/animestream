@@ -182,24 +182,37 @@ export default function Header() {
           </nav>
         </div>
         <form className={`search ${searchOpen ? "is-open" : ""}`} onSubmit={submit} role="search">
-          <input
-            ref={searchRef}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-            placeholder={manga ? "Search manga…" : "Search anime…"}
-            aria-label={manga ? "Search manga" : "Search anime"}
-            onFocus={() => setSuggest(true)}
-            onBlur={(e) => !e.currentTarget.value && setSearchOpen(false)}
-            onKeyDown={(e) => e.key === "Escape" && (setSearchOpen(false), e.currentTarget.blur())}
-          />
-          {/* Anime has the Discover page instead. */}
-          {manga ? <PickForMe manga /> : null}
-          <button type="submit" aria-label="Search">
-            <Icon name="search" size={17} />
-          </button>
+          {/* The field itself; phones put Cancel beside it, outside the box. */}
+          <div className="search__box">
+            <input
+              ref={searchRef}
+              value={q}
+              onChange={(e) => setQ(e.target.value)}
+              placeholder={manga ? "Search manga…" : "Search anime…"}
+              aria-label={manga ? "Search manga" : "Search anime"}
+              enterKeyHint="search"
+              onFocus={() => setSuggest(true)}
+              onBlur={(e) => !e.currentTarget.value && setSearchOpen(false)}
+              onKeyDown={(e) => e.key === "Escape" && (setSearchOpen(false), e.currentTarget.blur())}
+            />
+            {q ? (
+              <button type="button" className="search__clear" aria-label="Clear search" onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), searchRef.current?.focus())}>
+                <Icon name="close" size={14} />
+              </button>
+            ) : null}
+            {/* Anime has the Discover page instead. */}
+            {manga ? <PickForMe manga /> : null}
+            {/* Phones: the filters page, from the open search. */}
+            <Link href={manga ? "/search?type=manga" : "/search"} className="search__browse" onMouseDown={(e) => e.preventDefault()} onClick={() => (setQ(""), setSearchOpen(false))}>
+              Browse
+            </Link>
+            <button type="submit" className="search__go" aria-label="Search">
+              <Icon name="search" size={17} />
+            </button>
+          </div>
           {/* Phones: close the full-width search. */}
-          <button type="button" className="search__close" aria-label="Close search" onClick={() => (setQ(""), setSearchOpen(false))}>
-            <Icon name="close" size={17} />
+          <button type="button" className="search__close" onClick={() => (setQ(""), setSearchOpen(false))}>
+            Cancel
           </button>
           {suggest ? (
             <SearchSuggestions q={q} manga={manga} onPick={() => (setQ(""), setSearchOpen(false), searchRef.current?.blur())} />

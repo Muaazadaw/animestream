@@ -197,7 +197,10 @@ export default function SearchFilters({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const [pending, startTransition] = useTransition();
+  const [loading, startTransition] = useTransition();
+  // A pick waiting for its search to be sent counts as loading too.
+  const [waiting, setWaiting] = useState(false);
+  const pending = loading || waiting;
   // The results below aren't part of this component: mark the page while a new search loads, so they dim and show it's working.
   useEffect(() => {
     document.documentElement.toggleAttribute("data-search-pending", pending);
@@ -205,19 +208,33 @@ export default function SearchFilters({
   }, [pending]);
   const [expanded, setExpanded] = useState(true);
   // The filters as last picked: a second pick while the first search is still loading builds on the first,
-  // not on the URL the page was rendered with.
+  // not on the URL the page was rendered with. A new URL (its results, or back / forward) resets them, unless
+  // a pick is still waiting to be sent.
   const [values, setValues] = useState(urlValues);
-  useEffect(() => setValues(urlValues), [urlValues]);
+  const urlKey = JSON.stringify(urlValues);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => {
+    if (!timer.current) setValues(JSON.parse(urlKey));
+  }, [urlKey]);
+  useEffect(() => () => clearTimeout(timer.current), []);
   const list = (k: string) => (values[k] ? values[k].split(",").filter(Boolean) : []);
 
-  function apply(next: FilterValues) {
+  /** Shows the picks at once; the search follows after a short pause (`wait` ms), so ticking several boxes is one search, not one each. */
+  function apply(next: FilterValues, wait = 0) {
     setValues(next);
-    const qs = new URLSearchParams();
-    for (const [k, v] of Object.entries(next)) if (v && k !== "page") qs.set(k, v);
-    startTransition(() => router.push(`${pathname}${qs.size ? `?${qs}` : ""}`, { scroll: false }));
+    clearTimeout(timer.current);
+    const go = () => {
+      timer.current = undefined;
+      setWaiting(false);
+      const qs = new URLSearchParams();
+      for (const [k, v] of Object.entries(next)) if (v && k !== "page") qs.set(k, v);
+      startTransition(() => router.push(`${pathname}${qs.size ? `?${qs}` : ""}`, { scroll: false }));
+    };
+    if (wait) (setWaiting(true), (timer.current = setTimeout(go, wait)));
+    else go();
   }
   const set = (k: string, v: string) => apply({ ...values, [k]: v });
-  const setList = (k: string, v: string[]) => set(k, v.join(","));
+  const setList = (k: string, v: string[]) => apply({ ...values, [k]: v.join(",") }, 350);
   const active = SEARCH_FILTER_KEYS.some((k) => values[k]);
 
   return (

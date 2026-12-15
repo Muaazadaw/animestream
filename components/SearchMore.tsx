@@ -4,7 +4,8 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Cover from "./Cover";
 import { Icon } from "./Menu";
-import { airedEpisodes, formatLabel, mediaHref, prettyEnum, statusDot, titleOf, type MediaCard } from "@/lib/anilist";
+import { airedEpisodes, formatLabel, mediaHref, prettyEnum, statusDot, titleOf, type MediaCard, type SearchParams } from "@/lib/anilist";
+import { browserSearch } from "@/lib/anilist-browser";
 import type { ExternalHit } from "@/lib/manga/external";
 
 type More = { media: MediaCard[]; hits: ExternalHit[]; hasNext: boolean; anilistDone?: boolean; ext?: boolean };
@@ -15,12 +16,18 @@ type More = { media: MediaCard[]; hits: ExternalHit[]; hasNext: boolean; anilist
  */
 export default function SearchMore({
   query,
+  params,
+  shownIds,
   manga,
   start = 2,
   hasMore,
   extStart = 0,
 }: {
   query: string;
+  /** The first page's AniList request, asked of AniList from this browser when the server is busy. */
+  params: SearchParams;
+  /** The AniList titles already shown above, so a page that shifted (popularity moves) doesn't repeat them. */
+  shownIds: number[];
   manga: boolean;
   start?: number;
   hasMore: boolean;
@@ -35,7 +42,13 @@ export default function SearchMore({
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const sentinel = useRef<HTMLDivElement>(null);
-  const seen = useRef(new Set<string>());
+  const seen = useRef(new Set(shownIds.map((id) => `a${id}`)));
+  // A page still loading when the search changes (this unmounts) is cancelled.
+  const abort = useRef<AbortController>(undefined);
+  useEffect(() => {
+    const c = (abort.current = new AbortController());
+    return () => c.abort();
+  }, []);
   // Pages in a row that added (almost) nothing new: after a few, stop loading by itself so a thin result set
   // can't keep fetching page after page on its own; a button takes over.
   const thin = useRef(0);
@@ -46,9 +59,15 @@ export default function SearchMore({
     setLoading(true);
     setBusy(false);
     try {
-      const res = await fetch(`/api/search/more?${query}&${ext ? `ext=${ext}` : `page=${next}`}`, { headers: { Accept: "application/json" } });
-      if (!res.ok) throw new Error(String(res.status));
-      const data = (await res.json()) as More;
+      const res = await fetch(`/api/search/more?${query}&${ext ? `ext=${ext}` : `page=${next}`}`, { headers: { Accept: "application/json" }, signal: abort.current?.signal });
+      let data: More;
+      if (res.ok) data = (await res.json()) as More;
+      else if (res.status === 503 && !ext) {
+        // The server's AniList allowance is used up: this browser asks AniList itself (its own allowance).
+        const page = await browserSearch({ ...params, page: next });
+        data = { media: page.media, hits: [], hasNext: page.hasNextPage || manga, anilistDone: !page.hasNextPage };
+        // (Manga: the server says with ?ext=1 whether other sources' titles follow.)
+      } else throw new Error(String(res.status));
       // A title already shown (by an earlier page) isn't repeated.
       const media = data.media.filter((m) => !seen.current.has(`a${m.id}`) && !!seen.current.add(`a${m.id}`));
       const hits = data.hits.filter((h) => !seen.current.has(h.key) && !!seen.current.add(h.key));
@@ -60,13 +79,14 @@ export default function SearchMore({
       else setNext(next + 1);
       setMore(data.hasNext);
     } catch {
+      if (abort.current?.signal.aborted) return;
       // AniList busy: try again in a moment (the next scroll or this timer).
       setBusy(true);
       setTimeout(() => setBusy(false), 4000);
     } finally {
       setLoading(false);
     }
-  }, [loading, more, next, ext, query]);
+  }, [loading, more, next, ext, query, params, manga]);
 
   useEffect(() => {
     const el = sentinel.current;
@@ -87,7 +107,7 @@ export default function SearchMore({
                 <Link key={`a${m.id}`} href={mediaHref(m)} className="pcard">
                   <span className="pcard__img">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" />
+                    <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" decoding="async" />
                     {m.averageScore ? <span className="pcard__score">★ {(m.averageScore / 10).toFixed(1)}</span> : null}
                   </span>
                   <span className="chips">
