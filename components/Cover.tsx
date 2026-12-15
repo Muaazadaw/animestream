@@ -57,11 +57,19 @@ export default function Cover({
   title,
   className,
   blankClassName,
+  srcSet,
+  sizes,
+  priority = false,
 }: {
   src?: string | null;
   title: string;
   className?: string;
   blankClassName?: string;
+  /** AniList's 230 and 460 px covers, like components/AnimeCard uses on the anime rows. */
+  srcSet?: string;
+  sizes?: string;
+  /** Above-the-fold posters load at once and ahead of the lazy ones below them. */
+  priority?: boolean;
 }) {
   const [current, setCurrent] = useState(src ?? null);
   const [failed, setFailed] = useState(!src);
@@ -105,8 +113,13 @@ export default function Cover({
       ref={ref}
       className={className}
       src={current}
+      srcSet={current === src ? srcSet : undefined}
+      sizes={sizes}
       alt=""
-      loading="lazy"
+      loading={priority ? "eager" : "lazy"}
+      // Off-screen posters must not compete with the visible ones for the browser's connections.
+      fetchPriority={priority ? "high" : "low"}
+      decoding="async"
       onError={(e) => {
         // ImageRescue listens for the same errors page-wide; handle this cover here first.
         e.currentTarget.dataset.rescued = "1";

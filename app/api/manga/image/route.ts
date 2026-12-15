@@ -1,4 +1,7 @@
 import { NextResponse } from "next/server";
+import { fromBase64, toBase64, validPictureData } from "@/lib/base64";
+import { dropCache, peekCache, refreshCache } from "@/lib/cache";
+import { looksLikePicture, pictureKey } from "@/lib/pictures";
 import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
@@ -6,15 +9,24 @@ import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } fr
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
 
-// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, MangaFire or Atsumaru image URL> → the image
+// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, MangaFire or Atsumaru image URL> → the image.
 // MangaKatana's image server answers one connection slowly and browsers open at most
 // six to it, so a chapter crawls in. Through here the browser can ask for every page
-// at once (HTTP/2), the server fetches them side by side, and the edge cache keeps
-// them for the next reader. MangaPill's, MangaBuddy's, MangaFire's and Atsumaru's image
-// servers refuse any Referer but their own, which only a server can send. Only those sites'
+// at once (HTTP/2), the server fetches them side by side, and a small picture is kept
+// in Redis and at the edge for the next reader — the same cache path /api/cover uses
+// for AniList artwork. A full-size chapter page is still streamed as-is: caching must
+// never shrink it. MangaPill's, MangaBuddy's, MangaFire's and Atsumaru's image servers
+// refuse any Referer but their own, which only a server can send. Only those sites'
 // image URLs are accepted.
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
+/** Above this, keep the original bytes flowing instead of turning them into base64. */
+const CACHE_BYTES = 1_500_000;
+const KEEP = 30 * 86400;
+const CACHE = "public, max-age=86400, s-maxage=2592000, immutable";
+
+type Stored = { type: string; b64: string };
+type Fetched = { response: Response; type: string; bytes?: Uint8Array };
 
 function refererFor(url: string): string | null {
   if (isMangaKatanaImage(url) || isMangaKatanaCover(url)) return "https://mangakatana.com/";
@@ -33,11 +45,8 @@ function refererFor(url: string): string | null {
   return null;
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url).searchParams.get("u") ?? "";
-  const referer = refererFor(url);
-  if (!referer) return NextResponse.json({ error: "Not a manga page image" }, { status: 400 });
-
+/** Fetch one picture from its source; null when the source can't be reached. */
+async function fetchImage(url: string, referer: string): Promise<Fetched | null> {
   // MangaBuddy's covers go through the relay first (it keeps them in memory); a try straight from the edge after.
   let res: Response | null = null;
   if (isMangaBuddyCover(url) && relayConfigured()) {
@@ -46,26 +55,62 @@ export async function GET(req: Request) {
   }
   if (!res) res = await fetchChecked(url, referer);
   // Atsumaru turns Cloudflare away, and MangaFire's page CDN turns every datacenter away: both
-  // come through the relay in anilist-proxy/, whose MangaFire requests leave through the
-  // residential proxy the CDN answers.
-  const mangafire = isMangaFireImage(url);
-  // MangaBuddy's covers too: when the edge can't get one straight from the CDN the grid is all grey tiles.
-  const renderReferer = mangafire ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : isMangaBuddyCover(url) ? MANGABUDDY_REFERER : null;
+  // come through the relay in anilist-proxy/, whose requests leave through the residential proxy.
+  const renderReferer = isMangaFireImage(url) ? MANGAFIRE_REFERER : isAtsumaruImage(url) ? ATSUMARU_REFERER : isMangaBuddyCover(url) ? MANGABUDDY_REFERER : null;
   if (!res?.ok && renderReferer && relayConfigured()) {
     res = await relayed(url, renderReferer, 20_000);
     if (!res.ok) console.error("[manga/image] relay failed", { host: new URL(url).host, status: res.status });
   }
-  if (!res?.ok || !res.body) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
+  if (!res?.ok || !res.body) return null;
 
   // MangaKatana labels everything application/octet-stream; go by the extension instead.
   const ext = new URL(url).pathname.split(".").pop()?.toLowerCase() ?? "";
-  return new Response(res.body, {
-    headers: {
-      "Content-Type": TYPES[ext] ?? "image/jpeg",
-      // Each URL is one fixed page image, so it can be kept a long time.
-      "Cache-Control": "public, max-age=86400, s-maxage=2592000, immutable",
-    },
+  const header = res.headers.get("content-type");
+  const type = header?.startsWith("image/") ? header : (TYPES[ext] ?? "image/jpeg");
+  // A page that declares itself too big for the cache is delivered untouched, byte for byte.
+  if (Number(res.headers.get("content-length") ?? 0) > CACHE_BYTES) return { response: res, type };
+  const bytes = new Uint8Array(await res.arrayBuffer());
+  if (!bytes.length || !looksLikePicture(bytes, type)) return null;
+  return { response: res, type, bytes };
+}
+
+/** A cached small picture, decoded for the browser. */
+function cachedResponse(pic: Stored): Response {
+  return new Response(fromBase64(pic.b64), {
+    headers: { "Content-Type": pic.type, "Cache-Control": CACHE, "X-Content-Type-Options": "nosniff" },
   });
+}
+
+export async function GET(req: Request) {
+  const url = new URL(req.url).searchParams.get("u") ?? "";
+  const referer = refererFor(url);
+  if (!referer) return NextResponse.json({ error: "Not a manga page image" }, { status: 400 });
+
+  const key = `mimg:v1:${await pictureKey(url)}`;
+  const hit = await peekCache<Stored>(key, KEEP);
+  if (hit && validPictureData(hit.b64)) return cachedResponse(hit);
+  if (hit) await dropCache(key);
+
+  const got = await fetchImage(url, referer);
+  if (!got) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
+  const headers = { "Content-Type": got.type, "Cache-Control": CACHE, "X-Content-Type-Options": "nosniff" };
+  // Big chapter pages and pictures without a Content-Length stay direct; only small covers take
+  // the Redis path. Neither path changes a pixel.
+  if (!got.bytes) return new Response(got.response.body, { headers });
+  if (got.bytes.length > CACHE_BYTES) return new Response(got.bytes.buffer as ArrayBuffer, { headers });
+
+  const pic = await refreshCache<Stored>(
+    key,
+    {
+      fresh: KEEP,
+      keep: KEEP,
+      // A picture that big would be near Upstash's value limit: send it anyway, just don't store it.
+      persist: (p) => p.b64.length < 900_000,
+    },
+    async () => ({ type: got.type, b64: toBase64(got.bytes!) }),
+  );
+  if (!validPictureData(pic.b64)) return NextResponse.json({ error: "Bad cached image" }, { status: 502 });
+  return cachedResponse(pic);
 }
 
 /** A fetch that follows redirects only to other manga image hosts this route accepts (never to an address of an attacker's choosing). */

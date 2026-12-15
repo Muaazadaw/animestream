@@ -23,16 +23,26 @@ function MangaPoster({
   href,
   left,
   right,
+  priority = false,
 }: {
   m: Pick<MediaCard, "id" | "title" | "coverImage" | "format" | "status" | "chapters" | "seasonYear" | "averageScore">;
   href: string;
   left?: string | null;
   right?: string | null;
+  priority?: boolean;
 }) {
   return (
     <Link href={href} className="pcard">
       <span className="pcard__img">
-        <Cover src={m.coverImage.large} title={titleOf(m.title)} />
+        <Cover
+          src={m.coverImage.large}
+          // The same 230/460 px pair the anime cards use: ordinary screens take the small cover,
+          // sharp ones the large one, without downloading a poster bigger than the card.
+          srcSet={m.coverImage.large && m.coverImage.extraLarge ? `${m.coverImage.large} 230w, ${m.coverImage.extraLarge} 460w` : undefined}
+          sizes="(max-width: 640px) 34vw, 210px"
+          title={titleOf(m.title)}
+          priority={priority}
+        />
         <span className="mcard__type">{formatLabel(m) || "Manga"}</span>
         {left ? <span className="pcard__ep">{left}</span> : null}
         {right ? <span className="pcard__ago">{right}</span> : null}
@@ -102,10 +112,10 @@ export function ContinueReading() {
         </div>
       </div>
       <div className="mshelf__track" data-size="sm" {...shelf.props}>
-        {items.map((l) => (
+        {items.map((l, i) => (
           <Link key={l.id} href={`/manga/${l.id}`} className="pcard">
             <span className="pcard__img">
-              <Cover src={l.cover} title={l.title} />
+              <Cover src={l.cover} title={l.title} priority={i < 4} />
               <span className="pcard__ep">
                 Ch. {l.progress}
                 {l.chapters ? ` / ${l.chapters}` : ""}
@@ -162,13 +172,14 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
         </div>
       </div>
       <div className="mshelf__track" data-size="md" {...shelf.props}>
-        {current.items.map((m) => (
+        {current.items.map((m, i) => (
           <MangaPoster
             key={m.id}
             m={m}
             href={`/manga/${m.id}`}
             left={m.chapters ? `${m.chapters} ch` : m.status === "RELEASING" ? "Ongoing" : null}
             right={m.averageScore ? `★ ${(m.averageScore / 10).toFixed(1)}` : null}
+            priority={i < 5}
           />
         ))}
       </div>
@@ -179,11 +190,11 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
 const PER_PAGE = 21;
 
 /** A poster for the home shelves: cover, type badge, bottom badges and title. */
-function FeedPoster({ c, right }: { c: FeedCard; right?: string | null }) {
+function FeedPoster({ c, right, priority = false }: { c: FeedCard; right?: string | null; priority?: boolean }) {
   return (
     <Link href={c.href} className="pcard">
       <span className="pcard__img">
-        <Cover src={c.cover} title={c.title} />
+        <Cover src={c.cover} title={c.title} priority={priority} />
         <span className="mcard__type">{c.type}</span>
         {c.left ? <span className="pcard__ep">{c.left}</span> : null}
         {(right ?? c.right) ? <span className="pcard__ago">{right ?? c.right}</span> : null}
@@ -222,8 +233,8 @@ export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[nu
         </div>
       </div>
       <div className="mshelf__track" data-size="lg" {...shelf.props}>
-        {periods[period].map((c) => (
-          <FeedPoster key={c.key} c={c} />
+        {periods[period].map((c, i) => (
+          <FeedPoster key={c.key} c={c} priority={i < 6} />
         ))}
       </div>
     </section>
@@ -310,15 +321,15 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
         <p className="empty">{mode === "new" ? "Couldn't load the latest chapters right now." : `No hot ${type === "All" ? "chapters" : type.toLowerCase()} right now.`}</p>
       ) : view === "grid" ? (
         <div className="latest__grid">
-          {shown.map((c) => (
-            <FeedPoster key={c.key} c={c} right={when(c)} />
+          {shown.map((c, i) => (
+            <FeedPoster key={c.key} c={c} right={when(c)} priority={i < 5} />
           ))}
         </div>
       ) : (
         <div className="lupd__list">
-          {shown.map((c) => (
+          {shown.map((c, i) => (
             <Link key={c.key} href={c.href} className="lupd__row">
-              <Cover src={c.cover} title={c.title} />
+              <Cover src={c.cover} title={c.title} priority={i < 5} />
               <span className="lupd__body">
                 <span className="lupd__type-chip">{c.type}</span>
                 <strong>{c.title}</strong>
