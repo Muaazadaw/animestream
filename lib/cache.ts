@@ -15,7 +15,7 @@
 
 import { getCloudflareContext } from "@opennextjs/cloudflare";
 import { proxiedImages } from "./images";
-import { cacheClient, hasRedis } from "./redis";
+import { cacheClientFor, hasRedis } from "./redis";
 
 type Entry<T> = { at: number; data: T };
 
@@ -101,7 +101,7 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
     return hit;
   }
   if (!hasRedis()) return null;
-  const stored = await cacheClient()
+  const stored = await cacheClientFor(key)
     .get<Entry<T>>(key)
     .catch(() => null);
   if (stored && typeof stored.at === "number") {
@@ -116,7 +116,7 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
 export async function dropCache(key: string): Promise<void> {
   forget(key);
   if (!hasRedis()) return;
-  await cacheClient()
+  await cacheClientFor(key)
     .del(key)
     .catch(() => {});
 }
@@ -137,7 +137,7 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
       if (persist && hasRedis() && !BUILDING) {
-        await cacheClient()
+        await cacheClientFor(key)
           .set(key, entry, { ex: opts.keep })
           .catch(() => {});
       }

@@ -51,3 +51,32 @@ export function cacheClient(): Redis {
   if (!url || !token) return redisClient();
   return (cacheClientInstance ??= new Redis({ url, token, enableAutoPipelining: true, ...buildOptions }));
 }
+
+// Cached pictures (a base64 copy of every cover and manga image) are most of what the cache holds and
+// outgrew one free database. They live in the PICTURE_REDIS_<n>_URL / _TOKEN databases, one per n from 1,
+// chosen by a hash of the key; everything else stays in cacheClient(). Without any, pictures stay there too.
+// shortcut: changing how many databases there are moves most keys, which only costs a refill of the pictures.
+const PICTURE_PREFIXES = ["img:", "mimg:"];
+let pictureShards: Redis[] = [];
+
+function pictureDatabases(): Redis[] {
+  if (pictureShards.length) return pictureShards;
+  const found: Redis[] = [];
+  for (let n = 1; n <= 9; n++) {
+    const url = process.env[`PICTURE_REDIS_${n}_URL`];
+    const token = process.env[`PICTURE_REDIS_${n}_TOKEN`];
+    if (!url || !token) break;
+    found.push(new Redis({ url, token, enableAutoPipelining: true, ...buildOptions }));
+  }
+  return (pictureShards = found);
+}
+
+/** The database that holds this cache key (see lib/cache.ts). */
+export function cacheClientFor(key: string): Redis {
+  if (!PICTURE_PREFIXES.some((p) => key.startsWith(p))) return cacheClient();
+  const shards = pictureDatabases();
+  if (!shards.length) return cacheClient();
+  let h = 2166136261;
+  for (let i = 0; i < key.length; i++) h = Math.imul(h ^ key.charCodeAt(i), 16777619);
+  return shards[(h >>> 0) % shards.length];
+}
