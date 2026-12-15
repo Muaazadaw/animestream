@@ -318,9 +318,13 @@ export async function getHeroArt(
  * without a logo is looked up again after an hour: it may only mean a lookup failed (AniList,
  * ani.zip or TMDB down for a moment), and that shouldn't stick for days.
  */
-export function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | "format">): Promise<{ backdrop: string | null; logo: string | null }> {
+type ShowArt = { backdrop: string | null; logo: string | null };
+
+export async function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | "format">): Promise<ShowArt> {
   const key = `showart:v9:${m.id}`;
-  const opts = { fresh: 86400, freshFor: (a: { logo: string | null }) => (a.logo ? 86400 : 3600), keep: 7 * 86400 };
+  const opts = { fresh: 86400, freshFor: (a: ShowArt) => (a.logo ? 86400 : 3600), keep: 7 * 86400 };
+  // Without the TMDB key (a local run) there's nothing to look up: use what the Worker found, never overwrite it with blanks.
+  if (!process.env.TMDB_API_KEY?.trim()) return (await peekCache<ShowArt>(key, opts.keep)) ?? { backdrop: null, logo: null };
   return cached(key, opts, async () => {
     const art = await getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),

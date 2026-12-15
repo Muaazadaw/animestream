@@ -19,6 +19,11 @@ import { cacheClient, hasRedis } from "./redis";
 
 type Entry<T> = { at: number; data: T };
 
+// `next build` prerenders pages on this machine, without the Worker's secrets (TMDB_API_KEY and others), so
+// what it fetches can be poorer than what the Worker has. During a build the cache is only read: a stored
+// answer is used as it is, stale or not, and nothing the build fetches is written to Redis.
+const BUILDING = process.env.NEXT_PHASE === "phase-production-build";
+
 export type CacheOptions<T> = {
   /** Seconds an answer counts as fresh. */
   fresh: number;
@@ -129,7 +134,7 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
       const entry: Entry<T> = { at: Date.now(), data };
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
-      if (persist && hasRedis()) {
+      if (persist && hasRedis() && !BUILDING) {
         await cacheClient()
           .set(key, entry, { ex: opts.keep })
           .catch(() => {});
@@ -140,7 +145,8 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
     }
   })();
   inflight.set(key, job);
-  background(job);
+  // During `next build` there is no Worker request to keep the job alive, and the caller awaits it.
+  if (!BUILDING) background(job);
   return job;
 }
 
@@ -149,7 +155,7 @@ export async function cached<T>(key: string, opts: CacheOptions<T>, load: () => 
   const entry = await read<T>(key, opts.keep);
   if (entry) {
     const fresh = opts.freshFor ? opts.freshFor(entry.data) : opts.fresh;
-    if (Date.now() - entry.at < fresh * 1000) return entry.data;
+    if (BUILDING || Date.now() - entry.at < fresh * 1000) return entry.data;
     const job = refreshCache(key, opts, load);
     if (!opts.mustRefresh?.(entry.data)) return entry.data;
     // Worth a short wait for the newer answer, but never worse than the stale one.
