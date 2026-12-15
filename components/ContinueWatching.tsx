@@ -29,7 +29,7 @@ function savedBanners(): Record<string, string | null> {
   }
 }
 
-function useBanners(items: HistoryEntry[]) {
+export function useBanners(items: HistoryEntry[]) {
   const [banners, setBanners] = useState<Record<string, string | null>>({});
   const missing = items
     .filter((h) => h.banner === undefined && typeof h.id === "number")
@@ -114,7 +114,7 @@ export default function ContinueWatching() {
   const show = usePrefs()?.homeHistory ?? true;
   if (items.length === 0 || !show) return null;
   return (
-    <Row title="Continue Watching" href="/library">
+    <Row title="Continue Watching" href="/history">
       {items.slice(0, 15).map((h) => (
         <HistoryCard key={h.id} h={h} banner={banners[h.id]} />
       ))}

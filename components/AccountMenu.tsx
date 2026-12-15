@@ -205,7 +205,7 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
           <Link href="/library" onClick={close}>
             <Icon name="user" size={20} /> <span>Your profile</span> <Icon name="next" size={16} />
           </Link>
-          <Link href="/library?view=history" onClick={close}>
+          <Link href="/history" onClick={close}>
             <Icon name="rewatch" size={20} /> <span>History</span> <Icon name="next" size={16} />
           </Link>
           <button onClick={() => (close(), openSettings("profile"))}>

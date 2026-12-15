@@ -784,8 +784,8 @@ function HistorySection() {
         <Row title="Watch history on home page" desc="Show Continue Watching on the home page." where="device">
           <Segmented value={prefs.homeHistory ? "show" : "hide"} options={[["hide", "Hide"], ["show", "Show"]]} onChange={(v) => update({ homeHistory: v === "show" })} />
         </Row>
-        <Row title="History page" desc="Review or remove entries in My List → Continue watching." where="account">
-          <Link className="sbtn" href="/library?view=history">
+        <Row title="History page" desc="Everything you watched, by day: search it, sort it or remove entries." where="account">
+          <Link className="sbtn" href="/history">
             <Icon name="rewatch" size={14} /> Manage history
           </Link>
         </Row>
