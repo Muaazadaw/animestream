@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import { unstable_noStore as noStore } from "next/cache";
 import { cache, Suspense } from "react";
 import { ContinueReading, LatestUpdates, TabbedShelf, TrendingShelf } from "@/components/MangaHome";
 import Row from "@/components/Row";
@@ -9,9 +8,11 @@ import { card, EMPTY_FEED, mangaFeed, type Feed } from "@/lib/manga/feed";
 import { norm } from "@/lib/manga/text";
 
 export const metadata: Metadata = { title: "Manga" };
-// The feed is cached in Redis for 10 minutes and rebuilt by the 15-minute cron, so the rendered
-// page can be cached at the edge for the same window, just like the anime home (app/page.tsx).
-export const revalidate = 900;
+// Rendered per visit, never baked at build: `next build` reads the cache without refreshing it, so a
+// prerendered copy froze Latest Updates at whatever feed the build found (hours old) until the edge
+// copy was re-rendered. The feed itself stays cached (Redis, 10 minutes, rebuilt by the 15-minute
+// cron) and the shelves still stream in behind their skeletons, so a visit doesn't wait on scraping.
+export const dynamic = "force-dynamic";
 
 // One feed read per render, shared by the sections below (AniList is rate limited).
 const feedData = cache(mangaFeed);
@@ -21,8 +22,6 @@ async function feedOrNull(): Promise<Feed> {
     return await feedData();
   } catch (e) {
     console.warn("[manga] feed unavailable:", String(e).slice(0, 120));
-    // Don't freeze an empty page into the edge cache; the next visit tries again.
-    noStore();
     return EMPTY_FEED;
   }
 }

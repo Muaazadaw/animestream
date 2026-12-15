@@ -104,8 +104,9 @@ export async function GET(req: Request) {
     {
       fresh: KEEP,
       keep: KEEP,
-      // A picture that big would be near Upstash's value limit: send it anyway, just don't store it.
-      persist: (p) => p.b64.length < 900_000,
+      // Only cover-sized pictures (under ~150 KB) go to Redis. Chapter pages are mostly bigger, and
+      // keeping every one for 30 days would fill the cache database; they still get the edge cache.
+      persist: (p) => p.b64.length < 200_000,
     },
     async () => ({ type: got.type, b64: toBase64(got.bytes!) }),
   );

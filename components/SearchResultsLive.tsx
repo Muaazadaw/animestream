@@ -1,9 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { CardListButton } from "./ListStatusButton";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { Icon } from "./Menu";
 import { browserSearch } from "@/lib/anilist-browser";
 import {
   airedEpisodes,
@@ -125,20 +125,17 @@ export default function SearchResultsLive({ params }: { params: SearchParams }) 
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" decoding="async" />
               {m.averageScore ? <span className="pcard__score">★ {(m.averageScore / 10).toFixed(1)}</span> : null}
-            </span>
-            <span className="chips">
-              {eps ? (
-                <span>
-                  {manga ? "" : <Icon name="cc" size={11} />} {eps}
-                  {manga ? " ch" : ""}
-                </span>
-              ) : null}
-              {m.format ? <span>{formatLabel(m)}</span> : null}
-              {m.seasonYear ? <span>{m.seasonYear}</span> : null}
+              <CardListButton media={m} />
             </span>
             <span className="pcard__title">
               <i className={`dot ${statusDot(m.status)}`} />
               {titleOf(m.title)}
+            </span>
+            <span className="chips">
+              {/* A plain count: "12 eps" / "116 ch"; a one-episode film needs none. */}
+              {eps && (manga || eps > 1) ? <span>{eps} {manga ? "ch" : "eps"}</span> : null}
+              {m.format ? <span>{formatLabel(m)}</span> : null}
+              {m.seasonYear ? <span>{m.seasonYear}</span> : null}
             </span>
           </Link>
         );

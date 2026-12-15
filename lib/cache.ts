@@ -82,9 +82,11 @@ function toMemory(key: string, entry: Entry<unknown>, keep: number) {
  * request's waitUntil; elsewhere (next dev, Node) the promise simply carries on.
  */
 export function background(work: Promise<unknown>) {
-  work.catch(() => {});
+  // waitUntil gets the caught copy: a failed background refresh (AniList's "Not Found." for a missing
+  // title, say) keeps the stale answer and must not be reported as the request's or cron's exception.
+  const settled = work.catch(() => {});
   try {
-    getCloudflareContext().ctx.waitUntil(work);
+    getCloudflareContext().ctx.waitUntil(settled);
   } catch {
     // Not inside a Worker request: nothing to do.
   }

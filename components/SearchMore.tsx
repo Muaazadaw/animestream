@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import Cover from "./Cover";
-import { Icon } from "./Menu";
+import { CardListButton } from "./ListStatusButton";
 import { airedEpisodes, formatLabel, mediaHref, prettyEnum, statusDot, titleOf, type MediaCard, type SearchParams } from "@/lib/anilist";
 import { browserSearch } from "@/lib/anilist-browser";
 import type { ExternalHit } from "@/lib/manga/external";
@@ -109,20 +109,17 @@ export default function SearchMore({
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={m.coverImage.large ?? undefined} alt="" loading="lazy" decoding="async" />
                     {m.averageScore ? <span className="pcard__score">★ {(m.averageScore / 10).toFixed(1)}</span> : null}
-                  </span>
-                  <span className="chips">
-                    {eps ? (
-                      <span>
-                        {manga ? "" : <Icon name="cc" size={11} />} {eps}
-                        {manga ? " ch" : ""}
-                      </span>
-                    ) : null}
-                    {m.format ? <span>{formatLabel(m)}</span> : null}
-                    {m.seasonYear ? <span>{m.seasonYear}</span> : null}
+                    <CardListButton media={m} />
                   </span>
                   <span className="pcard__title">
                     <i className={`dot ${statusDot(m.status)}`} />
                     {titleOf(m.title)}
+                  </span>
+                  <span className="chips">
+                    {/* A plain count: "12 eps" / "116 ch"; a one-episode film needs none. */}
+                    {eps && (manga || eps > 1) ? <span>{eps} {manga ? "ch" : "eps"}</span> : null}
+                    {m.format ? <span>{formatLabel(m)}</span> : null}
+                    {m.seasonYear ? <span>{m.seasonYear}</span> : null}
                   </span>
                 </Link>
               );
@@ -133,11 +130,11 @@ export default function SearchMore({
                   <Cover src={h.cover} title={h.title} />
                   {h.score ? <span className="pcard__score">★ {(h.score / 10).toFixed(1)}</span> : null}
                 </span>
+                <span className="pcard__title">{h.title}</span>
                 <span className="chips">
                   <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
                   {h.year ? <span>{h.year}</span> : null}
                 </span>
-                <span className="pcard__title">{h.title}</span>
               </Link>
             )),
           ])}
