@@ -66,3 +66,31 @@ export function HomeRowsSkeleton() {
     </>
   );
 }
+
+/** A manga shelf (Trending, Latest Updates or Popular) while its feed data is still loading. */
+export function MangaShelfSkeleton({ title, tabs = 0 }: { title: string; tabs?: number }) {
+  return (
+    <section className="mshelf" aria-busy="true" aria-label={`Loading ${title}`}>
+      <div className="row__head">
+        <div className="mshelf__title">
+          <h2>{title}</h2>
+        </div>
+        <div className="row__tools">
+          <div className="mtabs">
+            {Array.from({ length: tabs }, (_, i) => (
+              <div key={i} className="skel" style={{ width: 44, height: 22, borderRadius: 8 }} />
+            ))}
+          </div>
+        </div>
+      </div>
+      <div className="mshelf__track" data-size="lg">
+        {Array.from({ length: 8 }, (_, i) => (
+          <div key={i} className="card">
+            <div className="card__img skel" />
+            <div className="skel skel--line" style={{ width: "80%" }} />
+          </div>
+        ))}
+      </div>
+    </section>
+  );
+}
