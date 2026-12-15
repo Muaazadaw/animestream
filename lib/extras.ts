@@ -5,7 +5,7 @@
 
 import { plainText, type MediaDetail } from "./anilist";
 import { anilistQuery } from "./anilist-cache";
-import { cached, peekCache } from "./cache";
+import { BUILDING, cached, peekCache } from "./cache";
 import { relayJson } from "./relay";
 
 export type EpisodeMeta = {
@@ -321,11 +321,13 @@ export async function getHeroArt(
 type ShowArt = { backdrop: string | null; logo: string | null };
 
 export async function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYear" | "format">): Promise<ShowArt> {
-  const key = `showart:v9:${m.id}`;
+  // v10: v9 held answers stored by builds that had no TMDB key, so every one of them says "no logo"
+  // for shows that do have one. A new name drops them without anyone having to delete anything.
+  const key = `showart:v10:${m.id}`;
   const opts = { fresh: 86400, freshFor: (a: ShowArt) => (a.logo ? 86400 : 3600), keep: 7 * 86400 };
-  // Without the TMDB key (a local run) there's nothing to look up: use what the Worker found, never overwrite it with blanks.
-  if (!process.env.TMDB_API_KEY?.trim()) return (await peekCache<ShowArt>(key, opts.keep)) ?? { backdrop: null, logo: null };
-  return cached(key, opts, async () => {
+  const hasKey = !!process.env.TMDB_API_KEY?.trim();
+
+  const lookUp = async (): Promise<ShowArt> => {
     const art = await getHeroArt(m.id, !!m.title.english, {
       names: [m.title.english, m.title.romaji].filter((t): t is string => !!t),
       year: m.seasonYear ?? null,
@@ -333,13 +335,27 @@ export async function getShowArt(m: Pick<MediaDetail, "id" | "title" | "seasonYe
     });
     if (art.logo && art.backdrop) return art;
     // A lookup that came back short (TMDB slow or down for a moment) keeps the logo and backdrop found before.
-    const before = await peekCache<{ backdrop: string | null; logo: string | null }>(key, opts.keep).catch(() => null);
+    const before = await peekCache<ShowArt>(key, opts.keep).catch(() => null);
     const own = { backdrop: art.backdrop ?? before?.backdrop ?? null, logo: art.logo ?? before?.logo ?? null };
     if (own.logo) return own;
     // No logo of its own (a special, OVA or movie): the earlier season's.
     const lent = await lentArt(m.id);
     return { backdrop: own.backdrop ?? lent?.backdrop ?? null, logo: lent?.logo ?? null };
-  });
+  };
+
+  // `next build` writes its answer into the deployed HTML, where it stays until the page is
+  // re-rendered. With the key present the art is looked up now, because a stored answer may be one
+  // of those key-less "no logo" results; without it, only an answer that does have a logo is
+  // trusted, and the page's own guard keeps such a render out of the static HTML.
+  if (BUILDING) {
+    const stored = hasKey ? null : await peekCache<ShowArt>(key, opts.keep).catch(() => null);
+    if (stored?.logo) return stored;
+    return hasKey ? lookUp() : { backdrop: stored?.backdrop ?? null, logo: null };
+  }
+
+  // Without the TMDB key (a local run) there's nothing to look up: use what the Worker found, never overwrite it with blanks.
+  if (!hasKey) return (await peekCache<ShowArt>(key, opts.keep)) ?? { backdrop: null, logo: null };
+  return cached(key, opts, lookUp);
 }
 
 /** Whether every aired episode has a title and a still. */

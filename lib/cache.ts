@@ -22,7 +22,7 @@ type Entry<T> = { at: number; data: T };
 // `next build` prerenders pages on this machine, without the Worker's secrets (TMDB_API_KEY and others), so
 // what it fetches can be poorer than what the Worker has. During a build the cache is only read: a stored
 // answer is used as it is, stale or not, and nothing the build fetches is written to Redis.
-const BUILDING = process.env.NEXT_PHASE === "phase-production-build";
+export const BUILDING = process.env.NEXT_PHASE === "phase-production-build";
 
 export type CacheOptions<T> = {
   /** Seconds an answer counts as fresh. */

@@ -28,6 +28,8 @@ import { connect } from "cloudflare:sockets";
 const MANGA_CRON = "*/15 * * * *";
 /** The wrangler.jsonc cron that warms the home rows' artwork (and the manga feed's on the way). */
 const PICTURE_CRON = "*/5 * * * *";
+/** The wrangler.jsonc cron that wakes the AniList proxy; also rebuilds the hero slides. */
+const HOME_CRON = "*/10 * * * *";
 
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 
@@ -327,6 +329,17 @@ export default {
     }
     const url = (env.ANILIST_PROXY_URL ?? "").trim();
     if (url) ctx.waitUntil(fetch(url, { signal: AbortSignal.timeout(60_000) }).catch(() => null));
+    // Every 10 minutes: rebuild the home page's hero slides (TMDB's backdrop and title logo), on
+    // their own rather than inside the manga refresh, so a slow feed can't leave the header with no
+    // logo for hours. Logged for `wrangler tail`, like the artwork warm-up above.
+    if (event.cron === HOME_CRON && env.AUTH_SECRET) {
+      const req = new Request("https://mayoi.co/api/home/warm", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
+      ctx.waitUntil(
+        Promise.resolve(handler.fetch(req, env, ctx))
+          .then(async (res) => console.log(`[cron] home warm answered ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`))
+          .catch((err) => console.error(`[cron] home warm failed: ${err instanceof Error ? err.message : String(err)}`)),
+      );
+    }
   },
 };
 

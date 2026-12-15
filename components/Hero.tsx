@@ -27,10 +27,11 @@ const SWIPE_SPEED = 0.45;
  * so it never carries on behind the rows further down. */
 const FADE_BY = 0.85;
 
-/** For a full-size TMDB backdrop, a 1280 px version for phones and small windows. */
+/** For a full-size TMDB backdrop, smaller versions for phones and ordinary desktop windows. */
 function tmdbSizes(url: string): string | undefined {
   if (!url.includes("image.tmdb.org/t/p/original/")) return undefined;
-  return `${url.replace("/t/p/original/", "/t/p/w1280/")} 1280w, ${url} 3840w`;
+  // 1280 for phones, 1920 for a laptop screen, the original only when the window really is that wide.
+  return [1280, 1920].map((w) => `${url.replace("/t/p/original/", `/t/p/w${w}/`)} ${w}w`).concat(`${url} 3840w`).join(", ");
 }
 
 export default function Hero({ items }: { items: HeroItem[] }) {
@@ -178,7 +179,8 @@ export default function Hero({ items }: { items: HeroItem[] }) {
                 sizes="100vw"
                 alt=""
                 decoding="async"
-                fetchPriority={n === 0 ? "high" : "low"}
+                loading={n === i ? "eager" : "lazy"}
+                fetchPriority={n === i ? "high" : "low"}
                 draggable={false}
               />
             ) : null}
@@ -196,7 +198,17 @@ export default function Hero({ items }: { items: HeroItem[] }) {
               // Like the backdrops: only this slide's and its neighbours' logos are fetched, not all ten at once.
               seen.has(n) ? (
                 // eslint-disable-next-line @next/next/no-img-element
-                <img className="hero__logo" src={it.logo} alt={it.title} draggable={false} />
+                <img
+                  className="hero__logo"
+                  src={it.logo}
+                  alt={it.title}
+                  draggable={false}
+                  decoding="async"
+                  loading={n === i ? "eager" : "lazy"}
+                  // The logo is the title the visitor reads first: it goes ahead of the backdrops
+                  // that are still waiting their turn.
+                  fetchPriority={n === i ? "high" : "low"}
+                />
               ) : null
             ) : (
               <h1>{it.title}</h1>

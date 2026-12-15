@@ -44,6 +44,7 @@ const OPEN = [
   /^\/api\/hls$/, // signed video links (see lib/hls-link), loaded by the strm.cx player's iframe without the login
   /^\/api\/subs$/, // signed subtitle links, also loaded by the strm.cx player
   /^\/api\/manga\/refresh$/, // the Worker's own scheduled task; the route checks its x-cron-key
+  /^\/api\/home\/warm$/, // the Worker's own scheduled task (hero slides and their TMDB artwork); checks its x-cron-key
   /^\/api\/cover\/warm$/, // the Worker's own scheduled task (artwork prewarm); checks its x-cron-key
 ];
 

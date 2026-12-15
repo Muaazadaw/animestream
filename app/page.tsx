@@ -56,7 +56,15 @@ async function homeOrNull() {
 async function HomeHero() {
   const home = await homeOrNull();
   if (!home) return null;
-  return <Hero items={await heroSlides(home.trending).catch(() => [])} />;
+  const items = await heroSlides(home.trending).catch(() => []);
+  // A build without TMDB's key can only find AniList's banner and a plain text title. Rather than
+  // freeze those slides into the deployed HTML (where they stay until the page is re-rendered, and
+  // where they look like a broken header), let the Worker render this page instead.
+  if (items.length > 0 && items.every((s) => !s.logo) && process.env.NEXT_PHASE === "phase-production-build") {
+    console.warn(`[hero] no title logo for any of ${items.length} slides at build time: rendering this page on demand`);
+    noStore();
+  }
+  return <Hero items={items} />;
 }
 
 async function HomeLatest() {

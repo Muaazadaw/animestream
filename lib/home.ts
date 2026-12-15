@@ -20,7 +20,7 @@ type Trending = Awaited<ReturnType<typeof getHome>>["trending"];
 export function heroSlides(trending: Trending): Promise<HeroItem[]> {
   // A slide set where TMDB didn't answer for some show (no title logo) is looked at again after 5 minutes
   // instead of half an hour, so a passing TMDB hiccup doesn't leave AniList's banner and plain text up.
-  return cached("home:hero:v11", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 3 * 86400 }, async () => {
+  return cached("home:hero:v12", { fresh: 1800, freshFor: (s) => (s.every((x) => x.logo) ? 1800 : 300), keep: 3 * 86400 }, async () => {
     const candidates = trending.slice(0, 15);
     // Each show's TMDB art is cached on its own for a day (getShowArt), so one failed lookup doesn't wipe the rest.
     const art = await Promise.all(candidates.map((m) => getShowArt(m).catch(() => ({ backdrop: null, logo: null }))));
@@ -31,7 +31,7 @@ export function heroSlides(trending: Trending): Promise<HeroItem[]> {
       .map((m, i) => ({ m, art: art[i], banner: art[i].backdrop ?? m.bannerImage }))
       .filter((p): p is typeof p & { banner: string } => !!p.banner && !seen.has(p.banner) && !!seen.add(p.banner))
       .slice(0, 10);
-    return picks.map(({ m, art, banner }) => {
+    const slides = picks.map(({ m, art, banner }) => {
       const eps = m.episodes ?? airedEpisodes(m);
       return {
         id: m.id,
@@ -48,16 +48,20 @@ export function heroSlides(trending: Trending): Promise<HeroItem[]> {
         color: m.coverImage.color,
       };
     });
+    // Shows up in `wrangler tail`: without TMDB's title logos the hero falls back to AniList's
+    // banner and a text title, which looks like a broken header rather than a missing key.
+    console.log(`[hero] ${slides.length} slides, ${slides.filter((s) => s.logo).length} with a title logo`);
+    return slides;
   });
 }
 
 /** Fills the home page's caches (hero slides and their pictures, the Dub list and a batch of row covers; the home data on the way), so a visit never waits for them. */
-export async function warmHome() {
+export async function warmHome(): Promise<{ slides: number; withLogo: number }> {
   const home = await getHome();
   const slides = await heroSlides(home.trending).catch(() => []);
-  // The hero's backdrop and title logo are the biggest pictures on the page. They go through
-  // /api/cover too, so warming them here means the first visitor in a location isn't the one
-  // waiting on TMDB or TheTVDB for the picture at the top of the screen.
+  // The hero's title logo is one of the biggest pictures above the fold. It goes through /api/cover
+  // (TMDB's full-size backdrops stay direct), so warming it here means the first visitor in a
+  // location isn't the one waiting on TMDB or TheTVDB for the picture at the top of the screen.
   const slidePictures = slides
     .slice(0, 3)
     .flatMap((s) => [s.banner, s.logo])
@@ -69,4 +73,5 @@ export async function warmHome() {
     // A few covers per run: the browser's own requests then find them already cached.
     warmHomePictures(),
   ]);
+  return { slides: slides.length, withLogo: slides.filter((s) => s.logo).length };
 }
