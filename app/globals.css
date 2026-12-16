@@ -1983,7 +1983,6 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .reader--single, .reader--double { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .reader--single .reader__pages, .reader--double .reader__pages { height: 100%; padding: 0; overflow: hidden; }
 .reader--single .reader__page, .reader--double .reader__page { height: 100vh; height: 100dvh; }
-.reader--single .reader__end, .reader--double .reader__end { display: none; }
 .reader--single .reader__page:has(img.is-tall), .reader--double .reader__page:has(img.is-tall),
 .reader--single.fit-w:not(.fit-h) .reader__page, .reader--double.fit-w:not(.fit-h) .reader__page {
   height: 100dvh; overflow-y: auto; align-items: flex-start;
@@ -2643,17 +2642,12 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   }
   .reader__tools a, .reader__tools button { width: 44px; height: 40px; }
   .reader.is-hidden .reader__tools { transform: translateY(100%); }
-  .reader:has(.reader__progress--right) .reader__tools { right: 0; }
-  .reader:has(.reader__progress--bottom) .reader__tools { bottom: var(--bar); }
   .reader__pill { top: auto; right: auto; left: 50%; bottom: calc(var(--dock) + 10px); transform: translateX(-50%); padding: 3px; }
-  .reader:has(.reader__progress--bottom) .reader__pill { bottom: calc(var(--dock) + var(--bar) + 10px); }
-  .reader:has(.reader__progress--right) .reader__pill { right: auto; }
   .reader.is-hidden .reader__pill { transform: translate(-50%, calc(100% + var(--dock) + 20px)); }
   .reader__pill button { height: 36px; min-width: 36px; }
   .reader__pill .reader__pillmid { padding: 0 10px; font-size: 13px; }
   .reader__zoom { display: none; }
   .rpanel { bottom: calc(var(--dock) + 8px); max-height: calc(100dvh - var(--dock) - 80px - var(--safe-top)); }
-  .reader:has(.reader__progress--bottom) .rpanel { bottom: calc(var(--dock) + var(--bar) + 8px); }
   .reader__note { top: calc(60px + var(--safe-top)); }
   /* Long strip: room for the bars at either end. */
   .reader__pages { padding: calc(60px + var(--safe-top)) 0 calc(var(--dock) + 70px); }
@@ -3261,8 +3255,10 @@ html[data-search-pending] .search-page__bar::after {
    is repainted on every scroll frame over the pages, which weaker phones feel. */
 .reader__dock { display: none; }
 @media (max-width: 760px) {
-  .reader { --dock: calc(64px + var(--safe-bottom)); }
+  .reader { --dock: calc(64px + var(--safe-bottom)); --bar: 0px; }
   .reader .reader__tools, .reader .reader__pill { display: none; }
+  /* The dock's top edge already shows how far you've read, so the page bar (and its setting) stay off phones. */
+  .reader__progress, .rpanel .rpanel__bar { display: none; }
   .reader__dock {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px 56px;
     align-items: center; height: var(--dock); padding: 0 8px var(--safe-bottom); border-top: 1px solid var(--line);
@@ -3277,7 +3273,6 @@ html[data-search-pending] .search-page__bar::after {
   .reader__top {
     padding-top: calc(8px + var(--safe-top)); padding-bottom: 8px; border-bottom: 1px solid var(--line); background: rgba(12, 12, 18, 0.97);
   }
-  .reader:has(.reader__progress--bottom) .reader__dock { bottom: var(--bar); padding-bottom: 0; height: 64px; }
   .reader__dockbtn, .reader__dockmid {
     display: grid; place-items: center; height: 48px; border: 0; border-radius: 12px; background: none; color: var(--text); font: inherit; cursor: pointer;
     -webkit-tap-highlight-color: transparent; transition: background-color 0.15s, transform 0.15s var(--ease);
@@ -3294,12 +3289,11 @@ html[data-search-pending] .search-page__bar::after {
   .reader__dockset.is-active { color: var(--text); background: var(--bg-3); }
   /* Panels rise a little from the bar, as sheets the width of the screen. */
   .rpanel { left: 8px; right: 8px; bottom: calc(var(--dock) + 8px); border-radius: 20px; padding: 16px; animation: sheet-rise 0.3s var(--ease); }
-  .reader:has(.reader__progress--bottom) .rpanel { bottom: calc(64px + var(--bar) + 8px); }
   @keyframes sheet-rise { from { opacity: 0; transform: translateY(8px); } }
   .rpanel__tip { display: block; }
 }
 .rpanel__tip { display: none; }
-.rpanel__keys { display: contents; }
+.rpanel__keys, .rpanel__bar { display: contents; }
 @media (pointer: coarse) { .rpanel__keys { display: none; } }
 
 /* Reader settings: on / off rows use the switch. */

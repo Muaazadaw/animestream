@@ -235,6 +235,9 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const strip = prefs.mode === "vertical";
   const step = prefs.mode === "double" ? 2 : 1;
   const lastPage = Math.max(0, images.length - 1);
+  // A page at a time: turning past the last page shows the end-of-chapter card; turning again opens the next chapter.
+  const [atEnd, setAtEnd] = useState(false);
+  useEffect(() => setAtEnd(false), [page, chapterId, prefs.mode]);
 
   // Which page you're looking at in the strip (for the progress bar).
   const stripRef = useRef<HTMLDivElement>(null);
@@ -385,12 +388,14 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   }, [strip, page, images.length]);
 
   const turn = (dir: 1 | -1) => {
-    if (dir > 0) page + step <= lastPage ? setPage(page + step) : go(next);
+    if (atEnd) return dir > 0 ? goNext() : setAtEnd(false);
+    if (dir > 0) page + step <= lastPage ? setPage(page + step) : setAtEnd(true);
     else page > 0 ? setPage(Math.max(0, page - step)) : go(prev);
   };
   const jumpTo = (i: number) => {
-    if (strip) stripRef.current?.querySelectorAll("img")[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
-    else setPage(prefs.mode === "double" ? i - (i % 2) : i);
+    if (strip) return stripRef.current?.querySelectorAll("img")[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    setAtEnd(false);
+    setPage(prefs.mode === "double" ? i - (i % 2) : i);
   };
 
   // The progress bar is a scrubber: press it and it widens out with a "Page n" bubble,
@@ -530,6 +535,48 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     chrome ? "" : "is-hidden",
   ].join(" ");
 
+  // Below the long strip, or in place of the pages after the last one.
+  const endCard = data ? (
+    <section className="reader__end" ref={endRef} aria-label="End of chapter">
+      <p className="reader__endmark">End of chapter {number}</p>
+      {data.group ? <p className="reader__credit">Scanlated by {data.group}</p> : null}
+      {next ? (
+        <button type="button" className={`reader__next ${opening ? "is-opening" : ""}`} onClick={goNext} aria-busy={!!opening}>
+          <span className="reader__nexttext">
+            <strong>{opening ? "Opening…" : "Next chapter"}</strong>
+            <span>{[`Ch. ${next.number}`, next.title, ago(next.publishedAt)].filter(Boolean).join(" · ")}</span>
+          </span>
+          <span className="reader__nextgo">
+            <Icon name="next" size={20} />
+          </span>
+        </button>
+      ) : (
+        <div className="reader__caught">
+          <span className="reader__caughticon">
+            <Icon name="check" size={18} />
+          </span>
+          <span className="reader__nexttext">
+            <strong>{chapters ? "You’re caught up" : "No next chapter yet"}</strong>
+            <span>{chapters ? `Chapter ${number} is the newest one on Mayoi` : "The chapter list is still loading"}</span>
+          </span>
+          <Link href={`/manga/${manga.id}`} className="reader__caughtbtn" onClick={(e) => (e.preventDefault(), backToManga(router, manga.id))}>
+            Manga page
+          </Link>
+        </div>
+      )}
+      <div className="reader__endlinks">
+        {prev ? (
+          <button type="button" onClick={() => go(prev)}>
+            <Icon name="prev" size={15} /> Previous: Ch. {prev.number}
+          </button>
+        ) : null}
+        <button type="button" onClick={(e) => (e.stopPropagation(), setPanel("chapters"))}>
+          <Icon name="list" size={15} /> All chapters
+        </button>
+      </div>
+    </section>
+  ) : null;
+
   return (
     <div className={classes} style={{ "--page-gap": `${prefs.margin}px`, "--zoom": prefs.zoom / 100 } as React.CSSProperties}>
       <header className="reader__top">
@@ -588,6 +635,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           <div
             className="reader__page"
             onClick={(e) => {
+              if ((e.target as HTMLElement).closest("button, a")) return; // the end card's own buttons
               // Thirds of the screen (not of the page, which may be narrow): back, controls, forward.
               const x = e.clientX / window.innerWidth;
               tapTurn(x < 0.3 ? -1 : x > 0.7 ? 1 : 0);
@@ -605,7 +653,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
               }
             }}
           >
-            {images.slice(page, page + step).map((src) => (
+            {atEnd ? endCard : null}
+            {(atEnd ? [] : images.slice(page, page + step)).map((src) => (
               // eslint-disable-next-line @next/next/no-img-element
               <img
                 key={src}
@@ -632,46 +681,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           </div>
         )}
 
-        {data ? (
-          <section className="reader__end" ref={endRef} aria-label="End of chapter">
-            <p className="reader__endmark">End of chapter {number}</p>
-            {data.group ? <p className="reader__credit">Scanlated by {data.group}</p> : null}
-            {next ? (
-              <button type="button" className={`reader__next ${opening ? "is-opening" : ""}`} onClick={goNext} aria-busy={!!opening}>
-                <span className="reader__nexttext">
-                  <strong>{opening ? "Opening…" : "Next chapter"}</strong>
-                  <span>{[`Ch. ${next.number}`, next.title, ago(next.publishedAt)].filter(Boolean).join(" · ")}</span>
-                </span>
-                <span className="reader__nextgo">
-                  <Icon name="next" size={20} />
-                </span>
-              </button>
-            ) : (
-              <div className="reader__caught">
-                <span className="reader__caughticon">
-                  <Icon name="check" size={18} />
-                </span>
-                <span className="reader__nexttext">
-                  <strong>{chapters ? "You’re caught up" : "No next chapter yet"}</strong>
-                  <span>{chapters ? `Chapter ${number} is the newest one on Mayoi` : "The chapter list is still loading"}</span>
-                </span>
-                <Link href={`/manga/${manga.id}`} className="reader__caughtbtn" onClick={(e) => (e.preventDefault(), backToManga(router, manga.id))}>
-                  Manga page
-                </Link>
-              </div>
-            )}
-            <div className="reader__endlinks">
-              {prev ? (
-                <button type="button" onClick={() => go(prev)}>
-                  <Icon name="prev" size={15} /> Previous: Ch. {prev.number}
-                </button>
-              ) : null}
-              <button type="button" onClick={(e) => (e.stopPropagation(), setPanel("chapters"))}>
-                <Icon name="list" size={15} /> All chapters
-              </button>
-            </div>
-          </section>
-        ) : null}
+        {strip ? endCard : null}
       </main>
 
       {/* Darken the pages (under the controls) */}
@@ -1114,19 +1124,21 @@ function SettingsPanel({
             />
           </div>
 
-          <h4>Progress bar</h4>
-          <div className="rtiles rtiles--five">
-            {(["left", "top", "right", "bottom", "none"] as const).map((pos) => (
-              <button
-                key={pos}
-                className={prefs.progressBar === pos ? "is-active" : ""}
-                onClick={() => setPrefs({ progressBar: pos })}
-                title={pos === "none" ? "Hidden" : `${pos[0].toUpperCase()}${pos.slice(1)}`}
-                aria-label={pos === "none" ? "No progress bar" : `Progress bar on the ${pos}`}
-              >
-                {pos === "none" ? <Icon name="close" size={16} /> : <span className={`rbar rbar--${pos}`} />}
-              </button>
-            ))}
+          <div className="rpanel__bar">
+            <h4>Progress bar</h4>
+            <div className="rtiles rtiles--five">
+              {(["left", "top", "right", "bottom", "none"] as const).map((pos) => (
+                <button
+                  key={pos}
+                  className={prefs.progressBar === pos ? "is-active" : ""}
+                  onClick={() => setPrefs({ progressBar: pos })}
+                  title={pos === "none" ? "Hidden" : `${pos[0].toUpperCase()}${pos.slice(1)}`}
+                  aria-label={pos === "none" ? "No progress bar" : `Progress bar on the ${pos}`}
+                >
+                  {pos === "none" ? <Icon name="close" size={16} /> : <span className={`rbar rbar--${pos}`} />}
+                </button>
+              ))}
+            </div>
           </div>
           <p className="muted rpanel__note rpanel__tip">
             Tap the left or right side of a page (or swipe) to turn it. On the long strip, tap anywhere to show or hide the controls.

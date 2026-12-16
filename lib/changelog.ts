@@ -3,6 +3,25 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-17",
+    items: [
+      "The manga reader on phones has one bar at the bottom: previous, the chapter and page (tap it for the chapter list), next and settings, with a thin line along its top that fills as you read (it replaces the striped page bar on the left). Tap the page to show or hide the controls.",
+      "The end of a chapter has one clear Next chapter button, which fills while the next chapter loads. Reading a page at a time, it comes one turn after the last page, and turning once more opens the next chapter. Previous and All chapters sit under it as small links, and the newest chapter says you're caught up.",
+      "On the watch page the Dub option stays grey until a server has that episode dubbed, and lights up once the dub is out. A server without the dub says so and offers to play the sub instead.",
+      "New episodes reach the home page sooner: it refreshes every 5 minutes instead of every 15.",
+      "View all on Continue Watching opens a new History page: shows grouped by the day you watched them, how far you got, a badge when a newer episode came out this week, search and sort, Pause history and Clear all.",
+      "Small touches: highlights slide to the tab or filter you pick, clearing history, restoring settings and deleting a list entry need a short hold so a stray tap can't do it, the favourite heart fills up, menus open out of their button, and the search bar widens while you type.",
+      "Search: Manga, Manhwa and Manhua filters match exactly (Manhwa is Korean, Manhua Chinese), filters stay as you set them while results load, result cards have Add to List, and the phone search bar has a clear button and Browse.",
+      "Every row of cards works the same way: it shows whole cards only, the arrows move one page of cards at a time, and they grey out at the ends.",
+      "Light novels: a new novel source with search, a title page and a reader, and Latest Updates on the manga home has a Novel tab.",
+      "Latest Episodes' Dub tab lists real dub episodes and their release times from the last three weeks. Sub stays the default unless you change it in Settings.",
+      "Watch page: Recommendations and Related are tabs, Related lists prequels and sequels first, and season cards show each season's poster.",
+      "Show pages fill in missing episode pictures, titles and dates from TVMaze, and the About card lists episodes (with how many are dubbed), air dates, studios, scores and links to other anime sites.",
+      "Hard-sub servers are tried in the order Sun H-Sub, AnimoTVSlash H-Sub, Reanime H-Sub, AnimeHeaven, and answer faster. AnimeGG, AnimeAV1, AniWaves and AnimeSaturn were removed.",
+      "Pages load less up front: covers come from Mayoi's own cache, ordinary screens get smaller covers, the manga home fills in shelf by shelf, and the player, Settings and the list editor load only when you open them.",
+    ],
+  },
+  {
     date: "2026-12-11",
     items: [
       "Chapter lists open about twice as fast: the page no longer waits for the slowest site. The quick sources paint the list at once and the others fold in a moment later, and a manga you have opened before shows its chapters instantly from your last visit.",
