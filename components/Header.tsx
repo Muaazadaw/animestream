@@ -12,6 +12,7 @@ import { openSettings } from "@/lib/settings-modal";
 import AccountMenu from "./AccountMenu";
 import { LogoMark } from "./Logo";
 import { Icon } from "./Menu";
+import { useGlide } from "./Motion";
 
 // Both appear only on interaction (focusing the search box / opening the manga header), so they
 // stay out of the script the header needs to paint.
@@ -89,6 +90,7 @@ export default function Header() {
     return () => window.removeEventListener(MODE_EVENT, sync);
   }, []);
   const manga = pathname.startsWith("/manga") || mode === "manga";
+  const modeSwitch = useGlide<HTMLElement>(manga);
 
   function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -96,6 +98,11 @@ export default function Header() {
     if (input && getComputedStyle(input).display === "none") {
       // Open and focus within this same tap: phones (iOS especially) only bring up the
       // keyboard for a focus that happens during the tap itself, not a moment later.
+      // The bar grows out of the icon: how far the icon sits from either end of the open bar (10px insets).
+      const form = e.currentTarget as HTMLElement;
+      const icon = form.getBoundingClientRect();
+      form.style.setProperty("--sl", `${Math.max(0, icon.left - 10)}px`);
+      form.style.setProperty("--sr", `${Math.max(0, innerWidth - 10 - icon.right)}px`);
       flushSync(() => setSearchOpen(true));
       searchRef.current?.focus();
       return;
@@ -172,7 +179,7 @@ export default function Header() {
               <Icon name="prev" size={18} />
             </button>
           ) : null}
-          <nav className="mode" aria-label="Anime or manga">
+          <nav className="mode glide" aria-label="Anime or manga" ref={modeSwitch}>
             <Link href="/" className={!manga ? "is-active" : ""} onClick={() => setMode("anime")}>
               Anime
             </Link>

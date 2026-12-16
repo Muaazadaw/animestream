@@ -120,6 +120,8 @@ export default function SelectMenu() {
     width,
     maxHeight: Math.min(POP_MAX, (up ? rect.top : below) - 16),
     ...(up ? { bottom: window.innerHeight - rect.top + 6 } : { top: rect.bottom + 6 }),
+    // Grows out of the field it opens from (origin-aware), above or below it.
+    transformOrigin: up ? "50% 100%" : "50% 0",
   };
 
   return createPortal(

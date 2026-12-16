@@ -13,6 +13,7 @@ import ListStatusButton from "@/components/ListStatusButton";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
+import { Magnetic } from "@/components/Motion";
 import { RowSkeleton } from "@/components/Skeletons";
 import { getArtwork, getCharacters, getEpisodeMeta, getMalScore, getShowArt, getSiteIds, type EpisodeMeta, type SiteIds } from "@/lib/extras";
 import { airedEpisodes, COUNTRIES, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
@@ -252,9 +253,11 @@ export default async function AnimePage({ params }: Props) {
           ) : null}
           <div className="hero__actions">
             {aired > 0 ? (
-              <Link href={`/watch/${m.id}`} className="hbtn hbtn--white">
-                <Icon name="play" size={16} /> Watch Now
-              </Link>
+              <Magnetic>
+                <Link href={`/watch/${m.id}`} className="hbtn hbtn--white">
+                  <Icon name="play" size={16} /> Watch Now
+                </Link>
+              </Magnetic>
             ) : (
               <span className="btn btn--disabled">Not yet aired</span>
             )}

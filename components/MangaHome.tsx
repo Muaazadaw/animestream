@@ -8,6 +8,7 @@ import type { FeedCard } from "@/lib/manga/mangabuddy";
 import { isManga } from "@/lib/state";
 import Cover from "./Cover";
 import { Icon } from "./Menu";
+import { useGlide } from "./Motion";
 import { ShelfArrows, useShelf } from "./Shelf";
 
 function ago(iso: string) {
@@ -153,6 +154,7 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
   const [tab, setTab] = useState(tabs[0]?.id);
   const current = tabs.find((t) => t.id === tab) ?? tabs[0];
   const shelf = useShelf(current.id);
+  const tabsRef = useGlide<HTMLDivElement>(current.id);
   return (
     <section className="mshelf">
       <div className="row__head">
@@ -161,7 +163,7 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
           <span>Right now on AniList</span>
         </div>
         <div className="row__tools">
-          <div className="mtabs">
+          <div className="mtabs glide" ref={tabsRef}>
             {tabs.map((t) => (
               <button key={t.id} className={t.id === current.id ? "is-active" : ""} onClick={() => setTab(t.id)}>
                 {t.label}
@@ -214,6 +216,7 @@ const PERIODS = [
 export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[number]["id"], FeedCard[]> }) {
   const [period, setPeriod] = useState<(typeof PERIODS)[number]["id"]>("day");
   const shelf = useShelf(period);
+  const periodTabs = useGlide<HTMLDivElement>(period);
   return (
     <section className="mshelf">
       <div className="row__head">
@@ -222,7 +225,7 @@ export function TrendingShelf({ periods }: { periods: Record<(typeof PERIODS)[nu
           <span>Trending now</span>
         </div>
         <div className="row__tools">
-          <div className="mtabs">
+          <div className="mtabs glide" ref={periodTabs}>
             {PERIODS.map((p) => (
               <button key={p.id} className={p.id === period ? "is-active" : ""} onClick={() => setPeriod(p.id)}>
                 {p.label}
@@ -251,6 +254,8 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
   const [view, setView] = useState<"grid" | "list">("grid");
   const [page, setPage] = useState(0);
   const [mounted, setMounted] = useState(false);
+  const modeTabs = useGlide<HTMLDivElement>(mode);
+  const viewTabs = useGlide<HTMLDivElement>(view);
   useEffect(() => {
     setMounted(true);
     try {
@@ -278,7 +283,7 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
           <span>{mode === "new" ? "Fresh chapters" : "Most read today"}</span>
         </div>
         <div className="row__tools lupd__tools">
-          <div className="mtabs">
+          <div className="mtabs glide" ref={modeTabs}>
             <button className={mode === "hot" ? "is-active" : ""} onClick={() => setMode("hot")}>
               Hot
             </button>
@@ -294,7 +299,7 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
               ))}
             </select>
           </label>
-          <div className="mtabs">
+          <div className="mtabs glide" ref={viewTabs}>
             <button className={view === "grid" ? "is-active" : ""} onClick={() => pick("grid")} aria-label="Posters" title="Posters">
               <Icon name="grid" size={15} />
             </button>

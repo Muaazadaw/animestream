@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Avatar, useProfile } from "@/components/AccountMenu";
 import { Icon } from "@/components/Menu";
+import { HoldButton, useGlide } from "@/components/Motion";
 import {
   ANILIST_CLIENT_ID,
   connectUrl,
@@ -147,8 +148,9 @@ function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: 
 }
 
 function Segmented<T extends string>({ value, options, onChange }: { value: T; options: [T, string][]; onChange: (v: T) => void }) {
+  const ref = useGlide<HTMLDivElement>(value);
   return (
-    <div className="sseg" role="radiogroup">
+    <div className="sseg glide" role="radiogroup" ref={ref}>
       {options.map(([v, label]) => (
         <button key={v} role="radio" aria-checked={value === v} className={value === v ? "is-active" : ""} onClick={() => onChange(v)}>
           {label}
@@ -515,30 +517,28 @@ function DataSection() {
     <>
       <Group title="History and settings">
         <Row title="Clear watch history" desc="Removes everything from Continue Watching and forgets playback positions. Your lists stay unchanged." where="account">
-          <button
+          <HoldButton
             className="sbtn sbtn--danger"
-            onClick={() => {
-              if (confirm("Clear your whole watch history? Your lists stay as they are.")) {
-                clearHistory();
-                setMsg({ ok: "Watch history cleared." });
-              }
+            hint="Hold to clear"
+            onConfirm={() => {
+              clearHistory();
+              setMsg({ ok: "Watch history cleared." });
             }}
           >
             Clear
-          </button>
+          </HoldButton>
         </Row>
         <Row title="Restore default settings" desc="Puts playback, appearance and browsing settings back to their defaults. Lists and history stay unchanged." where="device">
-          <button
+          <HoldButton
             className="sbtn sbtn--danger"
-            onClick={() => {
-              if (confirm("Restore all settings to their defaults?")) {
-                resetPrefs();
-                setMsg({ ok: "Settings restored to defaults." });
-              }
+            hint="Hold to restore"
+            onConfirm={() => {
+              resetPrefs();
+              setMsg({ ok: "Settings restored to defaults." });
             }}
           >
             Restore
-          </button>
+          </HoldButton>
         </Row>
       </Group>
 

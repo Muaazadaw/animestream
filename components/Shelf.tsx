@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Menu";
+import { perfTier } from "@/lib/device";
 
 // The one carousel behaviour every horizontal row of cards uses (Row, the manga shelves, the episode strip).
 //
@@ -96,6 +97,44 @@ export function useShelf(resetKey?: unknown) {
     ref.current?.scrollTo({ left: 0 });
     measure();
   }, [resetKey, stop, measure]);
+
+  // Velocity tilt (mouse / trackpad, and not on slow devices): while the row slides, its cards turn a
+  // little with the speed (the track's data-tilt / --tilt, see globals.css), then settle. The frame loop
+  // only runs while the row is moving.
+  useEffect(() => {
+    const el = node;
+    if (!el || !matchMedia("(hover: hover) and (pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (perfTier() === "low") return;
+    let raf = 0;
+    let last = el.scrollLeft;
+    let at = 0;
+    let tilt = 0;
+    const tick = (now: number) => {
+      const speed = (el.scrollLeft - last) / Math.max(8, now - at); // px per ms
+      last = el.scrollLeft;
+      at = now;
+      tilt += (Math.max(-8, Math.min(8, speed * -2.4)) - tilt) * 0.22;
+      if (Math.abs(tilt) < 0.05 && Math.abs(speed) < 0.01) {
+        raf = 0;
+        delete el.dataset.tilt;
+        el.style.removeProperty("--tilt");
+        return;
+      }
+      el.dataset.tilt = "";
+      el.style.setProperty("--tilt", tilt.toFixed(2));
+      raf = requestAnimationFrame(tick);
+    };
+    const onScroll = () => {
+      if (raf) return;
+      at = performance.now() - 16;
+      raf = requestAnimationFrame(tick);
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => {
+      el.removeEventListener("scroll", onScroll);
+      cancelAnimationFrame(raf);
+    };
+  }, [node]);
 
   const go = useCallback(
     (dir: 1 | -1) => {

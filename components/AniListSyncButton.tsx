@@ -17,7 +17,7 @@ function ago(t: number) {
 export default function AniListSyncButton() {
   const [linked, setLinked] = useState(false);
   const [last, setLast] = useState(0);
-  const [state, setState] = useState<{ busy?: boolean; note?: string; error?: boolean }>({});
+  const [state, setState] = useState<{ busy?: boolean; done?: boolean; note?: string; error?: boolean }>({});
 
   useEffect(() => {
     const update = () => (setLinked(hasAniListLink()), setLast(lastPull()));
@@ -33,7 +33,8 @@ export default function AniListSyncButton() {
     setState({ busy: true });
     try {
       const r = await syncAniListNow();
-      setState({ note: r ? `Synced ${r.total} entries${r.removed ? `, removed ${r.removed} deleted on AniList` : ""}.` : undefined });
+      setState({ done: true, note: r ? `Synced ${r.total} entries${r.removed ? `, removed ${r.removed} deleted on AniList` : ""}.` : undefined });
+      setTimeout(() => setState((s) => ({ ...s, done: false })), 1600);
     } catch (e) {
       setState({ note: (e as Error).message || "Couldn't reach AniList.", error: true });
     }
@@ -41,9 +42,10 @@ export default function AniListSyncButton() {
 
   return (
     <div className="lsync">
-      <button className="lsync__btn" onClick={sync} disabled={state.busy}>
-        <Icon name="rewatch" size={15} />
-        <span>{state.busy ? "Syncing…" : "Sync with AniList"}</span>
+      {/* Button to progress: it fills while syncing, completes and flashes a tick when done. */}
+      <button className={`lsync__btn ${state.busy ? "is-busy" : state.done ? "is-done" : ""}`} onClick={sync} disabled={state.busy} aria-busy={!!state.busy}>
+        <Icon name={state.done ? "check" : "rewatch"} size={15} />
+        <span>{state.busy ? "Syncing…" : state.done ? "Synced" : "Sync with AniList"}</span>
         <em>{ago(last)}</em>
       </button>
       {state.note ? <p className={`lsync__note ${state.error ? "is-error" : ""}`}>{state.note}</p> : null}

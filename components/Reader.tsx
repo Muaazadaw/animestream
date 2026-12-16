@@ -21,6 +21,7 @@ import { perfTier } from "@/lib/device";
 import { getLists, getPrefs, markChapterRead, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
+import { useGlide } from "./Motion";
 
 type Panel = "chapters" | "settings" | "help" | null;
 
@@ -92,7 +93,11 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   // the address bar follows along and the page list is usually fetched already.
   const [chapterId, setChapterId] = useState(openedId);
   useEffect(() => setChapterId(openedId), [openedId]);
+  const onScreen = useRef(chapterId);
+  onScreen.current = chapterId;
+  const [opening, setOpening] = useState<string | null>(null);
   const open = (id: string) => {
+    setOpening(null);
     setChapterId(id);
     window.history.replaceState(window.history.state, "", `/manga/${manga.id}/read/${id}`);
   };
@@ -164,6 +169,16 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   // Chapter to chapter replaces the history entry, so Back leaves the reader instead of
   // stepping through every chapter read.
   const go = (c: { id: string } | null) => c && open(c.id);
+  // The end-of-chapter button turns into a progress bar while the next chapter's page list loads
+  // (usually fetched already, so it's instant), instead of dropping you on a blank spinner.
+  const goNext = () => {
+    if (!next || opening) return;
+    const from = chapterId;
+    setOpening(next.id);
+    void Promise.race([fetchPages(next.id).catch(() => {}), new Promise((r) => setTimeout(r, 6000))]).then(
+      () => onScreen.current === from && open(next.id),
+    );
+  };
 
   // Time to the first page on screen, kept per source so a switch goes to the fastest one.
   const [shown, setShown] = useState(false);
@@ -472,6 +487,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     lastTouchEnd.current = Date.now();
     const start = tapStart.current;
     tapStart.current = null;
+    // Taps on the end-of-chapter buttons, or the one that closes an open panel, aren't for the controls.
+    if (panel || (e.target as HTMLElement).closest("button, a")) return;
     const t = e.changedTouches[0];
     // Only quick taps that stay put count; swipes, scrolls and pinches don't.
     if (!start || e.touches.length || Math.hypot(t.clientX - start.x, t.clientY - start.y) > 15 || Date.now() - start.t > 300) return;
@@ -485,6 +502,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
       setChrome((c) => !c);
     } else {
       lastTap.current = tap;
+      // The long strip has no page sides to tap, so a single tap shows or hides the controls.
+      if (strip) tapTurn(0);
     }
   };
   const tapTurn = (dir: 1 | -1 | 0) => {
@@ -614,25 +633,44 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
         )}
 
         {data ? (
-          <div className="reader__end" ref={endRef}>
-            {data.group ? <p className="muted">Scanlated by {data.group}</p> : null}
-            <div className="reader__endnav">
+          <section className="reader__end" ref={endRef} aria-label="End of chapter">
+            <p className="reader__endmark">End of chapter {number}</p>
+            {data.group ? <p className="reader__credit">Scanlated by {data.group}</p> : null}
+            {next ? (
+              <button type="button" className={`reader__next ${opening ? "is-opening" : ""}`} onClick={goNext} aria-busy={!!opening}>
+                <span className="reader__nexttext">
+                  <strong>{opening ? "Opening…" : "Next chapter"}</strong>
+                  <span>{[`Ch. ${next.number}`, next.title, ago(next.publishedAt)].filter(Boolean).join(" · ")}</span>
+                </span>
+                <span className="reader__nextgo">
+                  <Icon name="next" size={20} />
+                </span>
+              </button>
+            ) : (
+              <div className="reader__caught">
+                <span className="reader__caughticon">
+                  <Icon name="check" size={18} />
+                </span>
+                <span className="reader__nexttext">
+                  <strong>{chapters ? "You’re caught up" : "No next chapter yet"}</strong>
+                  <span>{chapters ? `Chapter ${number} is the newest one on Mayoi` : "The chapter list is still loading"}</span>
+                </span>
+                <Link href={`/manga/${manga.id}`} className="reader__caughtbtn" onClick={(e) => (e.preventDefault(), backToManga(router, manga.id))}>
+                  Manga page
+                </Link>
+              </div>
+            )}
+            <div className="reader__endlinks">
               {prev ? (
-                <button className="btn" onClick={() => go(prev)}>
-                  <Icon name="prev" size={14} /> Ch. {prev.number}
+                <button type="button" onClick={() => go(prev)}>
+                  <Icon name="prev" size={15} /> Previous: Ch. {prev.number}
                 </button>
               ) : null}
-              {next ? (
-                <button className="btn btn--primary" onClick={() => go(next)}>
-                  Next: Ch. {next.number} <Icon name="next" size={14} />
-                </button>
-              ) : (
-                <Link href={`/manga/${manga.id}`} className="btn">
-                  {chapters ? "You're caught up · Back to manga" : "Back to manga"}
-                </Link>
-              )}
+              <button type="button" onClick={(e) => (e.stopPropagation(), setPanel("chapters"))}>
+                <Icon name="list" size={15} /> All chapters
+              </button>
             </div>
-          </div>
+          </section>
         ) : null}
       </main>
 
@@ -699,6 +737,34 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           <Icon name="next" size={16} />
         </button>
       </div>
+
+      {/* Phones: one bar along the bottom instead of the pill and toolbar. Its top edge fills as you read. */}
+      <nav
+        className="reader__dock"
+        aria-label="Chapter"
+        style={{ "--read": images.length ? (Math.min(at + step, images.length) / images.length).toFixed(3) : 0 } as React.CSSProperties}
+      >
+        <button className="reader__dockbtn" disabled={!prev} onClick={() => go(prev)} aria-label="Previous chapter">
+          <Icon name="prev" size={20} />
+        </button>
+        <button className={`reader__dockmid ${panel === "chapters" ? "is-active" : ""}`} onClick={() => toggle("chapters")} aria-label="Chapters">
+          <strong>
+            Chapter {number}
+            {list.length ? <em> / {list[list.length - 1].number}</em> : null}
+          </strong>
+          <span>{images.length ? `Page ${Math.min(at + 1, images.length)} of ${images.length}` : data || failed ? " " : "Loading pages…"}</span>
+        </button>
+        <button className="reader__dockbtn" disabled={!next} onClick={() => go(next)} aria-label="Next chapter">
+          <Icon name="next" size={20} />
+        </button>
+        <button
+          className={`reader__dockbtn reader__dockset ${panel === "settings" ? "is-active" : ""}`}
+          onClick={() => toggle("settings")}
+          aria-label="Reader settings"
+        >
+          <Icon name="gear" size={20} />
+        </button>
+      </nav>
 
       {/* Side toolbar */}
       <nav className="reader__tools">
@@ -793,6 +859,7 @@ function ChapterPanel({
 }) {
   const [q, setQ] = useState("");
   const [sort, setSort] = useState<"desc" | "asc" | "date">("desc");
+  const seg = useGlide<HTMLDivElement>(sort === "date");
   const shown = useMemo(() => {
     let list = sortChapters(chapters, sort);
     const term = q.trim().toLowerCase();
@@ -828,7 +895,7 @@ function ChapterPanel({
         <Icon name="search" size={15} />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chapter number or title" autoFocus />
       </label>
-      <div className="rpanel__seg">
+      <div className="rpanel__seg glide" ref={seg}>
         <button className={sort !== "date" ? "is-active" : ""} onClick={() => pickSort(sort === "desc" ? "asc" : "desc")}>
           Chapter {sort === "asc" ? "↑" : "↓"}
         </button>
@@ -926,8 +993,11 @@ function Stepper({ value, onChange, min, max, step, unit, reset }: {
 function Check({ checked, disabled, onChange, children }: { checked: boolean; disabled?: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
   return (
     <label className={`rcheck ${disabled ? "is-disabled" : ""}`}>
-      <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
       <span>{children}</span>
+      <span className="switch">
+        <input type="checkbox" checked={checked && !disabled} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />
+        <span />
+      </span>
     </label>
   );
 }
@@ -954,11 +1024,12 @@ function SettingsPanel({
   onPickSource: (c: Chapter) => void;
 }) {
   const [tab, setTab] = useState<"layout" | "image" | "sources">("layout");
+  const tabs = useGlide<HTMLDivElement>(tab);
   const d = DEFAULT_READER_PREFS;
   return (
     <aside className="rpanel rpanel--settings">
       <PanelHead onClose={onClose}>
-        <div className="rpanel__tabs">
+        <div className="rpanel__tabs glide" ref={tabs}>
           <button className={tab === "layout" ? "is-active" : ""} onClick={() => setTab("layout")}>
             Layout
           </button>
@@ -1019,26 +1090,29 @@ function SettingsPanel({
           <h4>Margin</h4>
           <Stepper value={prefs.margin} onChange={(margin) => setPrefs({ margin })} min={0} max={60} step={5} unit="px" reset={d.margin} />
 
-          <h4>Keyboard scrolling</h4>
-          <div className="rtiles rtiles--two">
-            <button className={prefs.keyScroll === "fast" ? "is-active" : ""} onClick={() => setPrefs({ keyScroll: "fast" })}>
-              Scroll fast
-            </button>
-            <button className={prefs.keyScroll === "smooth" ? "is-active" : ""} onClick={() => setPrefs({ keyScroll: "smooth" })}>
-              Scroll smooth
-            </button>
-          </div>
+          {/* Keyboard only: touch screens don't show these. */}
+          <div className="rpanel__keys">
+            <h4>Keyboard scrolling</h4>
+            <div className="rtiles rtiles--two">
+              <button className={prefs.keyScroll === "fast" ? "is-active" : ""} onClick={() => setPrefs({ keyScroll: "fast" })}>
+                Scroll fast
+              </button>
+              <button className={prefs.keyScroll === "smooth" ? "is-active" : ""} onClick={() => setPrefs({ keyScroll: "smooth" })}>
+                Scroll smooth
+              </button>
+            </div>
 
-          <h4>Scroll amount</h4>
-          <Stepper
-            value={prefs.scrollAmount}
-            onChange={(scrollAmount) => setPrefs({ scrollAmount })}
-            min={10}
-            max={100}
-            step={10}
-            unit="%"
-            reset={d.scrollAmount}
-          />
+            <h4>Scroll amount</h4>
+            <Stepper
+              value={prefs.scrollAmount}
+              onChange={(scrollAmount) => setPrefs({ scrollAmount })}
+              min={10}
+              max={100}
+              step={10}
+              unit="%"
+              reset={d.scrollAmount}
+            />
+          </div>
 
           <h4>Progress bar</h4>
           <div className="rtiles rtiles--five">
@@ -1054,6 +1128,9 @@ function SettingsPanel({
               </button>
             ))}
           </div>
+          <p className="muted rpanel__note rpanel__tip">
+            Tap the left or right side of a page (or swipe) to turn it. On the long strip, tap anywhere to show or hide the controls.
+          </p>
         </div>
       ) : (
         <div className="rpanel__body">
@@ -1158,7 +1235,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
           </div>
         ))}
         <p className="muted rpanel__note">
-          On phones, tap the left or right side of a page (or swipe) to turn it. Double-tap to show or hide the controls.
+          On phones, tap the left or right side of a page (or swipe) to turn it. Tap the middle (anywhere on the long strip) to show or hide the controls.
         </p>
       </div>
     </aside>

@@ -5,6 +5,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { AnimeInfoResponse } from "@/app/api/anime-info/route";
 import { useBanners, useHistory } from "@/components/ContinueWatching";
 import Menu, { Icon, MenuItem } from "@/components/Menu";
+import { HoldButton } from "@/components/Motion";
 import { fetchAnimeInfo } from "@/lib/notifications";
 import { clearHistory, removeHistory, setPrefs, type HistoryEntry } from "@/lib/storage";
 import { usePrefs } from "@/lib/use-prefs";
@@ -176,15 +177,10 @@ export default function HistoryPage() {
               <span />
             </span>
           </label>
-          <button
-            type="button"
-            className="whist__row whist__clear"
-            disabled={!history.length}
-            onClick={() => confirm("Clear your whole watch history? Your lists stay as they are.") && clearHistory()}
-          >
+          <HoldButton className="whist__row whist__clear" hint="Hold to clear all" disabled={!history.length} onConfirm={clearHistory}>
             <Icon name="trash" size={16} />
             <span>Clear all</span>
-          </button>
+          </HoldButton>
           {paused ? <p className="whist__note">Paused: new episodes and positions aren&apos;t being saved</p> : null}
         </aside>
 

@@ -8,6 +8,7 @@ import { getLists, isFavorite, STORAGE_EVENT, toggleFavorite, type ListEntry, ty
 import type { MediaId } from "@/lib/state";
 import ListStatusButton from "./ListStatusButton";
 import { Icon } from "./Menu";
+import { LiquidHeart, Magnetic } from "./Motion";
 
 function useEntry(id: MediaId) {
   const [entry, setEntry] = useState<ListEntry | null>(null);
@@ -68,11 +69,13 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
     <>
     <div className="hero__actions">
       {chapters === null ? (
-        <span className="btn btn--primary btn--disabled">Loading chapters…</span>
+        <span className="btn btn--primary btn--disabled btn--wait">Loading chapters…</span>
       ) : target ? (
-        <Link href={`/manga/${manga.id}/read/${target.chapter.id}`} className="btn btn--primary">
-          <Icon name="play" size={15} /> {label} · Ch. {target.chapter.number}
-        </Link>
+        <Magnetic>
+          <Link href={`/manga/${manga.id}/read/${target.chapter.id}`} className="btn btn--primary handoff">
+            <Icon name="play" size={15} /> {label} · Ch. {target.chapter.number}
+          </Link>
+        </Magnetic>
       ) : (
         <span className="btn btn--disabled">Not available to read yet</span>
       )}
@@ -83,7 +86,7 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
         title={fav ? "Unfavourite" : "Favourite"}
         onClick={() => setFav(toggleFavorite(saved))}
       >
-        <Icon name="heart" size={16} />
+        <LiquidHeart on={fav} size={16} />
       </button>
     </div>
     {target?.skips ? (

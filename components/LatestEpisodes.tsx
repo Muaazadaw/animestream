@@ -14,6 +14,7 @@ import { usePrefs } from "@/lib/use-prefs";
 import type { ListStatus } from "@/lib/state";
 import { listStatuses } from "./ListStatusButton";
 import { Icon } from "./Menu";
+import { useGlide } from "./Motion";
 
 const STATUS = listStatuses(false);
 
@@ -36,6 +37,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
   const defaultAudio = usePrefs()?.audio ?? "sub";
   const [picked, setPicked] = useState<"sub" | "dub" | null>(null);
   const audio = picked ?? defaultAudio;
+  const audioPill = useGlide<HTMLDivElement>(audio);
   // Dub shows the dub release schedule (real dub times); without one, the same list as Sub.
   const noDub = audio === "dub" && !dubItems?.length;
   const all = audio === "dub" && !noDub ? dubItems! : subItems;
@@ -80,7 +82,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
       <div className="row__head">
         <h2>Latest Episodes</h2>
         <div className="row__tools">
-        <div className="audio-pill" role="group" aria-label="Audio">
+        <div className="audio-pill glide" role="group" aria-label="Audio" ref={audioPill}>
           {(["sub", "dub"] as const).map((a) => (
             <button key={a} type="button" className={audio === a ? "is-on" : ""} aria-pressed={audio === a} onClick={() => setPicked(a)}>
               {a === "sub" ? "Sub" : "Dub"}
