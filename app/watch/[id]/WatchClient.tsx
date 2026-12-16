@@ -152,7 +152,8 @@ export default function WatchClient({ anime, related, recommendations, providers
   const prev = idx > 0 ? episodes[idx - 1] : null;
   const next = idx >= 0 && idx < episodes.length - 1 ? episodes[idx + 1] : null;
   const hasAudio = (p: ProviderEpisodes, a: Audio) => p.audio.includes(a);
-  const dubAnywhere = providers.some((p) => hasAudio(p, "dub"));
+  // Dub is greyed out until some server has this episode dubbed; it lights up when one does.
+  const dubAnywhere = providers.some((p) => hasAudio(p, "dub") && p.episodes.some((e) => e.number === ep && (e.dub || !hasAudio(p, "sub"))));
   // For the show card: how many episodes are out subbed / dubbed across the servers.
   const subCount = Math.max(0, ...providers.filter((p) => hasAudio(p, "sub")).map((p) => p.episodes.length));
   const dubCount = Math.max(
@@ -391,13 +392,16 @@ export default function WatchClient({ anime, related, recommendations, providers
       .catch((e: Error) => {
         if (e.name === "AbortError" && !slow) return; // left this episode or server
         const message = slow ? "This server took too long to answer" : e.name === "TypeError" ? "Couldn't reach the server" : e.message;
-        if (!slow && !/not available/i.test(e.message)) brokenSeen.current = true;
+        // "Not available" and "No dub on this server" mean the episode or audio isn't there, not that the server is down.
+        if (!slow && !/not available|^No (sub|dub) on this server/i.test(e.message)) brokenSeen.current = true;
         if (!failOver(slow ? "took too long" : "couldn't load this episode")) {
           // A new episode is often on no server for the first hours; say so instead of blaming the last one tried.
           setError(
             brokenSeen.current
               ? `${message}. Every server for this episode has been tried.`
-              : "No server has this episode yet. New episodes can take a few hours to show up, so try again later.",
+              : audio === "dub"
+                ? "No server has the dub of this episode yet. Dubs can show up a few hours after they air."
+                : "No server has this episode yet. New episodes can take a few hours to show up, so try again later.",
           );
           setLoading(false);
         }
@@ -608,6 +612,11 @@ export default function WatchClient({ anime, related, recommendations, providers
                     <button className="btn btn--sm" onClick={() => setAttempt((n) => n + 1)}>
                       Try again
                     </button>
+                    {audio === "dub" ? (
+                      <button className="btn btn--sm" onClick={() => pickAudio("sub")}>
+                        Watch the sub instead
+                      </button>
+                    ) : null}
                   </div>
                 </div>
               ) : null}
@@ -686,7 +695,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                       icon={<Icon name="mic" />}
                       active={audio === "dub"}
                       disabled={!dubAnywhere}
-                      title={dubAnywhere ? "" : "No dub on any server yet"}
+                      title={dubAnywhere ? "" : "No dub of this episode on any server yet"}
                       onClick={() => (pickAudio("dub"), close())}
                     >
                       Dub

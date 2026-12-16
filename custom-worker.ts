@@ -23,6 +23,7 @@
 import { default as handler } from "./.open-next/worker.js";
 // @ts-ignore: provided by the Workers runtime (no local type declarations for it)
 import { connect } from "cloudflare:sockets";
+import { SESSION_COOKIE, signValue } from "./lib/signed";
 
 /** The wrangler.jsonc cron that rebuilds the manga feed. */
 const MANGA_CRON = "*/15 * * * *";
@@ -333,11 +334,19 @@ export default {
     // their own rather than inside the manga refresh, so a slow feed can't leave the header with no
     // logo for hours. Logged for `wrangler tail`, like the artwork warm-up above.
     if (event.cron === HOME_CRON && env.AUTH_SECRET) {
-      const req = new Request("https://mayoi.co/api/home/warm", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
+      const secret = env.AUTH_SECRET;
       ctx.waitUntil(
-        Promise.resolve(handler.fetch(req, env, ctx))
-          .then(async (res) => console.log(`[cron] home warm answered ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`))
-          .catch((err) => console.error(`[cron] home warm failed: ${err instanceof Error ? err.message : String(err)}`)),
+        (async () => {
+          const warm = new Request("https://mayoi.co/api/home/warm", { method: "POST", headers: { "x-cron-key": secret } });
+          const res = await handler.fetch(warm, env, ctx);
+          console.log(`[cron] home warm answered ${res.status} ${(await res.text().catch(() => "")).slice(0, 120)}`);
+          // Then open the home page itself, signed in as the site. A timed page is only rebuilt when someone asks
+          // for it, so without this the first visitor after a quiet spell was shown a copy hours old (new
+          // episodes missing) and only that visit started the rebuild.
+          const cookie = `${SESSION_COOKIE}=${await signValue(secret, "cron", 300)}`;
+          const page = await handler.fetch(new Request("https://mayoi.co/", { headers: { cookie } }), env, ctx);
+          console.log(`[cron] home page answered ${page.status}`);
+        })().catch((err) => console.error(`[cron] home refresh failed: ${err instanceof Error ? err.message : String(err)}`)),
       );
     }
   },

@@ -11,7 +11,8 @@ import { HeroSkeleton, HomeLatestSkeleton, HomeRowsSkeleton } from "@/components
 import { getHome } from "@/lib/anilist";
 import { heroSlides } from "@/lib/home";
 
-export const revalidate = 900;
+// Five minutes; the Worker's 10-minute task opens this page too (custom-worker.ts), so it is rebuilt without waiting for a visitor.
+export const revalidate = 300;
 
 // One AniList request per render, shared by the sections below.
 const homeData = cache(getHome);
