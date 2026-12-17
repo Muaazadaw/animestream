@@ -5,7 +5,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-17",
     items: [
-      "The manga reader on phones has one bar at the bottom: previous, the chapter and page (tap it for the chapter list), next and settings, with a thin line along its top that fills as you read (it replaces the striped page bar on the left). Tap the page to show or hide the controls.",
+      "The manga reader on phones has one bar at the bottom: previous, the chapter and page (tap it for the chapter list), next and settings. Tap the page to show or hide the controls.",
+      "The page bar is back on phones, with a new look everywhere: a thin line of pages along the edge, the pages you've read in light grey and the page you're on in your accent colour. Press and slide along it to pick a page (its number follows your finger), and let go to jump there. Move it or turn it off in reader settings; with it off, a thin line along the bottom bar shows how far you've read.",
       "The end of a chapter has one clear Next chapter button, which fills while the next chapter loads. Reading a page at a time, it comes one turn after the last page, and turning once more opens the next chapter. Previous and All chapters sit under it as small links, and the newest chapter says you're caught up.",
       "On the watch page the Dub option stays grey until a server has that episode dubbed, and lights up once the dub is out. A server without the dub says so and offers to play the sub instead.",
       "New episodes reach the home page sooner: it refreshes every 5 minutes instead of every 15.",

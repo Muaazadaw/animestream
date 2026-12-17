@@ -1995,66 +1995,75 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .reader--double.zoomed .reader__page img:not(.reader__preload) { height: calc(100dvh * var(--zoom)); }
 .reader__dim { position: fixed; inset: 0; z-index: 35; background: #000; pointer-events: none; }
 
-/* Reader: page progress bar */
-/* Page progress / scrubber: a full-length column (or row) of blocks along the edge, one
-   per page. Read pages are tinted, the page on screen is lit. Tap a block
-   to jump, or slide along the bar with a "Page n" bubble following. */
-.reader { --bar: 28px; }
+/* Reader: page bar */
+/* A thin line of pages along one edge (Settings, Progress bar): the pages you've read a lighter
+   grey, the page on screen in the accent. Press and slide along it to pick a page, with
+   "Page n / N" following, and let go to jump there. What you press is the strip the line sits in
+   (--bar wide), and a dark rim keeps the line visible over a white page. */
+.reader { --bar: 28px; --scrub-gap: 8px; }
 .reader__progress {
-  position: fixed; z-index: 38; display: flex; gap: 1px; background: rgba(8, 8, 12, 0.35);
-  touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
-  transition: opacity 0.25s ease, transform 0.25s ease;
+  position: fixed; z-index: 38; touch-action: none; cursor: pointer; user-select: none; -webkit-user-select: none;
+  transition: opacity 0.3s var(--ease), translate 0.3s var(--ease);
 }
-/* Leaves with the toolbar (scrolling down) and comes back with it (double-tap, scrolling up). */
-.reader.is-hidden .reader__progress { opacity: 0; pointer-events: none; }
-.reader.is-hidden .reader__progress--left { transform: translateX(-100%); }
-.reader.is-hidden .reader__progress--right { transform: translateX(100%); }
-.reader.is-hidden .reader__progress--top { transform: translateY(-100%); }
-.reader.is-hidden .reader__progress--bottom { transform: translateY(100%); }
-/* After a jump: fade out slowly (still there to tap or point at). */
-.reader__progress.is-faded { opacity: 0; transition: opacity 1.4s ease 0.4s; }
-.reader__progress button {
-  flex: 1; min-width: 2px; min-height: 2px; border: 0; padding: 0; overflow: hidden;
-  display: grid; place-items: center; font: 800 10px/1 inherit; color: #fff;
-  background: rgba(255, 255, 255, 0.1); cursor: pointer; transition: background 0.1s;
-}
-.reader__progress button:hover { background: rgba(255, 255, 255, 0.22); }
-.reader__progress button.is-done { background: color-mix(in srgb, var(--accent) 35%, transparent); }
-.reader__progress button.is-current { background: var(--accent); }
-.reader__progress button.is-target { background: #fff; color: #111; }
-.reader__progress--left, .reader__progress--right { top: 0; bottom: 0; width: var(--bar); flex-direction: column; }
+/* Clear of the title bar and the bottom edge. */
+.reader__progress--left, .reader__progress--right { top: calc(64px + var(--safe-top)); bottom: calc(16px + var(--safe-bottom)); width: var(--bar); }
 .reader__progress--left { left: 0; }
 .reader__progress--right { right: 0; }
-.reader__progress--top, .reader__progress--bottom { left: 0; right: 0; height: var(--bar); }
-.reader__progress--top { top: 0; }
-.reader__progress--bottom { bottom: 0; padding-bottom: var(--safe-bottom); }
-/* Desktop (mouse): a slim strip without dividers, widening to the numbered blocks while
-   pointed at or dragged. Phones keep the blocks. */
-@media (min-width: 761px) and (hover: hover) {
-  .reader { --bar: 10px; }
-  .reader__progress { gap: 0; background: transparent; transition: opacity 0.25s ease, transform 0.25s ease, width 0.15s ease, height 0.15s ease; }
-  .reader__progress button { font-size: 0; }
-  .reader__progress:hover, .reader__progress.is-open { gap: 1px; background: rgba(8, 8, 12, 0.35); }
-  .reader__progress:hover button, .reader__progress.is-open button { font-size: 10px; }
-  .reader__progress--left:hover, .reader__progress--right:hover,
-  .reader__progress--left.is-open, .reader__progress--right.is-open { width: 28px; }
-  .reader__progress--top:hover, .reader__progress--bottom:hover,
-  .reader__progress--top.is-open, .reader__progress--bottom.is-open { height: 28px; }
+.reader__progress--top, .reader__progress--bottom { left: 16px; right: 16px; height: var(--bar); }
+.reader__progress--top { top: calc(56px + var(--safe-top)); }
+.reader__progress--bottom { bottom: calc(8px + var(--safe-bottom)); }
+/* While pressed, it and its page number come up over the title bar and the bottom bar. */
+.reader__progress.is-open { z-index: 41; }
+/* Leaves with the controls and comes back with them. After a jump it fades out slowly (still there to tap or point at). */
+.reader.is-hidden .reader__progress { opacity: 0; pointer-events: none; }
+.reader.is-hidden .reader__progress--left { translate: -8px 0; }
+.reader.is-hidden .reader__progress--right { translate: 8px 0; }
+.reader.is-hidden .reader__progress--top { translate: 0 -8px; }
+.reader.is-hidden .reader__progress--bottom { translate: 0 8px; }
+.reader__progress.is-faded { opacity: 0; transition: opacity 1.4s var(--ease) 0.4s; }
+.reader__rail {
+  position: absolute; display: flex; gap: 2px; overflow: hidden; border-radius: 2px;
+  background: rgba(12, 12, 18, 0.72); box-shadow: 0 0 0 2px rgba(12, 12, 18, 0.72);
 }
-/* The bar floats over the pages (it's hidden most of the time); the controls keep clear of it. */
-.reader:has(.reader__progress--top) .reader__top { top: var(--bar); }
-.reader:has(.reader__progress--left) .reader__top { left: var(--bar); }
-.reader:has(.reader__progress--right) .reader__top { right: var(--bar); }
-.reader__scrub {
-  position: absolute; padding: 6px 10px; border-radius: 8px; background: var(--bg-2, #16161d); color: var(--text);
-  font-size: 13px; font-weight: 600; white-space: nowrap; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+.reader__progress--left .reader__rail, .reader__progress--right .reader__rail { top: 0; bottom: 0; width: 4px; flex-direction: column; }
+.reader__progress--left .reader__rail { left: 8px; }
+.reader__progress--right .reader__rail { right: 8px; }
+.reader__progress--top .reader__rail, .reader__progress--bottom .reader__rail { left: 0; right: 0; height: 4px; }
+.reader__progress--top .reader__rail { top: 8px; }
+.reader__progress--bottom .reader__rail { bottom: 8px; }
+.reader__rail button {
+  flex: 1; min-width: 0; min-height: 0; padding: 0; border: 0; border-radius: 2px; outline: 0;
+  background: rgba(255, 255, 255, 0.16); cursor: pointer; transition: background-color 0.15s;
 }
-.reader__scrub em { margin-left: 4px; font-style: normal; font-weight: 500; color: var(--muted, #9a9aa8); }
-.reader__progress--left .reader__scrub { left: calc(100% + 8px); top: var(--at); transform: translateY(-50%); }
-.reader__progress--right .reader__scrub { right: calc(100% + 8px); top: var(--at); transform: translateY(-50%); }
-.reader__progress--top .reader__scrub { top: calc(100% + 8px); left: var(--at); transform: translateX(-50%); }
-.reader__progress--bottom .reader__scrub { bottom: calc(100% + 8px); left: var(--at); transform: translateX(-50%); }
+.reader__rail button.is-done { background: rgba(255, 255, 255, 0.45); }
+.reader__rail button.is-current { background: var(--accent); }
+.reader__rail button.is-target, .reader__rail button:focus-visible { background: var(--text); }
+/* Many pages: one unbroken line, where the page on screen keeps a length you can see. */
+.reader__progress.is-dense .reader__rail { gap: 0; }
+.reader__progress.is-dense .reader__rail button { border-radius: 0; }
+.reader__progress.is-dense .reader__rail button:is(.is-current, .is-target) { min-width: 6px; min-height: 6px; }
 .reader:has(.reader__progress--right) .reader__tools { right: calc(var(--bar) + 8px); }
+.reader:has(.reader__progress--top) .reader__note { translate: 0 var(--bar); }
+.reader__scrub {
+  position: absolute; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg-3);
+  color: var(--text); font-size: 13px; font-weight: 500; line-height: 18px; font-variant-numeric: tabular-nums; white-space: nowrap;
+  pointer-events: none; box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4); animation: scrub-in 0.15s var(--ease);
+}
+@keyframes scrub-in { from { opacity: 0; scale: 0.96; } }
+.reader__scrub em { margin-left: 4px; font-style: normal; font-weight: 400; color: var(--muted); }
+/* Beside the line at the pointer, kept off its ends so it never slides under the bars. */
+.reader__progress--left .reader__scrub, .reader__progress--right .reader__scrub { top: clamp(14px, var(--at), calc(100% - 14px)); transform: translateY(-50%); }
+.reader__progress--left .reader__scrub { left: calc(100% + var(--scrub-gap)); }
+.reader__progress--right .reader__scrub { right: calc(100% + var(--scrub-gap)); }
+.reader__progress--top .reader__scrub, .reader__progress--bottom .reader__scrub { left: clamp(56px, var(--at), calc(100% - 56px)); transform: translateX(-50%); }
+.reader__progress--top .reader__scrub { top: calc(100% + var(--scrub-gap)); }
+.reader__progress--bottom .reader__scrub { bottom: calc(100% + var(--scrub-gap)); }
+/* A finger covers the spot it presses (and, on the top line, what's under it), so the page
+   number sits further out there, above the top line. */
+@media (pointer: coarse) {
+  .reader { --scrub-gap: 20px; }
+  .reader__progress--top .reader__scrub { top: auto; bottom: calc(100% + var(--scrub-gap)); }
+}
 
 /* Reader: zoom, bottom right; leaves with the other controls. */
 .reader__zoom {
@@ -2087,8 +2096,8 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 /* Reader: panels (chapters, settings, help) */
 .rpanel {
   position: fixed; right: 70px; top: 50%; transform: translateY(-50%); z-index: 45; width: min(420px, calc(100vw - 90px));
-  max-height: min(660px, 86vh); display: flex; flex-direction: column; gap: 10px; padding: 16px 18px 18px; border-radius: 16px;
-  background: rgba(24, 24, 33, 0.98); border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+  max-height: min(660px, 86vh); display: flex; flex-direction: column; gap: 8px; padding: 16px; border-radius: 16px;
+  background: #181821; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
   animation: rpanel-in 0.18s ease;
 }
 @keyframes rpanel-in { from { opacity: 0; transform: translateY(calc(-50% + 8px)); } }
@@ -2116,11 +2125,11 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .rtiles button:hover { color: var(--text); }
 .rtiles button.is-active { background: color-mix(in srgb, var(--accent-2) 26%, var(--bg-3)); border-color: color-mix(in srgb, var(--accent-2) 60%, transparent); color: #fff; }
 .rbar { position: relative; display: block; width: 20px; height: 15px; border: 1.5px solid currentColor; border-radius: 3px; }
-.rbar::after { content: ""; position: absolute; background: currentColor; }
-.rbar--left::after { left: 2px; top: 2px; bottom: 2px; width: 4px; }
-.rbar--right::after { right: 2px; top: 2px; bottom: 2px; width: 4px; }
-.rbar--top::after { top: 2px; left: 2px; right: 2px; height: 3px; }
-.rbar--bottom::after { bottom: 2px; left: 2px; right: 2px; height: 3px; }
+.rbar::after { content: ""; position: absolute; border-radius: 1px; background: currentColor; }
+.rbar--left::after { left: 2px; top: 2px; bottom: 2px; width: 2px; }
+.rbar--right::after { right: 2px; top: 2px; bottom: 2px; width: 2px; }
+.rbar--top::after { top: 2px; left: 2px; right: 2px; height: 2px; }
+.rbar--bottom::after { bottom: 2px; left: 2px; right: 2px; height: 2px; }
 .rstep { display: flex; gap: 8px; }
 .rstep__box { flex: 1; display: flex; align-items: center; justify-content: space-between; height: 42px; padding: 0 6px; border-radius: 10px; background: var(--bg-3); }
 .rstep__box span { font-weight: 600; font-size: 14px; }
@@ -2152,14 +2161,16 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .rzoom button:disabled { opacity: 0.4; cursor: default; }
 .rpanel__reset { margin-right: 8px; padding: 0; border: 0; background: none; color: var(--muted); font: inherit; font-weight: 600; cursor: pointer; }
 .rpanel__reset:hover { color: var(--text); }
-.rpanel__search { display: flex; align-items: center; gap: 8px; height: 40px; padding: 0 12px; border-radius: 10px; background: var(--bg-3); color: var(--muted); }
+/* Search and sort share one row. The sort pick is a neutral step: the accent stays on the chapter you're reading. */
+.rpanel__tools { display: flex; gap: 8px; }
+.rpanel__search { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; height: 36px; padding: 0 12px; border-radius: 10px; background: var(--bg-3); color: var(--muted); }
 .rpanel__search input { flex: 1; min-width: 0; background: none; border: 0; outline: 0; color: var(--text); font-size: 14px; }
-.rpanel__seg { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 3px; border-radius: 10px; background: var(--bg-3); }
-.rpanel__seg button { padding: 8px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer; }
-.rpanel__seg button.is-active { background: var(--accent); color: #fff; }
+.rpanel__seg { display: grid; grid-template-columns: auto auto; gap: 4px; padding: 2px; border-radius: 10px; background: var(--bg-3); }
+.rpanel__seg button { height: 32px; padding: 0 10px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 13px; cursor: pointer; }
+.rpanel__seg button.is-active { background: #34343c; color: var(--text); }
 .rpanel__list { display: flex; flex-direction: column; gap: 2px; overflow-y: auto; min-height: 120px; margin: 0 -8px; padding: 0 8px; scrollbar-width: thin; }
 .rpanel__empty { padding: 16px 4px; font-size: 14px; }
-.rchap { display: flex; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; font-size: 14px; }
+.rchap { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
 .rchap:hover { background: var(--bg-3); color: var(--text); }
 .rchap.is-active { background: color-mix(in srgb, var(--accent-2) 24%, transparent); color: #fff; }
 .rchap__num { font-weight: 600; white-space: nowrap; }
@@ -2168,16 +2179,15 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .rchap__title { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rchap__when { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rpanel__pages { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
-.rpanel__pages button { min-width: 34px; height: 34px; padding: 0 6px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
+.rpanel__pages button { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
 .rpanel__pages button:hover:not(:disabled) { background: var(--bg-3); color: var(--text); }
-.rpanel__pages button.is-active { background: var(--accent); color: #fff; }
+.rpanel__pages button.is-active { background: #34343c; color: var(--text); }
 .rpanel__pages button:disabled { opacity: 0.3; cursor: default; }
 .rkey { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .rkey kbd { min-width: 96px; padding: 5px 8px; border-radius: 6px; background: var(--bg-3); border: 1px solid var(--line); font: 700 12px ui-monospace, monospace; text-align: center; }
 @media (max-width: 760px) {
   .rpanel { left: 10px; right: 10px; width: auto; top: auto; bottom: calc(70px + var(--safe-bottom)); transform: none; max-height: 72vh; animation-name: rpanel-up; }
   @keyframes rpanel-up { from { opacity: 0; transform: translateY(8px); } }
-  .reader { --bar: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { .rpanel { animation: none; } }
 
@@ -3199,6 +3209,9 @@ html[data-search-pending] .search-page__bar::after {
    One clear way on (the next chapter, as a big button), with the previous chapter and the
    chapter list as quiet links under it. The accent marks only the arrow, the action. */
 .reader__end { gap: 16px; width: 100%; max-width: 560px; margin: 0 auto; padding: 56px 16px 24px; }
+/* In place of the pages it sits in the middle of the screen: auto margins outrank the top-aligned
+   fit-width page, and drop to 0 when the card is taller than the screen. */
+.reader__page > .reader__end { margin: auto; }
 .reader__endmark { display: flex; align-items: center; gap: 12px; width: 100%; margin: 0; font-size: 13px; font-weight: 500; color: var(--muted); white-space: nowrap; }
 .reader__endmark::before, .reader__endmark::after { content: ""; flex: 1; height: 1px; background: var(--line); }
 .reader__credit { margin: -8px 0 0; font-size: 12px; color: var(--muted); }
@@ -3255,10 +3268,12 @@ html[data-search-pending] .search-page__bar::after {
    is repainted on every scroll frame over the pages, which weaker phones feel. */
 .reader__dock { display: none; }
 @media (max-width: 760px) {
-  .reader { --dock: calc(64px + var(--safe-bottom)); --bar: 0px; }
+  .reader { --dock: calc(64px + var(--safe-bottom)); }
   .reader .reader__tools, .reader .reader__pill { display: none; }
-  /* The dock's top edge already shows how far you've read, so the page bar (and its setting) stay off phones. */
-  .reader__progress, .rpanel .rpanel__bar { display: none; }
+  /* The page bar runs between the title bar and the bottom bar. */
+  .reader__progress--left, .reader__progress--right { top: calc(61px + var(--safe-top)); bottom: calc(var(--dock) + 8px); }
+  .reader__progress--top { top: calc(53px + var(--safe-top)); }
+  .reader__progress--bottom { bottom: var(--dock); }
   .reader__dock {
     position: fixed; left: 0; right: 0; bottom: 0; z-index: 40; display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px 56px;
     align-items: center; height: var(--dock); padding: 0 8px var(--safe-bottom); border-top: 1px solid var(--line);
@@ -3268,6 +3283,8 @@ html[data-search-pending] .search-page__bar::after {
     content: ""; position: absolute; left: 0; right: 0; top: -1px; height: 2px; background: var(--accent);
     transform: scaleX(var(--read, 0)); transform-origin: left; transition: transform 0.3s var(--ease);
   }
+  /* With the page bar on, this line would show the same thing twice. */
+  .reader:has(.reader__progress) .reader__dock::before { display: none; }
   .reader.is-hidden .reader__dock { transform: translateY(calc(100% + 2px)); }
   /* The title bar matches the dock: solid enough to read over a white page. */
   .reader__top {
@@ -3290,6 +3307,10 @@ html[data-search-pending] .search-page__bar::after {
   /* Panels rise a little from the bar, as sheets the width of the screen. */
   .rpanel { left: 8px; right: 8px; bottom: calc(var(--dock) + 8px); border-radius: 20px; padding: 16px; animation: sheet-rise 0.3s var(--ease); }
   @keyframes sheet-rise { from { opacity: 0; transform: translateY(8px); } }
+  /* The chapter list is a short sheet that leaves the page in view; Settings keeps its full height. */
+  .rpanel--chapters { max-height: 60dvh; }
+  /* A page at a time, the end card sits between the title bar and the bottom bar. */
+  .reader__page > .reader__end { padding-top: calc(68px + var(--safe-top)); padding-bottom: calc(var(--dock) + 16px); }
   .rpanel__tip { display: block; }
 }
 .rpanel__tip { display: none; }
@@ -3320,7 +3341,7 @@ html[data-search-pending] .search-page__bar::after {
 .mtabs.glide { --glide-bg: var(--bg-3); --glide-r: 8px; }
 .sseg.glide { --glide-bg: color-mix(in srgb, var(--accent-2) 28%, #1a1a20); --glide-r: 7px; }
 .rpanel__tabs.glide { --glide-bg: color-mix(in srgb, var(--accent-2) 28%, transparent); --glide-r: 8px; }
-.rpanel__seg.glide { --glide-bg: var(--accent); --glide-r: 8px; }
+.rpanel__seg.glide { --glide-bg: #34343c; --glide-r: 8px; }
 .glide > * { transition: color 0.15s; }
 
 /* ───────── Toggle squash ─────────
@@ -3410,9 +3431,10 @@ html[data-search-pending] .search-page__bar::after {
 @keyframes handoff-in { from { opacity: 0; transform: translateY(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .glide[data-glide]::before, .switch span::after, .hold, .hold::before, .lheart__level, .magnetic > *, .topbar .search, .reader__dock::before { transition: none !important; }
+  .glide[data-glide]::before, .switch span::after, .hold, .hold::before, .lheart__level, .magnetic > *, .topbar .search, .reader__dock::before,
+  .reader__progress, .reader__rail button { transition: none !important; }
   .reader__strip img.is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
-  .lsync__btn.is-busy svg { animation: none !important; }
+  .lsync__btn.is-busy svg, .reader__scrub { animation: none !important; }
   .switch input:active + span::after, .rcheck:active .switch span::after, .whist__row:active .switch span::after { scale: none; }
   .row__track[data-tilt] > *, .mshelf__track[data-tilt] > * { rotate: none; }
 }

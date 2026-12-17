@@ -398,9 +398,9 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     setPage(prefs.mode === "double" ? i - (i % 2) : i);
   };
 
-  // The progress bar is a scrubber: press it and it widens out with a "Page n" bubble,
-  // slide along it to pick a page, let go to jump there. One segment per page is far too
-  // small to hit on a phone.
+  // The progress bar is a scrubber: press it, slide along it to pick a page (a "Page n" bubble
+  // follows), let go to jump there. A thin line per page is far too small to hit on a phone,
+  // so the whole strip beside the line counts.
   const [scrub, setScrub] = useState<number | null>(null);
   const scrubIndex = (e: React.PointerEvent<HTMLDivElement>) => {
     const r = e.currentTarget.getBoundingClientRect();
@@ -408,10 +408,13 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     const f = across ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
     return Math.min(images.length - 1, Math.max(0, Math.floor(f * images.length)));
   };
-  // After a jump the bar fades away; pointing at it, tapping where it was, or the controls
-  // coming back shows it again.
+  // A mouse pointing at the bar (not pressed) shows which page is under it.
+  const [peek, setPeek] = useState<number | null>(null);
+  const pointed = scrub ?? peek;
+  // After a jump the bar fades away; pointing at it, tapping where it was, the controls
+  // coming back, or moving it in Settings shows it again.
   const [barFaded, setBarFaded] = useState(false);
-  useEffect(() => void (chrome && setBarFaded(false)), [chrome]);
+  useEffect(() => void (chrome && setBarFaded(false)), [chrome, prefs.progressBar]);
   const scrubStart = (e: React.PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     // On a touch screen, the first tap on a faded bar only brings it back.
@@ -419,11 +422,13 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     e.currentTarget.setPointerCapture(e.pointerId);
     setScrub(scrubIndex(e));
   };
-  const scrubMove = (e: React.PointerEvent<HTMLDivElement>) => scrub !== null && setScrub(scrubIndex(e));
+  const scrubMove = (e: React.PointerEvent<HTMLDivElement>) =>
+    scrub !== null ? setScrub(scrubIndex(e)) : e.pointerType === "mouse" && setPeek(scrubIndex(e));
   const scrubEnd = (e: React.PointerEvent<HTMLDivElement>) => {
     if (scrub === null) return;
     jumpTo(scrubIndex(e));
     setScrub(null);
+    setPeek(null);
     setBarFaded(true);
   };
 
@@ -567,11 +572,11 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
       <div className="reader__endlinks">
         {prev ? (
           <button type="button" onClick={() => go(prev)}>
-            <Icon name="prev" size={15} /> Previous: Ch. {prev.number}
+            <Icon name="prev" size={16} /> Previous: Ch. {prev.number}
           </button>
         ) : null}
         <button type="button" onClick={(e) => (e.stopPropagation(), setPanel("chapters"))}>
-          <Icon name="list" size={15} /> All chapters
+          <Icon name="list" size={16} /> All chapters
         </button>
       </div>
     </section>
@@ -703,30 +708,32 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
       {/* Page progress: one segment per page, click to jump */}
       {prefs.progressBar !== "none" && images.length > 1 ? (
         <div
-          className={`reader__progress reader__progress--${prefs.progressBar} ${scrub !== null ? "is-open" : ""} ${barFaded && scrub === null ? "is-faded" : ""}`}
+          className={`reader__progress reader__progress--${prefs.progressBar} ${scrub !== null ? "is-open" : ""} ${barFaded && scrub === null ? "is-faded" : ""} ${images.length > 60 ? "is-dense" : ""}`}
           onPointerEnter={(e) => e.pointerType === "mouse" && setBarFaded(false)}
+          onPointerLeave={() => setPeek(null)}
           onPointerDown={scrubStart}
           onPointerMove={scrubMove}
           onPointerUp={scrubEnd}
           onPointerCancel={() => setScrub(null)}
         >
-          {images.map((_, i) => {
-            const current = i >= at && i <= at + (strip ? 0 : step - 1);
-            return (
-              <button
-                key={i}
-                className={`${i <= at + (strip ? 0 : step - 1) ? "is-done" : ""} ${current ? "is-current" : ""} ${i === scrub ? "is-target" : ""}`}
-                // Pointer presses go through the scrubber; this is for the keyboard (Enter / Space).
-                onClick={(e) => e.detail === 0 && jumpTo(i)}
-                aria-label={`Page ${i + 1}`}
-                aria-current={current ? "page" : undefined}
-                title={`Page ${i + 1}`}
-              />
-            );
-          })}
-          {scrub !== null ? (
-            <span className="reader__scrub" style={{ "--at": `${((scrub + 0.5) / images.length) * 100}%` } as React.CSSProperties}>
-              Page {scrub + 1}
+          <div className="reader__rail">
+            {images.map((_, i) => {
+              const current = i >= at && i <= at + (strip ? 0 : step - 1);
+              return (
+                <button
+                  key={i}
+                  className={`${i <= at + (strip ? 0 : step - 1) ? "is-done" : ""} ${current ? "is-current" : ""} ${i === pointed ? "is-target" : ""}`}
+                  // Pointer presses go through the scrubber; this is for the keyboard (Enter / Space).
+                  onClick={(e) => e.detail === 0 && jumpTo(i)}
+                  aria-label={`Page ${i + 1}`}
+                  aria-current={current ? "page" : undefined}
+                />
+              );
+            })}
+          </div>
+          {pointed !== null ? (
+            <span className="reader__scrub" style={{ "--at": `${((pointed + 0.5) / images.length) * 100}%` } as React.CSSProperties}>
+              Page {pointed + 1}
               <em>/ {images.length}</em>
             </span>
           ) : null}
@@ -901,20 +908,22 @@ function ChapterPanel({
       <PanelHead onClose={onClose}>
         <strong>Chapters</strong>
       </PanelHead>
-      <label className="rpanel__search">
-        <Icon name="search" size={15} />
-        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chapter number or title" autoFocus />
-      </label>
-      <div className="rpanel__seg glide" ref={seg}>
-        <button className={sort !== "date" ? "is-active" : ""} onClick={() => pickSort(sort === "desc" ? "asc" : "desc")}>
-          Chapter {sort === "asc" ? "↑" : "↓"}
-        </button>
-        <button className={sort === "date" ? "is-active" : ""} onClick={() => pickSort("date")}>
-          Date
-        </button>
+      <div className="rpanel__tools">
+        <label className="rpanel__search">
+          <Icon name="search" size={16} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Number or title" autoFocus />
+        </label>
+        <div className="rpanel__seg glide" ref={seg}>
+          <button className={sort !== "date" ? "is-active" : ""} onClick={() => pickSort(sort === "desc" ? "asc" : "desc")}>
+            Chapter {sort === "asc" ? "↑" : "↓"}
+          </button>
+          <button className={sort === "date" ? "is-active" : ""} onClick={() => pickSort("date")}>
+            Date
+          </button>
+        </div>
       </div>
       <div className="rpanel__list">
-        {visible.length === 0 ? <p className="muted rpanel__empty">No chapter matches.</p> : null}
+        {visible.length === 0 ? <p className="muted rpanel__empty">No chapter matches</p> : null}
         {visible.map((c) => {
           const active = c.id === currentId;
           const read = parseFloat(c.number) <= progress;
