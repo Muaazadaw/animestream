@@ -41,7 +41,7 @@ export default function SearchMore({
   const [more, setMore] = useState(hasMore);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
-  const sentinel = useRef<HTMLDivElement>(null);
+  const sentinel = useRef<HTMLSpanElement>(null);
   const seen = useRef(new Set(shownIds.map((id) => `a${id}`)));
   // A page still loading when the search changes (this unmounts) is cancelled.
   const abort = useRef<AbortController>(undefined);
@@ -141,19 +141,28 @@ export default function SearchMore({
         </>
       ) : null}
       {more ? (
-        <div ref={sentinel} className="search-more__end" aria-live="polite">
-          {stalled ? (
-            <button className="btn btn--sm" onClick={() => (setStalled(false), (thin.current = 0), void load())}>
-              Load more
-            </button>
-          ) : busy ? (
-            <button className="btn btn--sm" onClick={() => (setBusy(false), void load())}>
-              AniList is a little busy — tap to try again
-            </button>
-          ) : (
-            <div className="spinner" />
-          )}
-        </div>
+        stalled || busy ? (
+          <div className="search-more__end" aria-live="polite">
+            {stalled ? (
+              <button className="btn btn--sm" onClick={() => (setStalled(false), (thin.current = 0), void load())}>
+                Load more
+              </button>
+            ) : (
+              <button className="btn btn--sm" onClick={() => (setBusy(false), void load())}>
+                AniList is a little busy — tap to try again
+              </button>
+            )}
+          </div>
+        ) : (
+          // Placeholder cards where the next page will appear (as in app/search/loading.tsx); the first one
+          // coming near starts loading it.
+          Array.from({ length: 7 }, (_, i) => (
+            <span key={`skel${i}`} ref={i ? undefined : sentinel} className="pcard" aria-hidden="true">
+              <span className="pcard__img skel" />
+              <span className="skel skel--line" style={{ width: "70%" }} />
+            </span>
+          ))
+        )
       ) : pages.length ? (
         <p className="search-more__done muted">That&apos;s everything.</p>
       ) : null}
