@@ -192,27 +192,37 @@ export function setListEntry(entry: Omit<ListEntry, "updatedAt">) {
   window.dispatchEvent(new CustomEvent(LIST_CHANGE_EVENT, { detail: full }));
 }
 
+/** How far a manga list entry is read, as a chapter number: 22.5 when you read that, else its whole progress. */
+export function readTo(e: ListEntry | null | undefined): number {
+  if (!e) return 0;
+  return e.lastChapter !== undefined && Math.floor(e.lastChapter) === e.progress ? e.lastChapter : e.progress;
+}
+
 /**
  * Record that a manga chapter was read: moves progress forward (never back) for a manga already in the list
- * and marks it Reading, or Completed at the last chapter. Pushed to AniList if linked.
+ * and marks it Reading, or Completed at the last chapter. Pushed to AniList if linked. Only the reader calls
+ * this, once you really finished the chapter.
  */
-export function markChapterRead(manga: SavedAnime, chapter: number, counted = 0) {
+export function markChapterRead(manga: SavedAnime, chapter: number) {
   const prefs = getPrefs();
-  if (prefs.pauseHistory || !prefs.autoSyncList || !Number.isFinite(chapter)) return;
-  // Progress counts every chapter read (decimals too); finishing is judged by the chapter's own number.
-  const n = Math.floor(Math.max(chapter, counted));
+  if (prefs.pauseHistory || !prefs.autoSyncList || !Number.isFinite(chapter) || chapter <= 0) return;
   const cur = getLists()[manga.id];
-  // Reading something that isn't in the list doesn't add it.
-  if (!cur || cur.progress >= n) return;
+  // Reading something that isn't in the list doesn't add it; an older chapter changes nothing.
+  if (!cur || chapter <= readTo(cur)) return;
   if (cur.status !== "CURRENT" && cur.status !== "REPEATING" && cur.status !== "PLANNING") return;
-  const done = !!manga.chapters && Math.floor(chapter) >= manga.chapters;
+  // Progress is the chapter's own whole number (10.5 is part of 10), never more than the total, so it can't
+  // depend on which sources are loaded or how many side chapters the list has.
+  const whole = Math.floor(chapter);
+  const n = Math.max(cur.progress, Math.min(whole, manga.chapters ?? Infinity));
+  const done = !!manga.chapters && whole >= manga.chapters;
   setListEntry({
     ...manga,
     type: "MANGA",
-    status: done ? "COMPLETED" : cur?.status === "REPEATING" ? "REPEATING" : "CURRENT",
+    status: done ? "COMPLETED" : cur.status === "REPEATING" ? "REPEATING" : "CURRENT",
     progress: n,
-    score: cur?.score ?? 0,
-    from: cur?.from ?? "site",
+    lastChapter: whole === n ? chapter : undefined,
+    score: cur.score ?? 0,
+    from: cur.from ?? "site",
     ...keepDetails(cur, done ? "COMPLETED" : "CURRENT"),
   });
 }

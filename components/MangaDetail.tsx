@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prefetchPages, sortChapters, useChapters, warmPages, type Chapter } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
-import { getLists, isFavorite, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
+import { getLists, isFavorite, readTo, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
 import type { MediaId } from "@/lib/state";
 import ListStatusButton from "./ListStatusButton";
 import { Icon } from "./Menu";
@@ -48,7 +48,7 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
   const { chapters } = useChapters(manga.id);
   const { entry, fav, setFav } = useEntry(manga.id);
   const saved: SavedAnime = { ...manga, type: "MANGA" };
-  const progress = entry?.progress ?? 0;
+  const progress = readTo(entry);
   const target = chapters?.length ? nextChapter(chapters, progress) : null;
   // Warm the page list of the chapter the button opens, so pressing it starts at once.
   const targetId = target?.chapter.id ?? null;
@@ -92,7 +92,7 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
     {target?.skips ? (
       <p className="mgap">
         {progress
-          ? `You're on Ch. ${progress}. ${gapLabel(progress + 1, target.chapter.number)} aren't available on Mayoi, so this skips ahead.`
+          ? `You're on Ch. ${progress}. ${gapLabel(Math.floor(progress) + 1, target.chapter.number)} aren't available on Mayoi, so this skips ahead.`
           : `Mayoi's copy starts at Ch. ${target.chapter.number}; earlier chapters aren't available.`}
       </p>
     ) : target?.caughtUp && progress > parseFloat(target.chapter.number) ? (
@@ -157,7 +157,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
   const [sort, setSort] = useState<"desc" | "asc" | "date">("desc");
   const [page, setPage] = useState(0);
   const top = useRef<HTMLElement>(null);
-  const progress = entry?.progress ?? 0;
+  const progress = readTo(entry);
 
   const term = q.trim();
   const shown = useMemo(() => {
@@ -270,7 +270,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
             {visible.map((c) => {
               const n = parseFloat(c.number);
               const read = n <= progress;
-              const here = progress > 0 && Math.floor(n) === progress;
+              const here = progress > 0 && n === progress;
               return (
                 <Link key={c.id} href={`/manga/${mangaId}/read/${c.id}`} className={`crow ${read ? "is-read" : ""} ${here ? "is-here" : ""}`}
                   onMouseEnter={() => prefetchPages(c.id)}

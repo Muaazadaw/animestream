@@ -194,7 +194,11 @@ export function prefetchPages(chapterId: string) {
  * newest upload first ("date"; chapters with no date go last, highest number first).
  */
 export function sortChapters(chapters: Chapter[], sort: "desc" | "asc" | "date"): Chapter[] {
-  const num = (c: Chapter) => parseFloat(c.number) || 0;
+  const num = (c: Chapter) => {
+    const n = parseFloat(c.number);
+    // A chapter with no number goes last whichever way it's sorted.
+    return Number.isFinite(n) ? n : sort === "asc" ? Infinity : -Infinity;
+  };
   const when = (c: Chapter) => (c.publishedAt ? Date.parse(c.publishedAt) || 0 : 0);
   return [...chapters].sort((a, b) =>
     sort === "asc" ? num(a) - num(b) : sort === "desc" ? num(b) - num(a) : when(b) - when(a) || num(b) - num(a),

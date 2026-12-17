@@ -54,6 +54,8 @@ export type ListEntry = SavedAnime & {
   status: ListStatus;
   /** Episodes watched. */
   progress: number;
+  /** Manga: the exact chapter last read (22.5), kept while it is part of `progress` (22); see readTo(). */
+  lastChapter?: number;
   /** 0–100, 0 = unscored. */
   score: number;
   updatedAt: number;

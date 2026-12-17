@@ -18,7 +18,7 @@ import {
 } from "@/lib/manga/client";
 import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
-import { getLists, getPrefs, markChapterRead, type MediaId, type SavedAnime } from "@/lib/storage";
+import { getLists, getPrefs, markChapterRead, readTo, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
 import { useGlide } from "./Motion";
@@ -120,7 +120,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     const p = getReaderPrefs();
     setPrefsState({ ...p, mode: p.modes?.[kind] ?? (kind === "webtoon" ? "vertical" : "single") });
   }, [kind]);
-  useEffect(() => setProgress(getLists()[manga.id]?.progress ?? 0), [manga.id, chapterId]);
+  useEffect(() => setProgress(readTo(getLists()[manga.id])), [manga.id, chapterId]);
   const setPrefs = (p: Partial<ReaderPrefs>) => {
     const next = { ...prefs, ...p };
     if (p.mode) next.modes = { ...prefs.modes, [kind]: p.mode };
@@ -361,29 +361,48 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
       .catch(() => {});
   }, [data, next, strip, done, seen, page, step, lastPage, images.length, prefs.saver]);
 
-  // Reaching the end of the chapter counts it as read.
+  // A chapter counts as read only when you really read it: you've used the page (a key, wheel, tap or
+  // drag since it opened, so restoring a tab or a lagging load can't do it), most of its pages are
+  // there, and you're at the end. In page mode that means most pages were on screen for a moment, so
+  // jumping to the last page doesn't count either.
+  const acted = useRef(false);
+  useEffect(() => {
+    acted.current = false;
+    const mark = () => (acted.current = true);
+    const evs = ["keydown", "wheel", "touchstart", "pointerdown"] as const;
+    for (const e of evs) window.addEventListener(e, mark, { passive: true, once: true });
+    return () => evs.forEach((e) => window.removeEventListener(e, mark));
+  }, [chapterId]);
+  const viewed = useRef(new Set<number>());
+  useEffect(() => void viewed.current.clear(), [chapterId, data]);
+  const enough = (n: number, have: number) => n > 0 && have >= Math.min(n, Math.max(2, Math.ceil(n / 2)));
   const markRead = () => {
-    if (marked.current || number === "?") return;
+    if (marked.current || number === "?" || !acted.current) return;
     marked.current = true;
-    // AniList counts a decimal chapter (10.5) as a chapter of its own, so progress is how many chapters
-    // are up to this one in the list when that's more than its number (it can pass the total).
-    markChapterRead({ ...manga, chapters: manga.chapters }, parseFloat(number), index + 1);
+    markChapterRead({ ...manga, chapters: manga.chapters }, parseFloat(number));
   };
   useEffect(() => {
     if (!strip || !data || !endRef.current) return;
-    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && markRead(), { rootMargin: "200px" });
+    const atBottom = () => enough(images.length, done) && acted.current;
+    const io = new IntersectionObserver((e) => e[0]?.isIntersecting && atBottom() && markRead(), { rootMargin: "200px" });
     io.observe(endRef.current);
     // Backup for browsers that skip the observer: near the bottom counts too.
-    const onScroll = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 400 && markRead();
+    const onScroll = () => window.innerHeight + window.scrollY >= document.body.scrollHeight - 400 && atBottom() && markRead();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => {
       io.disconnect();
       window.removeEventListener("scroll", onScroll);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [strip, data, number]);
+  }, [strip, data, number, done]);
   useEffect(() => {
-    if (!strip && images.length && page + step > lastPage) markRead();
+    if (strip || !images.length) return;
+    // Pages count once they've stayed on screen half a second.
+    const t = setTimeout(() => {
+      for (let i = page; i < page + step && i <= lastPage; i++) viewed.current.add(i);
+      if (page + step > lastPage && enough(images.length, viewed.current.size)) markRead();
+    }, 500);
+    return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [strip, page, images.length]);
 

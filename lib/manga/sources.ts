@@ -60,15 +60,26 @@ export function mergeChapters(
   // After the chosen ones: sources timed on this device, fastest first, then the untimed in the default order.
   const rest = all.filter((id) => !first.includes(id)).sort((a, b) => (speed[a] ?? 1e9) - (speed[b] ?? 1e9));
   const order = [...first.filter((id): id is MangaSourceId => (all as string[]).includes(id)), ...rest];
-  const have = new Set<number>();
+  // Sources number their half chapters differently ("20.5" on one site is "21.5" on another), so the
+  // first source with chapters supplies every number, decimals included; the rest only fill in whole
+  // chapters it lacks. Mixing their decimals gave doubles and chapters in the wrong place.
+  const have = new Set<string | number>();
   const out: Chapter[] = [];
+  let primary: MangaSourceId | null = null;
   for (const id of order) {
-    for (const c of sources[id] ?? []) {
+    const list = sources[id];
+    if (!list?.length) continue;
+    primary ??= id;
+    for (const c of list) {
       const n = parseFloat(c.number);
-      if (have.has(n)) continue;
-      have.add(n);
+      // A number that isn't one (a special) can't be ordered or matched, so it's kept by its own id.
+      const key = Number.isFinite(n) ? n : c.id;
+      if (have.has(key) || (id !== primary && Number.isFinite(n) && !Number.isInteger(n))) continue;
+      have.add(key);
       out.push(c);
     }
   }
-  return out.sort((x, y) => parseFloat(x.number) - parseFloat(y.number));
+  // Numbers first, in order; chapters with no number last, in the order they came.
+  const rank = (c: Chapter) => parseFloat(c.number);
+  return out.sort((x, y) => (Number.isFinite(rank(x)) ? (Number.isFinite(rank(y)) ? rank(x) - rank(y) : -1) : Number.isFinite(rank(y)) ? 1 : 0));
 }

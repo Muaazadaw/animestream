@@ -28,18 +28,28 @@ export default function NovelReader({
   const endRef = useRef<HTMLDivElement>(null);
   const router = useRouter();
 
-  // Reaching the end of the chapter counts it as read, like the manga reader.
+  // Reaching the end of the chapter counts it as read, like the manga reader: once you've used the
+  // page (a key, wheel, tap or drag), so restoring a tab doesn't mark it.
   useEffect(() => {
     const el = endRef.current;
     if (!el) return;
     let done = false;
-    const io = new IntersectionObserver((e) => {
-      if (done || !e[0]?.isIntersecting) return;
+    let atEnd = false;
+    let acted = false;
+    const fire = () => {
+      if (done || !atEnd || !acted) return;
       done = true;
       markChapterRead(manga, parseFloat(number));
-    });
+    };
+    const io = new IntersectionObserver((e) => ((atEnd = !!e[0]?.isIntersecting), fire()));
     io.observe(el);
-    return () => io.disconnect();
+    const use = () => ((acted = true), fire());
+    const evs = ["keydown", "wheel", "touchstart", "pointerdown"] as const;
+    for (const e of evs) window.addEventListener(e, use, { passive: true });
+    return () => {
+      io.disconnect();
+      evs.forEach((e) => window.removeEventListener(e, use));
+    };
   }, [manga, number]);
 
   const navBtn = (c: Nav, label: string, primary = false) =>
