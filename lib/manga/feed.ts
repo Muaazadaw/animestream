@@ -1,5 +1,5 @@
 import { formatLabel, getMangaHome, getMediaByIds, titleOf, type MediaCard } from "@/lib/anilist";
-import { cached, refreshCache } from "@/lib/cache";
+import { cached, peekCache, refreshCache } from "@/lib/cache";
 import { getLatestChapters, type LatestChapter } from "@/lib/manga/mangadex";
 import { getLatestItems as getAsuraLatest } from "@/lib/manga/asura";
 import { recentNovels, recentlyAdded as atsumaruRecentlyAdded } from "@/lib/manga/atsumaru";
@@ -86,13 +86,23 @@ async function buildFeed(): Promise<Feed> {
     const latest = [...mangadex, ...scrapedItems.matched]
       .sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
       .filter((l) => !seen.has(l.anilistId) && !!seen.add(l.anilistId));
-    const cards = await orFallback(getMediaByIds(latest.map((l) => l.anilistId)), 15000, [] as MediaCard[], "latest manga cards");
-    const byId = new Map(cards.map((c) => [c.id, c]));
+    // Cards the last feed already had are reused, so AniList (through the shared, often busy proxy) is only asked
+    // about titles it hasn't shown yet: asking for all ~90 every time ran past the deadline and left the
+    // shelf with no AniList title at all. shortcut: a reused card keeps its title and cover while it stays in the feed.
+    const known = new Map<number, FeedCard>();
+    for (const c of (await peekCache<Feed>(FEED_KEY, FEED_OPTIONS.keep).catch(() => null))?.fresh ?? []) {
+      const id = Number(c.href.match(/^\/manga\/(\d+)$/)?.[1]);
+      if (id) known.set(id, c);
+    }
+    // One request per rebuild, newest first; the rest are looked up on the next ones.
+    const unknown = latest.map((l) => l.anilistId).filter((id) => !known.has(id)).slice(0, 50);
+    const cards = await orFallback(getMediaByIds(unknown), 25000, [] as MediaCard[], "latest manga cards");
+    for (const m of cards) known.set(m.id, card(m));
     // A newly added title (no chapter number) is labelled "New".
     const label = (n: string) => (n ? `Ch. ${n}` : "New");
     const onAniList = latest.flatMap((l) => {
-      const m = byId.get(l.anilistId);
-      return m ? [{ ...card(m, label(l.number), null, l.at), key: l.chapterId }] : [];
+      const c = known.get(l.anilistId);
+      return c ? [{ ...c, key: l.chapterId, left: label(l.number), right: null, at: l.at }] : [];
     });
     const elsewhere: FeedCard[] = scrapedItems.unmatched.map((i) => ({
       key: i.chapterId,
