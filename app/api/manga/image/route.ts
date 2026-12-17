@@ -4,6 +4,7 @@ import { dropCache, peekCache, refreshCache } from "@/lib/cache";
 import { looksLikePicture, pictureKey } from "@/lib/pictures";
 import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
+import { isMangaCover } from "@/lib/manga/cover-url";
 import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } from "@/lib/manga/mangakatana";
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
@@ -12,12 +13,12 @@ import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/
 // GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, MangaFire or Atsumaru image URL> → the image.
 // MangaKatana's image server answers one connection slowly and browsers open at most
 // six to it, so a chapter crawls in. Through here the browser can ask for every page
-// at once (HTTP/2), the server fetches them side by side, and a small picture is kept
-// in Redis and at the edge for the next reader — the same cache path /api/cover uses
-// for AniList artwork. A full-size chapter page is still streamed as-is: caching must
-// never shrink it. MangaPill's, MangaBuddy's, MangaFire's and Atsumaru's image servers
-// refuse any Referer but their own, which only a server can send. Only those sites'
-// image URLs are accepted.
+// at once (HTTP/2), the server fetches them side by side, and a cover is kept in Redis
+// for the next reader — the same cache path /api/cover uses for AniList artwork.
+// Chapter pages are passed through as-is and skip Redis: each is read about once, and
+// keeping them for 30 days filled the picture databases. MangaPill's, MangaBuddy's,
+// MangaFire's and Atsumaru's image servers refuse any Referer but their own, which only
+// a server can send. Only those sites' image URLs are accepted.
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 /** Above this, keep the original bytes flowing instead of turning them into base64. */
@@ -86,26 +87,26 @@ export async function GET(req: Request) {
   const referer = refererFor(url);
   if (!referer) return NextResponse.json({ error: "Not a manga page image" }, { status: 400 });
 
+  const cover = isMangaCover(url);
   const key = `mimg:v1:${await pictureKey(url)}`;
-  const hit = await peekCache<Stored>(key, KEEP);
+  const hit = cover ? await peekCache<Stored>(key, KEEP) : null;
   if (hit && validPictureData(hit.b64)) return cachedResponse(hit);
   if (hit) await dropCache(key);
 
   const got = await fetchImage(url, referer);
   if (!got) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
   const headers = { "Content-Type": got.type, "Cache-Control": CACHE, "X-Content-Type-Options": "nosniff" };
-  // Big chapter pages and pictures without a Content-Length stay direct; only small covers take
+  // Chapter pages, big pictures and pictures without a Content-Length stay direct; only covers take
   // the Redis path. Neither path changes a pixel.
   if (!got.bytes) return new Response(got.response.body, { headers });
-  if (got.bytes.length > CACHE_BYTES) return new Response(got.bytes.buffer as ArrayBuffer, { headers });
+  if (!cover || got.bytes.length > CACHE_BYTES) return new Response(got.bytes.buffer as ArrayBuffer, { headers });
 
   const pic = await refreshCache<Stored>(
     key,
     {
       fresh: KEEP,
       keep: KEEP,
-      // Only cover-sized pictures (under ~150 KB) go to Redis. Chapter pages are mostly bigger, and
-      // keeping every one for 30 days would fill the cache database; they still get the edge cache.
+      // A rare cover over ~150 KB stays in memory only.
       persist: (p) => p.b64.length < 200_000,
     },
     async () => ({ type: got.type, b64: toBase64(got.bytes!) }),
