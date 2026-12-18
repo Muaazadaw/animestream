@@ -39,10 +39,8 @@ export function useShelf(resetKey?: unknown) {
   }, []);
 
   const stop = useCallback(() => {
-    const el = ref.current;
     cancelAnimationFrame(slide.current.raf);
     slide.current.raf = 0;
-    if (el) el.style.scrollSnapType = "";
   }, []);
 
   /** Cards on a page: as many whole cards as the track's width holds at this row's card size. */
@@ -138,7 +136,8 @@ export function useShelf(resetKey?: unknown) {
 
   /** Glide to a scroll position; a new call carries on from wherever the last one was going. */
   const slideTo = useCallback(
-    (target: number, ease: (t: number) => number, ms: number) => {      const el = ref.current;
+    (target: number, ease: (t: number) => number, ms: number) => {
+      const el = ref.current;
       if (!el) return;
       cancelAnimationFrame(slide.current.raf);
       slide.current.target = target;
@@ -146,21 +145,16 @@ export function useShelf(resetKey?: unknown) {
       if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
         el.scrollLeft = target;
         slide.current.raf = 0;
-        el.style.scrollSnapType = "";
         measure();
         return;
       }
-      el.style.scrollSnapType = "none"; // snapping would fight the slide
       const t0 = performance.now();
       const frame = (now: number) => {
         const t = Math.min(1, (now - t0) / ms);
         el.scrollLeft = start + (target - start) * ease(t);
         measure(); // the arrows follow the slide itself, not only scroll events
         if (t < 1) slide.current.raf = requestAnimationFrame(frame);
-        else {
-          slide.current.raf = 0;
-          el.style.scrollSnapType = "";
-        }
+        else slide.current.raf = 0;
       };
       slide.current.raf = requestAnimationFrame(frame);
     },
@@ -181,7 +175,6 @@ export function useShelf(resetKey?: unknown) {
       const from = slide.current.raf ? slide.current.target : el.scrollLeft;
       const target = Math.max(0, Math.min(max, (Math.round(from / pitch) + dir * page) * pitch));
       if (Math.abs(target - el.scrollLeft) < 1) return;
-      delete el.dataset.free;
       slideTo(target, easeInOutCubic, SLIDE_MS);
     },
     [slideTo],
@@ -208,7 +201,6 @@ export function useShelf(resetKey?: unknown) {
       getSelection()?.removeAllRanges();
       el.setPointerCapture(e.pointerId);
       el.dataset.drag = "";
-      el.style.scrollSnapType = "none"; // snapping would fight the pointer
     }
     el.scrollLeft = d.left - (e.clientX - d.x);
     d.trail.push([performance.now(), el.scrollLeft]);
@@ -225,14 +217,13 @@ export function useShelf(resetKey?: unknown) {
     const swallow = (c: MouseEvent) => (c.stopPropagation(), c.preventDefault());
     window.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", swallow, true), 50);
-    el.dataset.free = ""; // the row stays wherever it was left, even half a card (the arrows go back to card edges)
     const first = d.trail[0];
     const last = d.trail[d.trail.length - 1];
     // px per ms over the last few moves; none if the pointer rested before letting go.
     const v = first && last && performance.now() - last[0] < 80 && last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
     const max = el.scrollWidth - el.clientWidth;
     const target = Math.max(0, Math.min(max, el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260));
-    if (Math.abs(target - el.scrollLeft) < 1) return (el.style.scrollSnapType = "");
+    if (Math.abs(target - el.scrollLeft) < 1) return;
     // Carry on at the speed the pointer let go with (a Hermite curve starting at that slope and ending at rest),
     // so letting go never jumps to a faster or slower pace than the drag had.
     const dist = target - el.scrollLeft;

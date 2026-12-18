@@ -213,10 +213,9 @@ body { padding-left: var(--rail); }
 .row__more { color: var(--muted); font-size: 14px; margin-right: 6px; }
 .row__track {
   display: grid; grid-auto-flow: column; grid-auto-columns: clamp(130px, 14vw, 190px); gap: 16px;
-  overflow-x: auto; scroll-snap-type: x mandatory; padding-bottom: 8px; scrollbar-width: none;
+  overflow-x: auto; padding-bottom: 8px; scrollbar-width: none;
 }
 .row__track::-webkit-scrollbar { display: none; }
-.row__track > * { scroll-snap-align: start; }
 /* Rows of wide (16:9) cards, e.g. Continue Watching, need wider slots than posters. */
 .row__track:has(> .card--wide) { grid-auto-columns: clamp(220px, 24vw, 300px); }
 
@@ -1742,10 +1741,9 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 .mshelf__title span { font-size: 13px; color: var(--muted); }
 .mshelf__track {
   display: grid; grid-auto-flow: column; grid-auto-columns: clamp(130px, 13vw, 180px); gap: 16px;
-  overflow-x: auto; scroll-snap-type: x mandatory; scrollbar-width: none; padding-bottom: 4px;
+  overflow-x: auto; scrollbar-width: none; padding-bottom: 4px;
 }
 .mshelf__track::-webkit-scrollbar { display: none; }
-.mshelf__track > * { scroll-snap-align: start; }
 .mtabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 10px; background: var(--bg-2); border: 1px solid var(--line); flex-wrap: wrap; }
 .mtabs button {
   padding: 5px 12px; border-radius: 8px; border: 0; background: none; cursor: pointer; font-size: 13px; font-weight: 600; color: var(--muted);
@@ -3442,6 +3440,5 @@ html[data-search-pending] .search-page__bar::after {
 /* Dragging a row with a mouse (components/Shelf.tsx): it follows the pointer, and the cards under it stay still. */
 /* Mouse: grab cursor, and pressing on a row never starts a text selection (dragging used to paint the page blue). */
 @media (hover: hover) and (pointer: fine) { .row__track, .mshelf__track { cursor: grab; user-select: none; -webkit-user-select: none; } }
-.row__track[data-free], .mshelf__track[data-free] { scroll-snap-type: none !important; }
 .row__track[data-drag], .mshelf__track[data-drag] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .row__track[data-drag] > *, .mshelf__track[data-drag] > * { pointer-events: none; }
