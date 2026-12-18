@@ -181,13 +181,14 @@ export function useShelf(resetKey?: unknown) {
       const from = slide.current.raf ? slide.current.target : el.scrollLeft;
       const target = Math.max(0, Math.min(max, (Math.round(from / pitch) + dir * page) * pitch));
       if (Math.abs(target - el.scrollLeft) < 1) return;
+      delete el.dataset.free;
       slideTo(target, easeInOutCubic, SLIDE_MS);
     },
     [slideTo],
   );
 
   // Drag (mouse / pen). Moving past a few pixels while pressed takes over the row: it follows the pointer
-  // exactly, and on letting go glides on with the drag's speed and settles on a card edge.
+  // exactly, and on letting go glides on with the drag's speed and stops where it stops (no snapping to a card).
   const drag = useRef<{ id: number; x: number; left: number; moved: boolean; trail: [number, number][] } | null>(null);
   const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     stop();
@@ -224,15 +225,13 @@ export function useShelf(resetKey?: unknown) {
     const swallow = (c: MouseEvent) => (c.stopPropagation(), c.preventDefault());
     window.addEventListener("click", swallow, { capture: true, once: true });
     setTimeout(() => window.removeEventListener("click", swallow, true), 50);
-    const [a, b] = [el.children[0] as HTMLElement | undefined, el.children[1] as HTMLElement | undefined];
+    el.dataset.free = ""; // the row stays wherever it was left, even half a card (the arrows go back to card edges)
     const first = d.trail[0];
     const last = d.trail[d.trail.length - 1];
     // px per ms over the last few moves; none if the pointer rested before letting go.
     const v = first && last && performance.now() - last[0] < 80 && last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
-    const pitch = a && b ? b.offsetLeft - a.offsetLeft : 0;
-    if (!pitch) return (el.style.scrollSnapType = "");
     const max = el.scrollWidth - el.clientWidth;
-    const target = Math.max(0, Math.min(max, Math.round((el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260) / pitch) * pitch));
+    const target = Math.max(0, Math.min(max, el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260));
     if (Math.abs(target - el.scrollLeft) < 1) return (el.style.scrollSnapType = "");
     // Carry on at the speed the pointer let go with (a Hermite curve starting at that slope and ending at rest),
     // so letting go never jumps to a faster or slower pace than the drag had.
