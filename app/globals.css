@@ -3438,3 +3438,8 @@ html[data-search-pending] .search-page__bar::after {
   .switch input:active + span::after, .rcheck:active .switch span::after, .whist__row:active .switch span::after { scale: none; }
   .row__track[data-tilt] > *, .mshelf__track[data-tilt] > * { rotate: none; }
 }
+
+/* Dragging a row with a mouse (components/Shelf.tsx): it follows the pointer, and the cards under it stay still. */
+@media (hover: hover) and (pointer: fine) { .row__track, .mshelf__track { cursor: grab; } }
+.row__track[data-drag], .mshelf__track[data-drag] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
+.row__track[data-drag] > *, .mshelf__track[data-drag] > * { pointer-events: none; }

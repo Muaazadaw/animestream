@@ -7,7 +7,7 @@ import { useEffect, useMemo, useState } from "react";
 import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
 import type { Chapter } from "./mangadex";
-import { MANGA_SOURCES, mergeChapters, type MangaSourceId, type SourceChapters } from "./sources";
+import { ACTIVE_SOURCES, mergeChapters, type MangaSourceId, type SourceChapters } from "./sources";
 
 export type { Chapter };
 
@@ -230,7 +230,7 @@ export function recordSourceSpeed(source: MangaSourceId, ms: number) {
 export function alternatives(sources: SourceChapters, number: string, skip: Set<string>): Chapter[] {
   const known = speeds();
   const n = parseFloat(number);
-  return MANGA_SOURCES.map((s) => ({ s: s.id, c: sources[s.id]?.find((c) => parseFloat(c.number) === n) }))
+  return ACTIVE_SOURCES.map((s) => ({ s: s.id, c: sources[s.id]?.find((c) => parseFloat(c.number) === n) }))
     .filter((x): x is { s: MangaSourceId; c: Chapter } => !!x.c && !skip.has(x.c.id))
     .sort((a, b) => (known[a.s] ?? 1e9) - (known[b.s] ?? 1e9))
     .map((x) => x.c);

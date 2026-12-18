@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-18",
+    items: [
+      "Rows of cards on a computer can be dragged with the mouse: they follow the pointer, glide on with your speed and settle on a whole card. The manga home's Popular and Publishing now rows carry 40 titles instead of 20.",
+      "Search no longer says \"5,000+ titles\" for a short list: when AniList hasn't counted, no number shows instead of a wrong one.",
+    ],
+  },
+  {
     date: "2026-12-17",
     items: [
       "The manga reader on phones has one bar at the bottom: previous, the chapter and page (tap it for the chapter list), next and settings. Tap the page to show or hide the controls.",

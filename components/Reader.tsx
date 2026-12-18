@@ -16,7 +16,7 @@ import {
   type ChapterPages as Pages,
   type ReaderPrefs,
 } from "@/lib/manga/client";
-import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
+import { ACTIVE_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
 import { getLists, getPrefs, markChapterRead, readTo, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
@@ -849,7 +849,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           setPrefs={setPrefs}
           onClose={() => setPanel(null)}
           number={number}
-          choices={MANGA_SOURCES.map((s) => ({
+          choices={ACTIVE_SOURCES.map((s) => ({
             id: s.id,
             name: s.name,
             chapter: sources?.[s.id]?.find((c) => parseFloat(c.number) === parseFloat(number)) ?? null,

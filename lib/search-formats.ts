@@ -75,7 +75,8 @@ export function searchResult(data: SearchAnswer | null, p: Pick<SearchParams, "s
   if (parts.length > 1 && sort === "TITLE_ROMAJI") media.sort((a, b) => (a.title.romaji ?? "").localeCompare(b.title.romaji ?? ""));
   else if (parts.length > 1 && SORT_VALUE[sort]) media.sort((a, b) => SORT_VALUE[sort](a) - SORT_VALUE[sort](b));
   return {
-    pageInfo: { hasNextPage: parts.some((b) => b.pageInfo.hasNextPage), total: parts.reduce((n, b) => n + (b.pageInfo.total ?? 0), 0) },
+    // AniList answers 5,000 on page 1 whenever it hasn't counted (a filtered list of 39 said 5,000), so that value means "unknown".
+    pageInfo: { hasNextPage: parts.some((b) => b.pageInfo.hasNextPage), total: parts.some((b) => (b.pageInfo.total ?? 0) >= 5000) ? 0 : parts.reduce((n, b) => n + (b.pageInfo.total ?? 0), 0) },
     media: searchOrder(media, p),
   };
 }

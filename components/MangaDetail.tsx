@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prefetchPages, sortChapters, useChapters, warmPages, type Chapter } from "@/lib/manga/client";
-import { MANGA_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
+import { ACTIVE_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { getLists, isFavorite, readTo, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
 import type { MediaId } from "@/lib/state";
 import ListStatusButton from "./ListStatusButton";
@@ -148,7 +148,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
   const { chapters: merged, sources, error } = useChapters(mangaId);
   // "" = every source merged; otherwise one source's own list. Only sources with chapters are offered.
   const [pick, setPick] = useState("");
-  const available = MANGA_SOURCES.filter((s) => sources?.[s.id]?.length);
+  const available = ACTIVE_SOURCES.filter((s) => sources?.[s.id]?.length);
   const picked = available.find((s) => s.id === pick);
   const chapters = picked ? sources![picked.id]! : merged;
   const tagged = !picked && available.length > 1;

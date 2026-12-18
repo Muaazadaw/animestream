@@ -12,7 +12,7 @@ import {
   syncAniListNow,
   setAutoSync,
 } from "@/lib/anilist-sync";
-import { MANGA_SOURCES } from "@/lib/manga/sources";
+import { ACTIVE_SOURCES } from "@/lib/manga/sources";
 import type { SettingsSection } from "@/lib/settings-modal";
 import { LIST_STATUSES, type LibraryState } from "@/lib/state";
 import {
@@ -694,7 +694,7 @@ function ReadingSection() {
             return (
               <select key={i} className="sselect" aria-label={`Source choice ${i + 1}`} value={id} onChange={(e) => setRanked(i, e.target.value)}>
                 <option value="">{i === 0 ? "Automatic (fastest)" : "None"}</option>
-                {MANGA_SOURCES.filter((s) => s.id !== "lncrawl" && !taken.has(s.id)).map((s) => (
+                {ACTIVE_SOURCES.filter((s) => s.id !== "lncrawl" && !taken.has(s.id)).map((s) => (
                   <option key={s.id} value={s.id}>
                     {i + 1}. {s.name}
                   </option>
@@ -702,7 +702,7 @@ function ReadingSection() {
               </select>
             );
           })}
-          {ranked.length < MANGA_SOURCES.length - 1 && ranked[ranked.length - 1] ? (
+          {ranked.length < ACTIVE_SOURCES.length - 1 && ranked[ranked.length - 1] ? (
             <button type="button" className="sbtn" onClick={() => setRanked(ranked.length, "")}>
               + Add another
             </button>

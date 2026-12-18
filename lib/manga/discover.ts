@@ -19,7 +19,6 @@ import { getChapters as getMangaBuddyUkChapters } from "./mangabuddy1";
 import { getChapters as getWeebCentralChapters } from "./weebcentral";
 import { getChapters as getMangaKatanaChapters } from "./mangakatana";
 import { getChapters as getMangaPillChapters } from "./mangapill";
-import { getChapters as getMangaFireChapters } from "./mangafire";
 import { getExternalChapters, isExternalKey } from "./external";
 import * as lncrawl from "./lncrawl";
 import type { MangaSourceId, SourceChapters } from "./sources";
@@ -79,7 +78,6 @@ const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
   mangabuddy: getMangaBuddyChapters,
   mangabuddy1: getMangaBuddyUkChapters,
   weebcentral: getWeebCentralChapters,
-  mangafire: getMangaFireChapters,
   atsumaru: (t) => getAtsumaruChapters(t, null),
 };
 
@@ -137,7 +135,6 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
     ["mangabuddy", list("mangabuddy", id, () => getMangaBuddyChapters(m.title), budget)],
     ["mangabuddy1", list("mangabuddy1", id, () => getMangaBuddyUkChapters(m.title), budget)],
     ["weebcentral", list("weebcentral", id, () => getWeebCentralChapters(m.title), budget)],
-    ["mangafire", list("mangafire", id, () => getMangaFireChapters(m.title), budget)],
     ["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)],
   ];
   const titlesJob = mdIdJob.then((mdId) =>

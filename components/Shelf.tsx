@@ -18,6 +18,7 @@ const SLIDE_MS = 420;
 /** Below this width the row is a plain touch scroller. */
 const FIT_FROM = 641;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 export function useShelf(resetKey?: unknown) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -136,6 +137,38 @@ export function useShelf(resetKey?: unknown) {
     };
   }, [node]);
 
+  /** Glide to a scroll position; a new call carries on from wherever the last one was going. */
+  const slideTo = useCallback(
+    (target: number, ease: (t: number) => number, ms: number) => {
+      const el = ref.current;
+      if (!el) return;
+      cancelAnimationFrame(slide.current.raf);
+      slide.current.target = target;
+      const start = el.scrollLeft;
+      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        el.scrollLeft = target;
+        slide.current.raf = 0;
+        el.style.scrollSnapType = "";
+        measure();
+        return;
+      }
+      el.style.scrollSnapType = "none"; // snapping would fight the slide
+      const t0 = performance.now();
+      const frame = (now: number) => {
+        const t = Math.min(1, (now - t0) / ms);
+        el.scrollLeft = start + (target - start) * ease(t);
+        measure(); // the arrows follow the slide itself, not only scroll events
+        if (t < 1) slide.current.raf = requestAnimationFrame(frame);
+        else {
+          slide.current.raf = 0;
+          el.style.scrollSnapType = "";
+        }
+      };
+      slide.current.raf = requestAnimationFrame(frame);
+    },
+    [measure],
+  );
+
   const go = useCallback(
     (dir: 1 | -1) => {
       const el = ref.current;
@@ -150,32 +183,57 @@ export function useShelf(resetKey?: unknown) {
       const from = slide.current.raf ? slide.current.target : el.scrollLeft;
       const target = Math.max(0, Math.min(max, (Math.round(from / pitch) + dir * page) * pitch));
       if (Math.abs(target - el.scrollLeft) < 1) return;
-
-      cancelAnimationFrame(slide.current.raf);
-      slide.current.target = target;
-      const start = el.scrollLeft;
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        el.scrollLeft = target;
-        slide.current.raf = 0;
-        measure();
-        return;
-      }
-      el.style.scrollSnapType = "none"; // snapping would fight the slide
-      const t0 = performance.now();
-      const frame = (now: number) => {
-        const t = Math.min(1, (now - t0) / SLIDE_MS);
-        el.scrollLeft = start + (target - start) * easeInOutCubic(t);
-        measure(); // the arrows follow the slide itself, not only scroll events
-        if (t < 1) slide.current.raf = requestAnimationFrame(frame);
-        else {
-          slide.current.raf = 0;
-          el.style.scrollSnapType = "";
-        }
-      };
-      slide.current.raf = requestAnimationFrame(frame);
+      slideTo(target, easeInOutCubic, SLIDE_MS);
     },
-    [measure],
+    [slideTo],
   );
+
+  // Drag (mouse / pen). Moving past a few pixels while pressed takes over the row: it follows the pointer
+  // exactly, and on letting go glides on with the drag's speed and settles on a card edge.
+  const drag = useRef<{ id: number; x: number; left: number; moved: boolean; trail: [number, number][] } | null>(null);
+  const onPointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
+    stop();
+    if (e.pointerType === "touch" || e.button !== 0) return;
+    drag.current = { id: e.pointerId, x: e.clientX, left: e.currentTarget.scrollLeft, moved: false, trail: [] };
+  };
+  const onPointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = e.currentTarget;
+    if (!d || d.id !== e.pointerId) return;
+    if (!d.moved) {
+      if (Math.abs(e.clientX - d.x) < 5) return;
+      d.moved = true;
+      el.setPointerCapture(e.pointerId);
+      el.dataset.drag = "";
+      el.style.scrollSnapType = "none"; // snapping would fight the pointer
+    }
+    el.scrollLeft = d.left - (e.clientX - d.x);
+    d.trail.push([performance.now(), el.scrollLeft]);
+    if (d.trail.length > 6) d.trail.shift();
+  };
+  const endDrag = (e: React.PointerEvent<HTMLDivElement>) => {
+    const d = drag.current;
+    const el = e.currentTarget;
+    if (!d || d.id !== e.pointerId) return;
+    drag.current = null;
+    if (!d.moved) return;
+    delete el.dataset.drag;
+    // The click that ends a drag must not open the card under the pointer.
+    const swallow = (c: MouseEvent) => (c.stopPropagation(), c.preventDefault());
+    window.addEventListener("click", swallow, { capture: true, once: true });
+    setTimeout(() => window.removeEventListener("click", swallow, true), 50);
+    const [a, b] = [el.children[0] as HTMLElement | undefined, el.children[1] as HTMLElement | undefined];
+    const first = d.trail[0];
+    const last = d.trail[d.trail.length - 1];
+    // px per ms over the last few moves; none if the pointer rested before letting go.
+    const v = first && last && performance.now() - last[0] < 80 && last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
+    const pitch = a && b ? b.offsetLeft - a.offsetLeft : 0;
+    if (!pitch) return (el.style.scrollSnapType = "");
+    const max = el.scrollWidth - el.clientWidth;
+    const target = Math.max(0, Math.min(max, Math.round((el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260) / pitch) * pitch));
+    if (Math.abs(target - el.scrollLeft) < 1) return (el.style.scrollSnapType = "");
+    slideTo(target, easeOutCubic, 520);
+  };
 
   return {
     edge,
@@ -184,8 +242,12 @@ export function useShelf(resetKey?: unknown) {
     props: {
       ref: attach,
       onScroll: measure,
-      // Touching or wheeling the row takes over from a slide in progress.
-      onPointerDown: stop,
+      // Touching, dragging or wheeling the row takes over from a slide in progress.
+      onPointerDown,
+      onPointerMove,
+      onPointerUp: endDrag,
+      onPointerCancel: endDrag,
+      onDragStart: (e: React.DragEvent) => e.preventDefault(),
       onWheel: stop,
       "data-start": edge.start,
       "data-end": edge.end,

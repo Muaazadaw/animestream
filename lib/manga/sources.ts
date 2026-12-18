@@ -24,6 +24,10 @@ export const MANGA_SOURCES = [
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
 
+/** Sources that stopped working stay in the list above so old chapter ids still resolve, but are no longer asked for or offered. MangaFire: its API now needs a token from obfuscated browser code (Dec 2026). */
+const OFF: string[] = ["mangafire"];
+export const ACTIVE_SOURCES = MANGA_SOURCES.filter((s) => !OFF.includes(s.id));
+
 /** Each source's chapters for one manga, oldest first. Sources without any are left out. */
 export type SourceChapters = Partial<Record<MangaSourceId, Chapter[]>>;
 
@@ -56,7 +60,7 @@ export function mergeChapters(
   speed: Partial<Record<string, number>> = {},
 ): Chapter[] {
   const first = (Array.isArray(preferred) ? preferred : [preferred]).filter(Boolean);
-  const all = MANGA_SOURCES.map((s) => s.id);
+  const all = ACTIVE_SOURCES.map((s) => s.id);
   // After the chosen ones: sources timed on this device, fastest first, then the untimed in the default order.
   const rest = all.filter((id) => !first.includes(id)).sort((a, b) => (speed[a] ?? 1e9) - (speed[b] ?? 1e9));
   const order = [...first.filter((id): id is MangaSourceId => (all as string[]).includes(id)), ...rest];

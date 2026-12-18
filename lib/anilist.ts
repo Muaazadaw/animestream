@@ -332,10 +332,10 @@ export async function getMangaHome() {
   const data = await query<{ trending: Page; releasing: Page; fresh: Page; popular: Page; top: Page }>(
     `query {
       trending: Page(perPage: 20) { media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
-      releasing: Page(perPage: 20) { media(type: MANGA, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      fresh: Page(perPage: 20) { media(type: MANGA, status: RELEASING, sort: START_DATE_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      popular: Page(perPage: 20) { media(type: MANGA, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      top: Page(perPage: 20) { media(type: MANGA, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      releasing: Page(perPage: 40) { media(type: MANGA, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      fresh: Page(perPage: 40) { media(type: MANGA, status: RELEASING, sort: START_DATE_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      popular: Page(perPage: 40) { media(type: MANGA, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      top: Page(perPage: 40) { media(type: MANGA, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
     }`,
     {},
     1800,

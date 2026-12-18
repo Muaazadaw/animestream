@@ -58,8 +58,8 @@ const opt = (values: string[]) => values.map((v) => ({ value: v, label: prettyEn
 const csv = (v?: string) => (v ? v.split(",").filter(Boolean) : []);
 
 /**
- * "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's, which
- * stops counting at 5,000 ("5,000+": counting past it took dozens of AniList requests per search).
+ * "12,345 titles": MangaBaka's real count when manga from other sources are in the list, else AniList's. AniList's
+ * count is left out when it only says 5,000 (it hasn't counted; see searchResult), so no count shows rather than a wrong one.
  */
 async function ResultCount({
   anilistTotal,
@@ -89,7 +89,7 @@ async function ResultCount({
   const other = browse ? await browseTotal(browse).catch(() => 0) : 0;
   const n = Math.max(other, anilistTotal);
   if (!n) return null;
-  return <>{n.toLocaleString("en-US")}{other < 5000 && anilistTotal >= 5000 ? "+" : ""} titles</>;
+  return <>{n.toLocaleString("en-US")} titles</>;
 }
 
 /**
