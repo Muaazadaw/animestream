@@ -5,7 +5,7 @@ import { isManga, type ListStatus, type SavedAnime } from "@/lib/state";
 import { getCustomLists, getLists, isFavorite, setListEntry, setListStatus, toggleFavorite, toggleInCustomList, type CustomList } from "@/lib/storage";
 import { DateField, StatusField } from "./ListEditorFields";
 import { Icon } from "./Menu";
-import { HoldButton, LiquidHeart } from "./Motion";
+import { LiquidHeart } from "./Motion";
 
 type Item = SavedAnime & { banner?: string | null };
 
@@ -140,9 +140,9 @@ export default function ListEditorPanel({ item, onClose }: { item: Item; onClose
 
           <div className="ledit__foot">
             {had ? (
-              <HoldButton className="ledit__btn ledit__btn--danger" hint="Hold to delete" onConfirm={() => (setListStatus(item, null), onClose())}>
+              <button className="ledit__btn ledit__btn--danger" onClick={() => (setListStatus(item, null), onClose())}>
                 <Icon name="trash" size={15} /> Delete
-              </HoldButton>
+              </button>
             ) : null}
             <span className="ledit__spacer" />
             <button className="ledit__btn ledit__btn--ghost" onClick={onClose}>
