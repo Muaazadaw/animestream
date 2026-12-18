@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Icon } from "@/components/Menu";
-import { perfTier } from "@/lib/device";
 
 // The one carousel behaviour every horizontal row of cards uses (Row, the manga shelves, the episode strip).
 //
@@ -41,6 +40,7 @@ export function useShelf(resetKey?: unknown) {
   const stop = useCallback(() => {
     cancelAnimationFrame(slide.current.raf);
     slide.current.raf = 0;
+    if (ref.current) delete ref.current.dataset.moving;
   }, []);
 
   /** Cards on a page: as many whole cards as the track's width holds at this row's card size. */
@@ -96,44 +96,6 @@ export function useShelf(resetKey?: unknown) {
     measure();
   }, [resetKey, stop, measure]);
 
-  // Velocity tilt (mouse / trackpad, and not on slow devices): while the row slides, its cards turn a
-  // little with the speed (the track's data-tilt / --tilt, see globals.css), then settle. The frame loop
-  // only runs while the row is moving.
-  useEffect(() => {
-    const el = node;
-    if (!el || !matchMedia("(hover: hover) and (pointer: fine)").matches || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    if (perfTier() === "low") return;
-    let raf = 0;
-    let last = el.scrollLeft;
-    let at = 0;
-    let tilt = 0;
-    const tick = (now: number) => {
-      const speed = (el.scrollLeft - last) / Math.max(8, now - at); // px per ms
-      last = el.scrollLeft;
-      at = now;
-      tilt += (Math.max(-8, Math.min(8, speed * -2.4)) - tilt) * 0.22;
-      if (Math.abs(tilt) < 0.05 && Math.abs(speed) < 0.01) {
-        raf = 0;
-        delete el.dataset.tilt;
-        el.style.removeProperty("--tilt");
-        return;
-      }
-      el.dataset.tilt = "";
-      el.style.setProperty("--tilt", tilt.toFixed(2));
-      raf = requestAnimationFrame(tick);
-    };
-    const onScroll = () => {
-      if (raf) return;
-      at = performance.now() - 16;
-      raf = requestAnimationFrame(tick);
-    };
-    el.addEventListener("scroll", onScroll, { passive: true });
-    return () => {
-      el.removeEventListener("scroll", onScroll);
-      cancelAnimationFrame(raf);
-    };
-  }, [node]);
-
   /** Glide to a scroll position; a new call carries on from wherever the last one was going. */
   const slideTo = useCallback(
     (target: number, ease: (t: number) => number, ms: number) => {
@@ -149,12 +111,17 @@ export function useShelf(resetKey?: unknown) {
         return;
       }
       const t0 = performance.now();
+      // Cards sliding under a still pointer must not lift and drop one by one (globals.css).
+      el.dataset.moving = "";
       const frame = (now: number) => {
         const t = Math.min(1, (now - t0) / ms);
         el.scrollLeft = start + (target - start) * ease(t);
         measure(); // the arrows follow the slide itself, not only scroll events
         if (t < 1) slide.current.raf = requestAnimationFrame(frame);
-        else slide.current.raf = 0;
+        else {
+          slide.current.raf = 0;
+          delete el.dataset.moving;
+        }
       };
       slide.current.raf = requestAnimationFrame(frame);
     },
@@ -232,13 +199,26 @@ export function useShelf(resetKey?: unknown) {
     slideTo(target, (t) => (t ** 3 - 2 * t ** 2 + t) * k + (3 * t ** 2 - 2 * t ** 3), ms);
   };
 
+  // Wheel / trackpad scrolls get the same still cards as a glide, until the row has rested a moment.
+  const rest = useRef(0);
+  const onScroll = () => {
+    const el = ref.current;
+    measure();
+    if (!el) return;
+    el.dataset.moving = "";
+    clearTimeout(rest.current);
+    rest.current = window.setTimeout(() => {
+      if (!slide.current.raf) delete el.dataset.moving;
+    }, 120);
+  };
+
   return {
     edge,
     go,
     /** Spread onto the scrolling track. */
     props: {
       ref: attach,
-      onScroll: measure,
+      onScroll,
       // Touching, dragging or wheeling the row takes over from a slide in progress.
       onPointerDown,
       onPointerMove,

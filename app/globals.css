@@ -3403,10 +3403,6 @@ html[data-search-pending] .search-page__bar::after {
   to { clip-path: inset(0 round 12px); }
 }
 
-/* ───────── Velocity tilt: cards in a row turn slightly with how fast the row slides (mouse / trackpad) ───────── */
-.row__track[data-tilt], .mshelf__track[data-tilt] { perspective: 1400px; }
-.row__track[data-tilt] > *, .mshelf__track[data-tilt] > * { rotate: y calc(var(--tilt, 0) * 1deg); }
-
 /* ───────── Button to progress: AniList sync fills while it works ───────── */
 .lsync__btn { position: relative; isolation: isolate; overflow: hidden; }
 .lsync__btn::before {
@@ -3434,11 +3430,10 @@ html[data-search-pending] .search-page__bar::after {
   .reader__strip img.is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
   .lsync__btn.is-busy svg, .reader__scrub { animation: none !important; }
   .switch input:active + span::after, .rcheck:active .switch span::after, .whist__row:active .switch span::after { scale: none; }
-  .row__track[data-tilt] > *, .mshelf__track[data-tilt] > * { rotate: none; }
 }
 
 /* Dragging a row with a mouse (components/Shelf.tsx): it follows the pointer, and the cards under it stay still. */
 /* Mouse: grab cursor, and pressing on a row never starts a text selection (dragging used to paint the page blue). */
 @media (hover: hover) and (pointer: fine) { .row__track, .mshelf__track { cursor: grab; user-select: none; -webkit-user-select: none; } }
 .row__track[data-drag], .mshelf__track[data-drag] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
-.row__track[data-drag] > *, .mshelf__track[data-drag] > * { pointer-events: none; }
+.row__track:is([data-drag], [data-moving]) > *, .mshelf__track:is([data-drag], [data-moving]) > * { pointer-events: none; }
