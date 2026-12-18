@@ -3440,6 +3440,7 @@ html[data-search-pending] .search-page__bar::after {
 }
 
 /* Dragging a row with a mouse (components/Shelf.tsx): it follows the pointer, and the cards under it stay still. */
-@media (hover: hover) and (pointer: fine) { .row__track, .mshelf__track { cursor: grab; } }
+/* Mouse: grab cursor, and pressing on a row never starts a text selection (dragging used to paint the page blue). */
+@media (hover: hover) and (pointer: fine) { .row__track, .mshelf__track { cursor: grab; user-select: none; -webkit-user-select: none; } }
 .row__track[data-drag], .mshelf__track[data-drag] { cursor: grabbing; user-select: none; -webkit-user-select: none; }
 .row__track[data-drag] > *, .mshelf__track[data-drag] > * { pointer-events: none; }

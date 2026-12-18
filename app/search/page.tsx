@@ -10,6 +10,7 @@ import SearchMore from "@/components/SearchMore";
 import { browseExternal, browseTotal, type Browse, type ExternalHit } from "@/lib/manga/external";
 import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
+import { mergeRanked } from "@/lib/search-merge";
 import { raceTimeout } from "@/lib/timeout";
 import {
   airedEpisodes,
@@ -92,30 +93,20 @@ async function ResultCount({
   return <>{n.toLocaleString("en-US")} titles</>;
 }
 
-/**
- * Manga searches also list titles that aren't on AniList, read straight from a source (first
- * page only); AniList's own results' names tell which titles are already listed above.
- */
-async function OffAniList({ found, names }: { found: Promise<{ hits: ExternalHit[] } | null>; names: string[] }) {
-  const external = (await found)?.hits ?? [];
-  if (!external.length) return names.length ? null : <p className="empty search-page__none">Nothing matched. Try fewer filters.</p>;
-  // Cards only: they go into the same grid as AniList's, so the rows run on without a gap.
+/** A manga that isn't on AniList, read straight from a source; it joins AniList's cards in the same grid. */
+function ExternalCard({ h }: { h: ExternalHit }) {
   return (
-    <>
-      {external.map((h) => (
-        <Link key={h.key} href={`/manga/${h.key}`} className="pcard">
-          <span className="pcard__img">
-            <Cover src={h.cover} title={h.title} />
-            {h.score ? <span className="pcard__score">★ {(h.score / 10).toFixed(1)}</span> : null}
-          </span>
-          <span className="pcard__title">{h.title}</span>
-          <span className="chips">
-            <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
-            {h.year ? <span>{h.year}</span> : null}
-          </span>
-        </Link>
-      ))}
-    </>
+    <Link href={`/manga/${h.key}`} className="pcard">
+      <span className="pcard__img">
+        <Cover src={h.cover} title={h.title} />
+        {h.score ? <span className="pcard__score">★ {(h.score / 10).toFixed(1)}</span> : null}
+      </span>
+      <span className="pcard__title">{h.title}</span>
+      <span className="chips">
+        <span>{h.format === "NOVEL" ? "Novel" : prettyEnum(h.format)}</span>
+        {h.year ? <span>{h.year}</span> : null}
+      </span>
+    </Link>
   );
 }
 
@@ -178,9 +169,18 @@ export default async function SearchPage({ searchParams }: Props) {
   const browse = browseOf({ ...sp, type }, 1);
   // The rest of the query for the scrolling pages (every filter; the page number is added per page).
   const moreQuery = new URLSearchParams(Object.entries({ ...sp, type }).filter(([k, v]) => v && k !== "page" && k !== "character") as [string, string][]).toString();
-  // Other sources' titles follow once AniList's results have run out (here, on the first page).
-  const offAniList = externalSearch && !hasNext && !failed;
-  const external = offAniList ? browseExternal(browse, new Set(aniListNames.map(norm))).catch(() => null) : null;
+  // Other sources' titles: the rated ones sit among AniList's by score, the unrated ones follow once AniList's
+  // results have run out (here, on the first page, when that's already so).
+  const external = externalSearch && !failed ? browseExternal(browse, new Set(aniListNames.map(norm))).catch(() => null) : null;
+  const first = external ? await raceTimeout(external, 4000, "other sources").catch(() => null) : null;
+  const sort = sp.sort || (sp.q ? "" : "POPULARITY_DESC");
+  const items = mergeRanked(
+    anime?.media ?? [],
+    first?.hits.filter((h) => h.score) ?? [],
+    sort,
+  );
+  const unrated = !hasNext ? (first?.hits.filter((h) => !h.score) ?? []) : [];
+  const offAniList = !hasNext && externalSearch;
 
   const pager = (
     <div className="spager">
@@ -271,7 +271,8 @@ export default async function SearchPage({ searchParams }: Props) {
                 anilistTotal={total}
                 shown={anime?.media.length ?? 0}
                 hasNext={hasNext}
-                browse={externalSearch && !browse.yearFrom && !browse.yearTo ? browse : null}
+                // MangaBaka's count includes titles AniList lists too, so it only stands for searches without tag / country / score filters.
+                browse={externalSearch && !browse.yearFrom && !browse.yearTo && !browse.tags?.length && !browse.country && !browse.minScore && !browse.maxScore ? browse : null}
                 external={external}
               />
             </Suspense>
@@ -290,7 +291,9 @@ export default async function SearchPage({ searchParams }: Props) {
         <p className="empty">Nothing matched. Try fewer filters.</p>
       ) : media ? (
         <div className="latest__grid">
-          {anime!.media.map((m, i) => {
+          {[...items, ...unrated.map((x) => ({ x }))].map((item, i) => {
+            if (item.x) return <ExternalCard key={item.x.key} h={item.x} />;
+            const m = item.a!;
             const eps = manga ? m.chapters : (m.episodes ?? airedEpisodes(m));
             return (
               <Link key={m.id} href={mediaHref(m)} className="pcard">
@@ -314,12 +317,6 @@ export default async function SearchPage({ searchParams }: Props) {
               </Link>
             );
           })}
-          {external ? (
-            // Other sources' titles come after AniList's results have run out, so a sort reads in one order.
-            <Suspense fallback={null}>
-              <OffAniList found={external} names={aniListNames} />
-            </Suspense>
-          ) : null}
           {!characterId && !failed ? (
             // Keyed by the search: new filters start their pages afresh instead of adding to the last search's.
             <SearchMore
@@ -328,8 +325,10 @@ export default async function SearchPage({ searchParams }: Props) {
               params={requestParams}
               shownIds={anime!.media.map((m) => m.id)}
               manga={manga}
-              hasMore={hasNext || externalSearch}
+              hasMore={hasNext || !!first?.hasNext}
               extStart={offAniList ? 2 : 0}
+              sort={sort}
+              shown={items.length + unrated.length}
             />
           ) : null}
         </div>

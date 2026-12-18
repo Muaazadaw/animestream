@@ -183,6 +183,53 @@ export default function LibraryPage() {
     };
   }, [idsKey]);
 
+  // Ongoing manga have no chapter total on AniList: show the latest chapter the sources have (looked up a few at a time,
+  // remembered for a day).
+  const [latest, setLatest] = useState<Record<number, number>>({});
+  const openKey = entries
+    .filter((e) => isManga(e) && typeof e.id === "number" && !e.chapters)
+    .map((e) => e.id)
+    .slice(0, 80)
+    .join(",");
+  useEffect(() => {
+    if (!openKey) return;
+    let cancelled = false;
+    const KEY = "as:mlatest";
+    let cache: Record<string, [number, number]> = {};
+    try {
+      cache = JSON.parse(localStorage.getItem(KEY) ?? "{}");
+    } catch {
+      /* storage unavailable */
+    }
+    const fresh = (v?: [number, number]) => !!v && Date.now() - v[1] < 86_400_000;
+    const ids = openKey.split(",").map(Number);
+    setLatest(Object.fromEntries(ids.filter((id) => fresh(cache[id])).map((id) => [id, cache[id][0]])));
+    const todo = ids.filter((id) => !fresh(cache[id]));
+    const worker = async () => {
+      for (let id = todo.shift(); id !== undefined && !cancelled; id = todo.shift()) {
+        try {
+          const res = await fetch(`/api/manga/chapters?id=${id}`);
+          const { sources } = (await res.json()) as { sources?: Record<string, { number: string }[]> };
+          const top = Math.max(0, ...Object.values(sources ?? {}).flat().map((c) => Math.floor(parseFloat(c.number)) || 0));
+          if (!top || cancelled) continue;
+          cache[id] = [top, Date.now()];
+          setLatest((l) => ({ ...l, [id as number]: top }));
+          try {
+            localStorage.setItem(KEY, JSON.stringify(cache));
+          } catch {
+            /* storage unavailable */
+          }
+        } catch {
+          /* the card just shows no total */
+        }
+      }
+    };
+    void Promise.all([worker(), worker()]);
+    return () => {
+      cancelled = true;
+    };
+  }, [openKey]);
+
   // Counts follow the All / Anime / Manga tab, like the list itself.
   const counts = useMemo(() => {
     const mine = kind ? entries.filter((e) => (kind === "MANGA") === isManga(e)) : entries;
@@ -411,7 +458,7 @@ export default function LibraryPage() {
               {shown.map((e) => {
                 const m = typeof e.id === "number" ? info[e.id] : undefined;
                 const manga = isManga(e);
-                const eps = manga ? e.chapters : (m?.episodes ?? e.episodes);
+                const eps = manga ? (e.chapters ?? (typeof e.id === "number" ? latest[e.id] : undefined)) : (m?.episodes ?? e.episodes);
                 // The card shows at most the total; the stored count can be higher (decimal chapters count on AniList).
                 const progress = eps ? Math.min(e.progress, eps) : e.progress;
                 return (

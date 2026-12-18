@@ -516,9 +516,14 @@ async function withRatings(titles: BakaTitle[]): Promise<BakaTitle[]> {
 }
 
 /** The search page's filters, as far as MangaBaka can apply them. */
-export type Browse = { q?: string; formats: string[]; status?: string; genres: string[]; yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean };
+export type Browse = {
+  q?: string; formats: string[]; status?: string; genres: string[]; tags?: string[]; country?: string; minScore?: number; maxScore?: number;
+  yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean;
+};
 
 export const BAKA_TYPE: Record<string, string> = { MANGA: "manga", MANHWA: "manhwa", MANHUA: "manhua", NOVEL: "novel" };
+/** AniList's country filter as MangaBaka's type (the countries it has a type for). */
+export const BAKA_COUNTRY: Record<string, string> = { JP: "manga", KR: "manhwa", CN: "manhua" };
 const BAKA_STATUS: Record<string, string> = { RELEASING: "releasing", FINISHED: "completed", HIATUS: "hiatus", CANCELLED: "cancelled", NOT_YET_RELEASED: "upcoming" };
 const BAKA_SORT: Record<string, string> = {
   POPULARITY_DESC: "popularity_desc",
@@ -539,9 +544,10 @@ const BAKA_SORT: Record<string, string> = {
  */
 function bakaFilter(b: Browse): BakaFilter {
   return {
-    types: b.formats.map((f) => BAKA_TYPE[f]).filter(Boolean),
+    types: b.formats.length ? b.formats.map((f) => BAKA_TYPE[f]).filter(Boolean) : b.country && BAKA_COUNTRY[b.country] ? [BAKA_COUNTRY[b.country]] : [],
     status: b.status ? BAKA_STATUS[b.status] : undefined,
     genres: b.genres.filter((g) => g !== "Adult").map((g) => g.toLowerCase().replace(/ /g, "_")),
+    tags: b.tags,
     sort: b.sort ? BAKA_SORT[b.sort] : b.q ? undefined : "popularity_desc",
     page: b.page,
   };
@@ -558,15 +564,18 @@ export async function browseExternal(b: Browse, onAniList: Set<string>): Promise
   const rated = await withRatings(baka.titles);
   // MangaBaka applies type, status and genre itself; years and (to be sure) the type are checked here. A title
   // without a year or type it can name doesn't count as a match.
-  const types = new Set(b.formats.map((f) => BAKA_TYPE[f]));
+  const types = new Set(b.formats.length ? b.formats.map((f) => BAKA_TYPE[f]) : b.country && BAKA_COUNTRY[b.country] ? [BAKA_COUNTRY[b.country]] : []);
+  // A score filter keeps only rated titles (MangaBaka's rating is 0–100, like AniList's).
   const titles = rated.filter(
     (t) =>
       (!b.yearFrom || (t.year ?? 0) >= b.yearFrom) &&
       (!b.yearTo || (t.year ?? 9999) <= b.yearTo) &&
+      (!b.minScore || (t.score ?? 0) >= b.minScore) &&
+      (!b.maxScore || (t.score !== null && t.score <= b.maxScore)) &&
       (!types.size || types.has((t.type ?? "").toLowerCase())),
   );
-  // The sites' own searches know nothing of genre, status, year or type: only a search by name alone asks them.
-  const filtered = b.formats.length || b.genres.some((g) => g !== "Adult") || b.status || b.yearFrom || b.yearTo;
+  // The sites' own searches know nothing of genre, status, year, type, tag or score: only a search by name alone asks them.
+  const filtered = b.formats.length || b.genres.some((g) => g !== "Adult") || b.tags?.length || b.country || b.minScore || b.maxScore || b.status || b.yearFrom || b.yearTo;
   if (b.q && b.page === 1 && !filtered) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {

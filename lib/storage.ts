@@ -69,13 +69,18 @@ function markRemoved(kind: "history" | "watchlist" | "lists", id: MediaId) {
 
 /**
  * Drop list entries that came from AniList but aren't on the AniList list any more (deleted
- * there). Entries added on Mayoi are kept. Returns how many were removed.
+ * there). Entries added on Mayoi are kept, unless `mirrored` (a connected account pushes every change to AniList):
+ * then an AniList title that wasn't touched here for 15 minutes and isn't on AniList was deleted there too.
+ * Returns how many were removed.
  */
-export function removeMissingAniListEntries(keep: Set<number>): number {
+export function removeMissingAniListEntries(keep: Set<number>, mirrored = false): number {
   const lists = getLists();
   let n = 0;
+  const settled = Date.now() - 15 * 60_000;
   for (const [k, e] of Object.entries(lists)) {
-    if (e.from !== "anilist" || keep.has(Number(k))) continue;
+    if (keep.has(Number(k))) continue;
+    // (Titles with text ids, from other sources, were never on AniList.)
+    if (e.from !== "anilist" && !(mirrored && typeof e.id === "number" && e.updatedAt < settled)) continue;
     delete lists[k];
     markRemoved("lists", e.id);
     n++;

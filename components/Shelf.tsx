@@ -18,7 +18,6 @@ const SLIDE_MS = 420;
 /** Below this width the row is a plain touch scroller. */
 const FIT_FROM = 641;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
-const easeOutCubic = (t: number) => 1 - (1 - t) ** 3;
 
 export function useShelf(resetKey?: unknown) {
   const ref = useRef<HTMLDivElement | null>(null);
@@ -139,8 +138,7 @@ export function useShelf(resetKey?: unknown) {
 
   /** Glide to a scroll position; a new call carries on from wherever the last one was going. */
   const slideTo = useCallback(
-    (target: number, ease: (t: number) => number, ms: number) => {
-      const el = ref.current;
+    (target: number, ease: (t: number) => number, ms: number) => {      const el = ref.current;
       if (!el) return;
       cancelAnimationFrame(slide.current.raf);
       slide.current.target = target;
@@ -203,6 +201,10 @@ export function useShelf(resetKey?: unknown) {
     if (!d.moved) {
       if (Math.abs(e.clientX - d.x) < 5) return;
       d.moved = true;
+      // Start from where the pointer is now, so the row doesn't jump by the 5px it took to start.
+      d.x = e.clientX;
+      d.left = el.scrollLeft;
+      getSelection()?.removeAllRanges();
       el.setPointerCapture(e.pointerId);
       el.dataset.drag = "";
       el.style.scrollSnapType = "none"; // snapping would fight the pointer
@@ -232,7 +234,12 @@ export function useShelf(resetKey?: unknown) {
     const max = el.scrollWidth - el.clientWidth;
     const target = Math.max(0, Math.min(max, Math.round((el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260) / pitch) * pitch));
     if (Math.abs(target - el.scrollLeft) < 1) return (el.style.scrollSnapType = "");
-    slideTo(target, easeOutCubic, 520);
+    // Carry on at the speed the pointer let go with (a Hermite curve starting at that slope and ending at rest),
+    // so letting go never jumps to a faster or slower pace than the drag had.
+    const dist = target - el.scrollLeft;
+    const ms = Math.min(900, Math.max(420, 300 + Math.abs(dist) * 0.5));
+    const k = Math.max(0, Math.min(3, (v * ms) / dist));
+    slideTo(target, (t) => (t ** 3 - 2 * t ** 2 + t) * k + (3 * t ** 2 - 2 * t ** 3), ms);
   };
 
   return {

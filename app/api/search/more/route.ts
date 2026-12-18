@@ -19,15 +19,22 @@ export async function GET(req: Request) {
   if (ext) {
     if (!externalEnabled(sp)) return NextResponse.json({ media: [], hits: [], hasNext: false });
     const found = await browseExternal(browseOf(sp, Math.min(200, ext)), new Set()).catch(() => null);
-    return NextResponse.json({ media: [], hits: found?.hits ?? [], hasNext: !!found?.hasNext, ext: true }, { headers: { "Cache-Control": "private, max-age=120" } });
+    // ?done=<n>: AniList's pages are all shown, and the rated titles of the first n pages of these already sat among
+    // them. What is left of those pages is the unrated ones; past them everything is new, rated ones first.
+    const done = Number(sp.done) || 0;
+    const hits = found?.hits ?? [];
+    const rest = ext <= done ? hits.filter((h) => !h.score) : [...hits.filter((h) => h.score), ...hits.filter((h) => !h.score)];
+    return NextResponse.json({ media: [], hits: rest, hasNext: !!found?.hasNext, ext: true }, { headers: { "Cache-Control": "private, max-age=120" } });
   }
   const page = Math.min(200, Math.max(2, Number(sp.page) || 2));
   try {
     const found = await withTimeout(searchAnime(requestParams(sp, page)), 12_000, "search more");
     // AniList done: the client goes on with ?ext=1 when other sources are part of this search.
     const hasNext = found.pageInfo.hasNextPage;
+    // The rated titles of the same page of the other sources sit among AniList's (the client merges them).
+    const other = externalEnabled(sp) ? await browseExternal(browseOf(sp, page), new Set()).catch(() => null) : null;
     return NextResponse.json(
-      { media: found.media as MediaCard[], hits: [] as ExternalHit[], hasNext: hasNext || externalEnabled(sp), anilistDone: !hasNext },
+      { media: found.media as MediaCard[], hits: (other?.hits ?? []).filter((h) => h.score) as ExternalHit[], hasNext: hasNext || externalEnabled(sp), anilistDone: !hasNext },
       { headers: { "Cache-Control": "private, max-age=120" } },
     );
   } catch {

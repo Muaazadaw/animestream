@@ -551,7 +551,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     `reader--${prefs.mode}`,
     prefs.fitWidth ? "fit-w" : "",
     prefs.fitHeight ? "fit-h" : "",
-    prefs.stretch ? "stretch" : "",
+    "stretch", // small pages always scale up to fill the screen (no black bars around a low-resolution page)
     prefs.fitWidth && prefs.limitWidth ? "limit-w" : "",
     prefs.fitHeight && prefs.limitHeight ? "limit-h" : "",
     prefs.grayscale ? "gray" : "",
@@ -1180,9 +1180,6 @@ function SettingsPanel({
           </Check>
           <Check checked={prefs.fitHeight} onChange={(fitHeight) => setPrefs({ fitHeight })}>
             Fit height
-          </Check>
-          <Check checked={prefs.stretch} onChange={(stretch) => setPrefs({ stretch })}>
-            Stretch small images
           </Check>
           <Check checked={prefs.limitWidth} disabled={!prefs.fitWidth} onChange={(limitWidth) => setPrefs({ limitWidth })}>
             Limit max width

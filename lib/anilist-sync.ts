@@ -138,7 +138,7 @@ export async function pullFromAniList(): Promise<{ total: number; removed: numbe
     ids = r.ids;
   } else return null;
   // An empty answer is more likely a failed read than an emptied list: remove nothing then.
-  const removed = total > 0 ? removeMissingAniListEntries(new Set(ids)) : 0;
+  const removed = total > 0 ? removeMissingAniListEntries(new Set(ids), !!link?.autoSync) : 0;
   try {
     localStorage.setItem(LAST_PULL_KEY, String(Date.now()));
   } catch {}

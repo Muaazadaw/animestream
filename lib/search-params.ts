@@ -2,7 +2,7 @@
 // and /api/search/more (the pages that load as you scroll). Server only.
 
 import { ADULT_GENRE, type SearchParams } from "./anilist";
-import { BAKA_TYPE, type Browse } from "./manga/external";
+import { BAKA_COUNTRY, BAKA_TYPE, type Browse } from "./manga/external";
 
 export type Sp = Record<string, string | undefined>;
 
@@ -52,6 +52,10 @@ export function browseOf(sp: Sp, page: number): Browse {
     formats: csv(sp.formats),
     status: sp.status,
     genres: csv(sp.genres),
+    tags: csv(sp.tags),
+    country: sp.country,
+    minScore: num(sp.score),
+    maxScore: num(sp.scoreMax),
     yearFrom: y.from,
     yearTo: y.to,
     sort: sp.sort,
@@ -62,10 +66,11 @@ export function browseOf(sp: Sp, page: number): Browse {
 }
 
 /**
- * Whether other sources' titles are mixed into this manga search. Filters MangaBaka can't apply (score,
- * tags, source, country, chapters, and formats it has no type for, like One Shot) turn them off.
+ * Whether other sources' titles are mixed into this manga search. Filters MangaBaka can't apply (source,
+ * chapters, a country it has no type for, and formats it has no type for, like One Shot) turn them off.
  */
 export function externalEnabled(sp: Sp): boolean {
   if (csv(sp.formats).some((f) => !(f in BAKA_TYPE))) return false;
-  return sp.type === "manga" && !sp.character && !sp.score && !sp.scoreMax && !sp.tags && !sp.source && !sp.country && !sp.chapters && !sp.chaptersMax;
+  if (sp.country && !(sp.country in BAKA_COUNTRY)) return false;
+  return sp.type === "manga" && !sp.character && !sp.source && !sp.chapters && !sp.chaptersMax;
 }
