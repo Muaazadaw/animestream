@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-19",
+    items: [
+      "Forgot your password? On the sign-in screen, Reset it: enter your username and the invite password you were originally given, then pick a new one. You're signed in right away and every other device is signed out.",
+      "Rows stay flat and still while they move: the cards no longer turn with the speed or bob up and down under the mouse.",
+    ],
+  },
+  {
     date: "2026-12-18",
     items: [
       "Rows of cards on a computer can be dragged with the mouse: they follow the pointer, glide on with your speed and settle on a whole card. The manga home's Popular and Publishing now rows carry 40 titles instead of 20.",

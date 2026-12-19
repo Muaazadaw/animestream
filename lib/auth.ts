@@ -7,7 +7,7 @@ import { cookies } from "next/headers";
 import { promisify } from "util";
 import { dbDel, dbGet, dbSet, withLock } from "./db";
 import { anilistEndpoint } from "./anilist-endpoint";
-import { inviteUsable, listInvites, useInvite } from "./invites";
+import { inviteUsable, invitePasswordOk, listInvites, useInvite } from "./invites";
 import { GATE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, sessionCookieOptions, signValue, verifyValue } from "./signed";
 
 const scrypt = promisify(scryptCb) as (pw: string, salt: string, len: number) => Promise<Buffer>;
@@ -101,6 +101,23 @@ export async function signInLocal(name: string, password: string): Promise<boole
   const ok = !!user?.hash && timingSafeEqual(hash, Buffer.from(user.hash, "hex"));
   if (ok) await startSession(name);
   return ok;
+}
+
+/**
+ * Forgot password: the account's name plus the password of the invite it was made with (the one the owner
+ * generated on /admin) proves who it is, and sets a new password and signs in. Other devices are signed out.
+ * Returns false for any mismatch, so nothing says which part was wrong. AniList-only accounts have no password to reset.
+ */
+export async function resetWithInvite(name: string, invitePassword: string, newPassword: string): Promise<boolean> {
+  const user = await dbGet<UserRecord>(`user:${name}`);
+  // Work the same whether or not the account exists, so timing doesn't reveal it.
+  const ok = await invitePasswordOk(user?.invite ?? "-", invitePassword);
+  if (!user?.hash || !user.invite || !ok) return false;
+  const salt = randomBytes(16).toString("hex");
+  const hash = (await scrypt(newPassword, salt, 64)).toString("hex");
+  await dbSet(`user:${name}`, { ...user, salt, hash, sv: (user.sv ?? 0) + 1 } satisfies UserRecord);
+  await startSession(name);
+  return true;
 }
 
 /** AniList is rate-limiting or briefly down: worth trying again shortly. */

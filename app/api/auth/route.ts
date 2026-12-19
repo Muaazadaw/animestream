@@ -8,6 +8,7 @@ import {
   endSession,
   isAdminLogin,
   normalizeName,
+  resetWithInvite,
   sessionRemoved,
   signInLocal,
   signInWithAniList,
@@ -21,6 +22,7 @@ import {
 // POST /api/auth { action: "anilist", token }   → signs in with an AniList access token
 // POST /api/auth { action: "signup", username, password }  → local account (needs an invite entered first)
 // POST /api/auth { action: "login", username, password }
+// POST /api/auth { action: "reset", username, password (the invite's), newPassword }  → forgot password
 // POST /api/auth { action: "logout" }
 export async function GET() {
   const user = await currentUser();
@@ -36,7 +38,7 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as { action?: string; token?: string; username?: string; password?: string };
+  const body = (await req.json().catch(() => ({}))) as { action?: string; token?: string; username?: string; password?: string; newPassword?: string };
 
   if (body.action === "logout") {
     await endSession();
@@ -63,6 +65,25 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: "Wrong username or password." }, { status: 401 });
       }
       return NextResponse.json({ user: name });
+    } catch (e) {
+      console.error("[api/auth]", e);
+      return NextResponse.json({ error: "Account storage is unavailable." }, { status: 500 });
+    }
+  }
+
+  if (body.action === "reset") {
+    // Guessing an invite password is the one way in here, so this is tighter than sign-in.
+    if (await overLimit(req, "reset", 8, 600)) return tooMany(600);
+    if (!process.env.AUTH_SECRET) {
+      return NextResponse.json({ error: "The site isn't set up yet (AUTH_SECRET is missing)." }, { status: 500 });
+    }
+    const newPassword = body.newPassword ?? "";
+    if (newPassword.length < 8) return NextResponse.json({ error: "Passwords need at least 8 characters." }, { status: 400 });
+    try {
+      if (!(await resetWithInvite(normalizeName(body.username ?? ""), body.password ?? "", newPassword))) {
+        return NextResponse.json({ error: "That username and invite password don't match." }, { status: 401 });
+      }
+      return NextResponse.json({ user: normalizeName(body.username ?? "") });
     } catch (e) {
       console.error("[api/auth]", e);
       return NextResponse.json({ error: "Account storage is unavailable." }, { status: 500 });

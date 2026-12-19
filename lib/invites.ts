@@ -73,9 +73,15 @@ function usable(i: Invite | null): i is Invite {
 
 /** True if this invite exists, the password is right, and it still has uses left. */
 export async function checkInvite(user: string, password: string): Promise<boolean> {
+  return (await invitePasswordOk(user, password, true));
+}
+
+/** True if the password is this invite's, even when it has been used up (an account's owner proving who they are). A revoked invite never matches. */
+export async function invitePasswordOk(user: string, password: string, needUses = false): Promise<boolean> {
   const invite = await dbGet<Invite>(`invite:${user.trim().toLowerCase()}`);
   const hash = await scrypt(password.trim(), invite?.salt ?? "0".repeat(32), 64);
-  return usable(invite) && timingSafeEqual(hash, Buffer.from(invite.hash, "hex"));
+  const live = needUses ? usable(invite) : !!invite && !invite.revoked;
+  return live && timingSafeEqual(hash, Buffer.from(invite!.hash, "hex"));
 }
 
 export async function inviteUsable(user: string): Promise<boolean> {

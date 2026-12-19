@@ -130,11 +130,11 @@ export function startSync() {
 }
 
 /** Create a local account (after an invite) or sign in to one. Returns an error, or null on success. */
-export async function loginLocal(action: "signup" | "login", username: string, password: string): Promise<{ error: string; needsInvite?: boolean } | null> {
+export async function loginLocal(action: "signup" | "login" | "reset", username: string, password: string, newPassword?: string): Promise<{ error: string; needsInvite?: boolean } | null> {
   const r = await fetch("/api/auth", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ action, username, password }),
+    body: JSON.stringify({ action, username, password, newPassword }),
   });
   const data = (await r.json().catch(() => ({}))) as { user?: string; error?: string; needsInvite?: boolean };
   if (!r.ok) return { error: data.error ?? "Something went wrong.", needsInvite: data.needsInvite };

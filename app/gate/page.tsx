@@ -20,7 +20,7 @@ function goToAniList() {
   window.location.href = connectUrl();
 }
 
-type Step = "invite" | "create" | "signin";
+type Step = "invite" | "create" | "signin" | "reset";
 
 /**
  * The private site's front door. New people enter an invite, then create a
@@ -34,6 +34,7 @@ export default function GatePage() {
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [invitePw, setInvitePw] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -55,6 +56,7 @@ export default function GatePage() {
     setError(null);
     setPassword("");
     setConfirm("");
+    setInvitePw("");
   }
 
   async function redeem(e: React.FormEvent) {
@@ -78,15 +80,16 @@ export default function GatePage() {
     } else setError(d.error ?? "That invite isn't valid.");
   }
 
-  async function local(action: "signup" | "login", e: React.FormEvent) {
+  async function local(action: "signup" | "login" | "reset", e: React.FormEvent) {
     e.preventDefault();
-    if (action === "signup" && password !== confirm) {
+    if (action !== "login" && password !== confirm) {
       setError("The passwords don't match.");
       return;
     }
     setBusy(true);
     setError(null);
-    const failed = await loginLocal(action, name, password);
+    // A reset sends the invite's password as the proof and the typed one as the new password.
+    const failed = action === "reset" ? await loginLocal("reset", name, invitePw, password) : await loginLocal(action, name, password);
     if (!failed) {
       // A full load, so the whole site starts signed in.
       window.location.replace(nextPath());
@@ -178,8 +181,29 @@ export default function GatePage() {
             <button className="gate__anilist" onClick={goToAniList} disabled={!anilistReady}>
               <AniListIcon /> Sign in with AniList
             </button>
+            <button className="gate__switch" onClick={() => go("reset")}>
+              Forgot your password? <strong>Reset it</strong>
+            </button>
             <button className="gate__switch" onClick={() => go("invite")}>
               New here? <strong>Use an invite</strong>
+            </button>
+          </>
+        ) : null}
+
+        {step === "reset" ? (
+          <>
+            <p className="gate__sub">Enter your username and the invite password you were given, then pick a new password.</p>
+            <form className="gate__form" onSubmit={(e) => local("reset", e)}>
+              <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Your username" aria-label="Your username" autoComplete="username" autoCapitalize="none" spellCheck={false} autoFocus required />
+              <input type="password" value={invitePw} onChange={(e) => setInvitePw(e.target.value)} placeholder="Original invite password" aria-label="Original invite password" autoComplete="off" required />
+              <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="New password (8+ characters)" aria-label="New password" autoComplete="new-password" required minLength={8} />
+              <input type="password" value={confirm} onChange={(e) => setConfirm(e.target.value)} placeholder="Confirm new password" aria-label="Confirm new password" autoComplete="new-password" required />
+              <button className="gate__primary" disabled={busy || !configured}>
+                {busy ? "Resetting…" : "Reset password"}
+              </button>
+            </form>
+            <button className="gate__switch" onClick={() => go("signin")}>
+              Remembered it? <strong>Sign in</strong>
             </button>
           </>
         ) : null}
