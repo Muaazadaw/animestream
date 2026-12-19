@@ -292,10 +292,10 @@ export default function LibraryPage() {
               ? `Joined ${new Date(createdAt).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" })}`
               : null}
           </span>
-          <Link href="/wrapped" className="sbtn profile__wrapped">
-            <Icon name="flame" size={14} /> Wrapped
-          </Link>
         </div>
+        <Link href="/wrapped" className="sbtn profile__wrapped">
+          <Icon name="flame" size={14} /> Wrapped
+        </Link>
         <div className="profile__stats">
           {kind !== "MANGA" ? (
             <div>

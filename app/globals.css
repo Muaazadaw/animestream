@@ -1009,7 +1009,8 @@ video::cue {
 .profile__who h1 { font-size: 30px; }
 .profile__who .muted { font-size: 14px; }
 .profile__who a { color: var(--accent); }
-.profile__who a.profile__wrapped { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--text); }
+.profile__head > .profile__wrapped { position: absolute; top: 16px; right: 16px; gap: 8px; padding: 0 12px; border-radius: 8px; font-weight: 500; color: var(--text); background: rgba(20, 20, 24, 0.72); border-color: rgba(255, 255, 255, 0.1); }
+.profile__head > .profile__wrapped:hover { background: rgba(32, 32, 38, 0.85); border-color: rgba(255, 255, 255, 0.2); }
 .profile__stats { display: flex; gap: 48px; }
 .profile__stats div { display: flex; flex-direction: column; align-items: center; }
 .profile__stats strong { font-size: 22px; }

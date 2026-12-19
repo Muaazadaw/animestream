@@ -209,9 +209,6 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
           <Link href="/history" onClick={close}>
             <Icon name="rewatch" size={20} /> <span>History</span> <Icon name="next" size={16} />
           </Link>
-          <Link href="/wrapped" onClick={close}>
-            <Icon name="flame" size={20} /> <span>Wrapped</span> <Icon name="next" size={16} />
-          </Link>
           <button onClick={() => (close(), openSettings("profile"))}>
             <Icon name="gear" size={20} /> <span>Settings</span> <Icon name="next" size={16} />
           </button>
@@ -284,10 +281,6 @@ export default function AccountMenu() {
                 <Icon name="gear" size={18} />
               </Link>
             </div>
-            <Link href="/wrapped" className="acct__name" onClick={() => setOpen(false)}>
-              <Icon name="flame" size={16} />
-              <span>Wrapped</span>
-            </Link>
             <button className="acct__logout" onClick={() => (setOpen(false), void logout())}>
               <Icon name="power" size={16} /> Logout
             </button>
