@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import { Icon } from "@/components/Menu";
+import { fetchAnimeInfo } from "@/lib/notifications";
 import { exportState, monthKey, STORAGE_EVENT } from "@/lib/storage";
 import type { LibraryState, ListEntry } from "@/lib/state";
 import { isManga } from "@/lib/state";
@@ -46,13 +47,42 @@ export default function WrappedPage() {
     return state && (state.activity?.[last] || finishedIn(state, last).length) ? last : monthKey();
   }, [picked, state]);
 
+  // Until Wrapped has counted a month itself, titles finished that month on the list (from AniList) fill it in:
+  // their episodes and chapters, with minutes from each show's episode length.
+  const finished = state ? finishedIn(state, month) : [];
+  const extra = finished.filter((l) => !(String(l.id) in (state?.activity?.[month]?.top ?? {})));
+  const animeIds = extra.filter((l) => !isManga(l) && typeof l.id === "number").map((l) => l.id as number);
+  const idsKey = animeIds.join(",");
+  const [lengths, setLengths] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!idsKey) return;
+    let cancelled = false;
+    fetchAnimeInfo(idsKey.split(",").map(Number))
+      .then((r) => !cancelled && setLengths(Object.fromEntries(Object.values(r.media).map((m) => [m.id, m.duration ?? 0]))))
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [idsKey]);
+
   if (!state) return <div className="container page wrap" />;
 
-  const a = state.activity?.[month];
-  const finished = finishedIn(state, month);
-  const top = Object.entries(a?.top ?? {}).sort((x, y) => y[1].n - x[1].n).slice(0, 5);
+  const counted = state.activity?.[month];
+  const count = (l: ListEntry) => (isManga(l) ? l.progress : l.progress || l.episodes || 0);
+  const a = {
+    e: (counted?.e ?? 0) + extra.filter((l) => !isManga(l)).reduce((n, l) => n + count(l), 0),
+    c: (counted?.c ?? 0) + extra.filter(isManga).reduce((n, l) => n + count(l), 0),
+    m:
+      (counted?.m ?? 0) +
+      extra.filter((l) => !isManga(l)).reduce((n, l) => n + count(l) * ((typeof l.id === "number" && lengths[l.id]) || 24), 0),
+  };
+  const pool = [
+    ...Object.entries(counted?.top ?? {}).map(([id, t]) => [id, t] as const),
+    ...extra.map((l) => [String(l.id), { n: count(l), title: l.title, cover: l.cover, manga: isManga(l) || undefined }] as const),
+  ];
+  const top = pool.filter(([, t]) => t.n > 0).sort((x, y) => y[1].n - x[1].n).slice(0, 5);
   const rated = [...finished].filter((l) => l.score > 0).sort((x, y) => y.score - x.score)[0];
-  const empty = !a?.e && !a?.c && !finished.length;
+  const empty = !a.e && !a.c && !finished.length;
   const at = months.indexOf(month);
   const newer = at > 0 ? months[at - 1] : null;
   const older = at >= 0 && at < months.length - 1 ? months[at + 1] : null;
@@ -81,15 +111,15 @@ export default function WrappedPage() {
         <>
           <section className="wrap__stats">
             <div>
-              <strong>{hrs(a?.m ?? 0)}</strong>
+              <strong>{hrs(a.m)}</strong>
               <span>hours watched</span>
             </div>
             <div>
-              <strong>{a?.e ?? 0}</strong>
+              <strong>{a.e}</strong>
               <span>episodes</span>
             </div>
             <div>
-              <strong>{a?.c ?? 0}</strong>
+              <strong>{a.c}</strong>
               <span>chapters read</span>
             </div>
             <div>
@@ -97,6 +127,10 @@ export default function WrappedPage() {
               <span>{finished.length === 1 ? "title finished" : "titles finished"}</span>
             </div>
           </section>
+
+          {extra.length ? (
+            <p className="wrap__note">Includes {extra.length === 1 ? "a title" : `${extra.length} titles`} finished on your list (from AniList), counted by episode and chapter totals.</p>
+          ) : null}
 
           {top.length ? (
             <section className="wrap__block">
