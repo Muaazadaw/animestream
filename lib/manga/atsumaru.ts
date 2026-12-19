@@ -58,7 +58,15 @@ type AtDoc = {
   releaseYear?: number | null;
   year?: number | null;
 };
-type AtChapter = { id: string; number: number | string; title?: string | null; createdAt?: number | null };
+type AtChapter = {
+  id: string;
+  number: number | string;
+  title?: string | null;
+  createdAt?: number | null;
+  /** Each scanlation group (or the official release) uploads its own copy of every chapter. */
+  scanlationMangaId?: string | null;
+  official?: boolean;
+};
 
 /** Novel chapter ids look like "an-XwkD.jxCsmX": the same two Atsumaru ids, for a text chapter. */
 export const NOVEL_CHAPTER_ID = /^an-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
@@ -119,12 +127,25 @@ export async function getNovelChapter(chapterId: string): Promise<{ title: strin
 /** A title's chapters by its Atsumaru id, oldest first: comic ("at") or novel text ("an") chapter ids. */
 export async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
   const data = await get<{ chapters?: AtChapter[] }>(`/api/manga/allChapters?mangaId=${encodeURIComponent(id)}`, 600);
+  // A title usually has several uploads of every chapter (the official one plus fan groups) in no fixed order.
+  // Taking whichever comes first mixed groups from one chapter to the next, with different pages and formats, so
+  // one group is chosen for the whole title: the official release, else the group with the most chapters.
+  // Chapters it lacks come from the next best group.
+  const chapters = (data?.chapters ?? []).filter((c) => Number.isFinite(parseFloat(String(c.number))) && /^[A-Za-z0-9_-]+$/.test(c.id));
+  const groups = new Map<string, { numbers: Set<number>; official: boolean }>();
+  for (const c of chapters) {
+    const key = c.scanlationMangaId ?? "";
+    const g = groups.get(key) ?? { numbers: new Set<number>(), official: false };
+    g.numbers.add(parseFloat(String(c.number)));
+    g.official ||= !!c.official;
+    groups.set(key, g);
+  }
+  const rank = new Map([...groups].sort(([ka, a], [kb, b]) => +b.official - +a.official || b.numbers.size - a.numbers.size || (ka < kb ? -1 : 1)).map(([k], i) => [k, i]));
+  const order = (c: AtChapter) => rank.get(c.scanlationMangaId ?? "") ?? 0;
   const byNumber = new Map<string, Chapter>();
-  for (const c of data?.chapters ?? []) {
-    const n = parseFloat(String(c.number));
-    if (!Number.isFinite(n) || !/^[A-Za-z0-9_-]+$/.test(c.id)) continue;
-    const number = String(n);
-    if (byNumber.has(number)) continue; // first upload of each chapter wins
+  for (const c of [...chapters].sort((a, b) => order(a) - order(b))) {
+    const number = String(parseFloat(String(c.number)));
+    if (byNumber.has(number)) continue; // the best group's upload of each chapter wins
     byNumber.set(number, {
       id: `${prefix}-${id}.${c.id}`,
       number,

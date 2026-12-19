@@ -264,6 +264,8 @@ export type ReaderPrefs = {
   zoom: number;
   /** Smaller, compressed images where the source has them. */
   saver: boolean;
+  /** One page / two page modes: drag a page sideways with the mouse to turn it. */
+  mouseSwipe: boolean;
 };
 
 const PREFS_KEY = "as:reader";
@@ -282,6 +284,7 @@ export const DEFAULT_READER_PREFS: ReaderPrefs = {
   dim: 0,
   zoom: 100,
   saver: false,
+  mouseSwipe: true,
 };
 
 export function getReaderPrefs(): ReaderPrefs {

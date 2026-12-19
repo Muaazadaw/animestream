@@ -409,7 +409,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const turn = (dir: 1 | -1) => {
     if (atEnd) return dir > 0 ? goNext() : setAtEnd(false);
     if (dir > 0) page + step <= lastPage ? setPage(page + step) : setAtEnd(true);
-    else page > 0 ? setPage(Math.max(0, page - step)) : go(prev);
+    else if (page > 0) setPage(Math.max(0, page - step)); // the first page doesn't go back a chapter: Previous does that
   };
   const jumpTo = (i: number) => {
     if (strip) return stripRef.current?.querySelectorAll("img")[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
@@ -499,6 +499,15 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
 
   // Single / double page on phones: swipe left for the next page, right for the previous one.
   const touch = useRef<{ x: number; y: number } | null>(null);
+  // The same on a computer: drag a page sideways with the mouse (reader setting "Swipe with the mouse").
+  const mouse = useRef<{ x: number; y: number } | null>(null);
+  const dragged = useRef(false);
+  /** A sideways swipe turns the page; on the end card, forward does nothing (its Next chapter button is the way on). True if it was a swipe. */
+  const swipeBy = (dx: number, dy: number) => {
+    if (Math.abs(dx) <= 50 || Math.abs(dx) <= Math.abs(dy) * 1.5) return false;
+    if (!(dx < 0 && atEnd)) turn(dx < 0 ? 1 : -1);
+    return true;
+  };
 
   // Double-tap anywhere on the pages shows (or hides) the top bar, chapter pill and toolbar.
   // On a single / double page a tap on the left or right side turns it and one in the middle
@@ -659,6 +668,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           <div
             className="reader__page"
             onClick={(e) => {
+              if (dragged.current) return (dragged.current = false); // the click that ends a mouse drag
               if ((e.target as HTMLElement).closest("button, a")) return; // the end card's own buttons
               // Thirds of the screen (not of the page, which may be narrow): back, controls, forward.
               const x = e.clientX / window.innerWidth;
@@ -669,13 +679,19 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
               const start = touch.current;
               touch.current = null;
               if (!start || e.touches.length) return;
-              const dx = e.changedTouches[0].clientX - start.x;
-              const dy = e.changedTouches[0].clientY - start.y;
-              if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5) {
-                e.preventDefault(); // don't also count it as a tap
-                turn(dx < 0 ? 1 : -1);
-              }
+              if (swipeBy(e.changedTouches[0].clientX - start.x, e.changedTouches[0].clientY - start.y)) e.preventDefault(); // don't also count it as a tap
             }}
+            onPointerDown={(e) => {
+              if (e.pointerType === "touch" || e.button !== 0 || !prefs.mouseSwipe || (e.target as HTMLElement).closest("button, a")) return;
+              mouse.current = { x: e.clientX, y: e.clientY };
+              dragged.current = false;
+            }}
+            onPointerUp={(e) => {
+              const start = mouse.current;
+              mouse.current = null;
+              if (start && swipeBy(e.clientX - start.x, e.clientY - start.y)) dragged.current = true;
+            }}
+            onPointerCancel={() => (mouse.current = null)}
           >
             {atEnd ? endCard : null}
             {(atEnd ? [] : images.slice(page, page + step)).map((src) => (
@@ -1168,8 +1184,11 @@ function SettingsPanel({
               ))}
             </div>
           </div>
+          <Check checked={prefs.mouseSwipe} onChange={(mouseSwipe) => setPrefs({ mouseSwipe })}>
+            Swipe pages with the mouse
+          </Check>
           <p className="muted rpanel__note rpanel__tip">
-            Tap the left or right side of a page (or swipe) to turn it. On the long strip, tap anywhere to show or hide the controls.
+            Tap the left or right side of a page (or swipe, or drag with the mouse) to turn it. On the long strip, tap anywhere to show or hide the controls.
           </p>
         </div>
       ) : (
