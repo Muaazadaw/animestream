@@ -1009,6 +1009,7 @@ video::cue {
 .profile__who h1 { font-size: 30px; }
 .profile__who .muted { font-size: 14px; }
 .profile__who a { color: var(--accent); }
+.profile__who a.profile__wrapped { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; color: var(--text); }
 .profile__stats { display: flex; gap: 48px; }
 .profile__stats div { display: flex; flex-direction: column; align-items: center; }
 .profile__stats strong { font-size: 22px; }
