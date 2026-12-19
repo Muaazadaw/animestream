@@ -15,6 +15,11 @@ const HEADERS = {
   "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36",
   Accept: "application/json",
   Referer: `${BASE}/`,
+  // Without fetch metadata the API answers with a chapter's pages in a scrambled order (the pages are all there,
+  // the readers' own site shows them in order). Sec-Fetch-Site is the header that decides it.
+  "Sec-Fetch-Site": "same-origin",
+  "Sec-Fetch-Mode": "cors",
+  "Sec-Fetch-Dest": "empty",
 };
 
 /**

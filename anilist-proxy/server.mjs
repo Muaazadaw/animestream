@@ -385,6 +385,8 @@ async function relay(url, referer, range) {
     Accept: "*/*",
     ...(referer ? { Referer: referer, Origin: new URL(referer).origin } : {}),
     ...(range ? { Range: range } : {}),
+    // Atsumaru's API puts a chapter's pages in a scrambled order unless the request carries browser fetch metadata.
+    ...(target.hostname === "atsu.moe" ? { "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty" } : {}),
   };
   let failure = null;
   for (let attempt = 1; attempt <= 3; attempt++) {

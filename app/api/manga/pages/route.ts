@@ -36,7 +36,8 @@ export async function GET(req: Request) {
   if (source) {
     // A chapter's pages don't change: keep them an hour, so moving between chapters (and the
     // next reader of this one) doesn't wait on the source. A miss isn't kept.
-    const res = await cached(`manga:pages:${chapter}`, { fresh: 3600, keep: 86400 }, async () => {
+    // v2: Atsumaru pages kept before 2026-12-20 may be in a scrambled order.
+    const res = await cached(`manga:pages:v2:${chapter}`, { fresh: 3600, keep: 86400 }, async () => {
       const r = await source.pages(chapter);
       if (!r) throw new Error("no pages");
       return r;

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-20",
+    items: [
+      "Atsumaru chapters open with their pages in the right order again (the source had started sending them scrambled), and a title's chapters now all come from one release instead of a mix.",
+      "In the manga reader, dragging a page sideways with the mouse turns it (a setting in reader settings turns it off). The first page no longer goes back a chapter, and the end of a chapter no longer swipes on to the next one.",
+    ],
+  },
+  {
     date: "2026-12-19",
     items: [
       "Forgot your password? On the sign-in screen, Reset it: enter your username and the invite password you were originally given, then pick a new one. You're signed in right away and every other device is signed out.",
