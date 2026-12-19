@@ -180,10 +180,11 @@ export default function Header() {
             </button>
           ) : null}
           <nav className="mode glide" aria-label="Anime or manga" ref={modeSwitch}>
-            <Link href="/" className={!manga ? "is-active" : ""} onClick={() => setMode("anime")}>
+            {/* On search, the other mode opens its own search; tapping the current mode goes home. */}
+            <Link href={pathname === "/search" && manga ? "/search" : "/"} className={!manga ? "is-active" : ""} onClick={() => setMode("anime")}>
               Anime
             </Link>
-            <Link href="/manga" className={manga ? "is-active" : ""} onClick={() => setMode("manga")}>
+            <Link href={pathname === "/search" && !manga ? "/search?type=manga" : "/manga"} className={manga ? "is-active" : ""} onClick={() => setMode("manga")}>
               Manga
             </Link>
           </nav>

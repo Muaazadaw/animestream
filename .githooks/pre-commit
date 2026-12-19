@@ -12,7 +12,7 @@ cat > lib/version.ts <<EOF
 /** How many updates (commits) the site has had. */
 export const UPDATES = $n;
 /** Shown in the footer. */
-export const VERSION = \`1.\${UPDATES}\`;
+export const VERSION = (UPDATES / 100).toFixed(2);
 /** Day of the latest update. */
 export const UPDATED = "$today";
 EOF

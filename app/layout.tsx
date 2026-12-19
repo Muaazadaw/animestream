@@ -8,7 +8,7 @@ import SiteChrome from "@/components/SiteChrome";
 import { APPEARANCE_SCRIPT } from "@/lib/appearance";
 import { CHANGELOG } from "@/lib/changelog";
 import { DEVICE_SCRIPT } from "@/lib/device";
-import { UPDATED, UPDATES, VERSION } from "@/lib/version";
+import { UPDATED, VERSION } from "@/lib/version";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -56,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             endorsed or certified by TMDB.
           </p>
           <p className="footer__ver" title={`Last updated ${UPDATED}`}>
-            <span>v{VERSION}</span> · {UPDATES.toLocaleString()} updates
+            <span>v{VERSION}</span>
           </p>
         </footer>
       </body>
