@@ -128,10 +128,6 @@ export default function WrappedPage() {
             </div>
           </section>
 
-          {extra.length ? (
-            <p className="wrap__note">Includes {extra.length === 1 ? "a title" : `${extra.length} titles`} finished on your list (from AniList), counted by episode and chapter totals.</p>
-          ) : null}
-
           {top.length ? (
             <section className="wrap__block">
               <h2>Most of your month</h2>
