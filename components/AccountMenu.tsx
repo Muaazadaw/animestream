@@ -61,11 +61,12 @@ function usePopover() {
   return { open, setOpen, ref };
 }
 
-const FIRST = 7;
+const FIRST = 8;
+
+const NO_COVER_ICON = { chapter: "book", wrapped: "flame", season: "play", episode: "play", soon: "clock", upcoming: "clock" } as const;
 
 function Notifications() {
   const { aired, upcoming, unread, loading, isRead, setRead, markAllRead } = useNotifications();
-  const { user } = useAccount();
   const { open, setOpen, ref } = usePopover();
   const [tab, setTab] = useState<"aired" | "upcoming">("aired");
   const [all, setAll] = useState(false);
@@ -84,9 +85,8 @@ function Notifications() {
       </button>
       {open ? (
         <div className="acct__pop notif">
-          <div className="notif__sync">
-            <Icon name="check" size={13} />
-            {user ? "Read status synced with your account." : "Read status saved on this device."}
+          <div className="notif__head">
+            <h3>Notifications</h3>
             {unread ? (
               <button className="link-btn notif__all" onClick={markAllRead}>
                 Mark all read
@@ -95,63 +95,64 @@ function Notifications() {
           </div>
           <div className="notif__tabs">
             <button className={tab === "aired" ? "is-active" : ""} onClick={() => (setTab("aired"), setAll(false))}>
-              Aired{unread ? ` · ${unread}` : ""}
+              New{unread ? <em>{unread}</em> : null}
             </button>
             <button className={tab === "upcoming" ? "is-active" : ""} onClick={() => (setTab("upcoming"), setAll(false))}>
               Upcoming
             </button>
           </div>
-          <p className="notif__note">Airing dates do not guarantee streaming availability.</p>
 
           {items.length === 0 ? (
             <p className="notif__empty">
               {loading
                 ? "Checking your shows…"
                 : tab === "aired"
-                  ? "Nothing new. New episodes and seasons of shows in your lists show up here."
+                  ? "You're all caught up. New episodes, chapters and seasons of what's in your lists show up here."
                   : "No upcoming episodes for shows in your lists."}
             </p>
           ) : (
             <div className="notif__list">
               {shown.map((n) => {
-                const read = n.kind === "upcoming" || isRead(n.id);
+                const tracked = n.kind !== "upcoming";
+                const read = !tracked || isRead(n.id);
                 return (
                   <div key={n.id} className={`nrow ${read ? "" : "is-unread"}`}>
                     <Link
                       href={n.href}
                       className="nrow__main"
-                      style={{ backgroundImage: n.banner ? `url(${n.banner})` : undefined }}
                       onClick={() => {
-                        if (n.kind !== "upcoming") setRead(n.id, true);
+                        if (tracked) setRead(n.id, true);
                         setOpen(false);
                       }}
                     >
                       {n.cover ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={n.cover} alt="" loading="lazy" />
-                      ) : null}
+                      ) : (
+                        <span className="nrow__icon">
+                          <Icon name={NO_COVER_ICON[n.kind]} size={20} />
+                        </span>
+                      )}
                       <span className="nrow__body">
                         <span className="nrow__title">{n.title}</span>
-                        <span className="nrow__chips">
-                          <span>{n.label}</span>
-                          <span>{relTime(n.time)}</span>
+                        <span className="nrow__meta">
+                          <b>{n.label}</b>
+                          <span>{relTime(n.at ?? n.time)}</span>
                         </span>
                       </span>
+                      {!read ? <span className="nrow__dot" aria-hidden /> : null}
                     </Link>
-                    {n.kind !== "upcoming" ? (
-                      <button className="nrow__read" onClick={() => setRead(n.id, !read)}>
-                        <strong>{read ? "Read" : "Unread"}</strong>
-                        <span>{read ? "Mark unread" : "Mark read"}</span>
+                    {tracked ? (
+                      <button className="nrow__read" onClick={() => setRead(n.id, !read)} title={read ? "Mark unread" : "Mark read"} aria-label={read ? "Mark unread" : "Mark read"}>
+                        <Icon name="check" size={14} />
                       </button>
                     ) : null}
                   </div>
                 );
               })}
               {items.length > FIRST ? (
-                <button className="notif__more" onClick={() => setAll(!all)} aria-label={all ? "Show fewer" : "Show more"}>
-                  <span style={{ display: "inline-flex", transform: all ? "rotate(180deg)" : undefined }}>
-                    <Icon name="chevron" size={18} />
-                  </span>
+                <button className="notif__more" onClick={() => setAll(!all)}>
+                  {all ? "Show fewer" : `Show ${items.length - FIRST} more`}
                 </button>
               ) : null}
             </div>
@@ -207,6 +208,9 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
           </Link>
           <Link href="/history" onClick={close}>
             <Icon name="rewatch" size={20} /> <span>History</span> <Icon name="next" size={16} />
+          </Link>
+          <Link href="/wrapped" onClick={close}>
+            <Icon name="flame" size={20} /> <span>Wrapped</span> <Icon name="next" size={16} />
           </Link>
           <button onClick={() => (close(), openSettings("profile"))}>
             <Icon name="gear" size={20} /> <span>Settings</span> <Icon name="next" size={16} />
@@ -280,6 +284,10 @@ export default function AccountMenu() {
                 <Icon name="gear" size={18} />
               </Link>
             </div>
+            <Link href="/wrapped" className="acct__name" onClick={() => setOpen(false)}>
+              <Icon name="flame" size={16} />
+              <span>Wrapped</span>
+            </Link>
             <button className="acct__logout" onClick={() => (setOpen(false), void logout())}>
               <Icon name="power" size={16} /> Logout
             </button>

@@ -1,19 +1,24 @@
 "use client";
 
 // Notifications built from the viewer's library plus fresh AniList data.
-// "Aired": new episodes of shows they watch or plan to, and new seasons
-// (announced or airing) of shows they've watched or planned. "Upcoming":
-// next episodes and season premieres with a date.
+// "New" (the `aired` list): new episodes of shows they watch or plan to, new seasons
+// (announced or airing) of shows they've watched or planned, new chapters of manga they're
+// reading, and last month's Wrapped. A show they're watching also gets a heads-up when its next
+// episode is under a day away, so it notifies twice: "airs soon", then "EP n" once it's out.
+// "Upcoming": next episodes and season premieres with a date.
 
 import { useEffect, useMemo, useState } from "react";
 import type { AnimeInfoResponse } from "@/app/api/anime-info/route";
 import { titleOf } from "./anilist";
-import { exportState, isSeen, markSeen, STORAGE_EVENT } from "./storage";
-import type { LibraryState } from "./state";
+import { fetchLatest, knownLatest } from "./manga/latest-chapter";
+import { exportState, isSeen, markSeen, monthKey, STORAGE_EVENT } from "./storage";
+import { isManga, type LibraryState } from "./state";
 
 export type Notification = {
   id: string;
-  kind: "episode" | "season" | "upcoming";
+  kind: "episode" | "season" | "upcoming" | "chapter" | "soon" | "wrapped";
+  /** ms: when a "soon" episode airs (`time` is when this heads-up first showed). */
+  at?: number;
   animeId: number;
   title: string;
   /** Short chip, e.g. "EP 9" or "New season". */
@@ -42,6 +47,7 @@ function firstSeen(id: string, now: number): number {
   return now;
 }
 
+const EMPTY_INFO: AnimeInfoResponse = { media: {}, aired: [] };
 const CACHE_KEY = "as:anime-info";
 const CACHE_MS = 10 * 60 * 1000;
 
@@ -90,7 +96,20 @@ function seasonLabel(n: { season: string | null; seasonYear: number | null; star
   return "TBA";
 }
 
-export function buildNotifications(s: LibraryState, info: AnimeInfoResponse): { aired: Notification[]; upcoming: Notification[] } {
+/** The manga the viewer is reading that can have new chapters, most recently touched first. */
+function readingIds(s: LibraryState): number[] {
+  return Object.values(s.lists)
+    .filter((l) => typeof l.id === "number" && isManga(l) && (l.status === "CURRENT" || l.status === "REPEATING"))
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+    .slice(0, 10)
+    .map((l) => l.id as number);
+}
+
+export function buildNotifications(
+  s: LibraryState,
+  info: AnimeInfoResponse,
+  chapters: Record<number, number> = {},
+): { aired: Notification[]; upcoming: Notification[] } {
   const { watching, planning } = trackedIds(s);
   const aired: Notification[] = [];
   const upcoming: Notification[] = [];
@@ -119,6 +138,22 @@ export function buildNotifications(s: LibraryState, info: AnimeInfoResponse): { 
     const m = info.media[id];
     const next = m?.nextAiringEpisode;
     if (!m || !next || next.airingAt * 1000 - now > 14 * 86400_000) continue;
+    // Under a day away for a show they're watching: a heads-up in New, then the episode's own notification when it airs.
+    if (watching.has(id) && next.airingAt * 1000 - now <= 86400_000 && next.airingAt * 1000 > now) {
+      aired.push({
+        id: `soon:${id}:${next.episode}`,
+        kind: "soon",
+        animeId: id,
+        title: titleOf(m.title),
+        label: `EP ${next.episode} airs`,
+        cover: m.coverImage.large,
+        banner: m.bannerImage,
+        href: `/anime/${id}`,
+        time: firstSeen(`soon:${id}:${next.episode}`, now),
+        at: next.airingAt * 1000,
+      });
+      continue;
+    }
     upcoming.push({
       id: `next:${id}:${next.episode}`,
       kind: "upcoming",
@@ -170,6 +205,44 @@ export function buildNotifications(s: LibraryState, info: AnimeInfoResponse): { 
     }
   }
 
+  // New chapters of manga they're reading.
+  for (const [idText, latest] of Object.entries(chapters)) {
+    const entry = s.lists[idText];
+    if (!entry || !isManga(entry) || (entry.status !== "CURRENT" && entry.status !== "REPEATING")) continue;
+    const read = Math.max(entry.progress, entry.lastChapter ?? 0);
+    if (latest <= read) continue;
+    const id = `ch:${entry.id}:${latest}`;
+    aired.push({
+      id,
+      kind: "chapter",
+      animeId: Number(entry.id),
+      title: entry.title,
+      label: latest - read > 1 ? `Ch. ${latest} · ${latest - read} new` : `Ch. ${latest}`,
+      cover: entry.cover,
+      banner: null,
+      href: `/manga/${entry.id}`,
+      time: firstSeen(id, now),
+    });
+  }
+
+  // Last month's Wrapped, once there is something in it.
+  const d = new Date(now);
+  const last = monthKey(new Date(d.getFullYear(), d.getMonth() - 1));
+  const lastMonth = s.activity?.[last];
+  if (lastMonth && (lastMonth.e || lastMonth.c)) {
+    aired.push({
+      id: `wrapped:${last}`,
+      kind: "wrapped",
+      animeId: 0,
+      title: `Your ${new Date(d.getFullYear(), d.getMonth() - 1).toLocaleDateString("en-US", { month: "long" })} Wrapped`,
+      label: "Monthly recap",
+      cover: null,
+      banner: null,
+      href: `/wrapped?m=${last}`,
+      time: new Date(d.getFullYear(), d.getMonth(), 1).getTime(),
+    });
+  }
+
   return {
     aired: aired.sort((a, b) => b.time - a.time).slice(0, 60),
     upcoming: upcoming.sort((a, b) => a.time - b.time).slice(0, 60),
@@ -204,7 +277,24 @@ export function useNotifications() {
     };
   }, [idsKey]);
 
-  const lists = useMemo(() => (state && info ? buildNotifications(state, info) : { aired: [], upcoming: [] }), [state, info]);
+  // Newest chapters of the manga they're reading: what's known from the last day at once, the rest looked up in the background.
+  const readKey = useMemo(() => (state ? readingIds(state).join(",") : ""), [state]);
+  const [chapters, setChapters] = useState<Record<number, number>>({});
+  useEffect(() => {
+    if (!readKey) return;
+    const ids = readKey.split(",").map(Number);
+    setChapters(knownLatest(ids));
+    let stopped = false;
+    void fetchLatest(ids, (id, top) => setChapters((c) => ({ ...c, [id]: top })), () => stopped);
+    return () => {
+      stopped = true;
+    };
+  }, [readKey]);
+
+  const lists = useMemo(
+    () => (state ? buildNotifications(state, info ?? EMPTY_INFO, chapters) : { aired: [], upcoming: [] }),
+    [state, info, chapters],
+  );
   const readN = (n: Notification) => !!state && [n.id, ...(n.legacyIds ?? [])].some((id) => isSeen(state.seen, id));
   const unread = state ? lists.aired.filter((n) => !readN(n)).length : 0;
 

@@ -5,6 +5,7 @@
 
 import {
   emptyState,
+  isManga,
   mergeState,
   type CustomList,
   type Favorite,
@@ -13,6 +14,7 @@ import {
   type ListEntry,
   type ListStatus,
   type MediaId,
+  type MonthActivity,
   type Position,
   type Profile,
   type SavedAnime,
@@ -30,6 +32,7 @@ const CUSTOM_KEY = "as:custom-lists";
 const PROFILE_KEY = "as:profile";
 const SEEN_KEY = "as:seen";
 const REMOVED_KEY = "as:removed";
+const ACTIVITY_KEY = "as:activity";
 const POS_PREFIX = "as:pos:";
 /** Fired on every change, for the UI. */
 export const STORAGE_EVENT = "as:storage";
@@ -119,10 +122,40 @@ export function isWatched(time: number, duration: number) {
   return duration > 0 && time / duration >= getPrefs().syncThreshold;
 }
 
+export function getActivity(): Record<string, MonthActivity> {
+  return read<Record<string, MonthActivity>>(ACTIVITY_KEY, {});
+}
+
+/** "2026-12": this month, in the viewer's own calendar. */
+export function monthKey(d = new Date()) {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** Count one finished episode or chapter towards this month's Wrapped. */
+function countActivity(title: SavedAnime, add: { e?: number; m?: number; c?: number }) {
+  const all = getActivity();
+  const key = monthKey();
+  const month = (all[key] ??= { e: 0, m: 0, c: 0, top: {} });
+  month.e += add.e ?? 0;
+  month.m += add.m ?? 0;
+  month.c += add.c ?? 0;
+  const t = (month.top[title.id] ??= { n: 0, title: title.title, cover: title.cover, manga: isManga(title) || undefined });
+  t.n += 1;
+  // Only the most-finished titles are kept (state.ts keeps 30 as well).
+  const keep = Object.entries(month.top).sort((a, b) => b[1].n - a[1].n).slice(0, 30);
+  month.top = Object.fromEntries(keep);
+  write(ACTIVITY_KEY, all);
+}
+
 export function saveProgress(entry: Omit<HistoryEntry, "updatedAt">) {
   const prefs = getPrefs();
   if (prefs.pauseHistory) return;
   const now = Date.now();
+  // The moment an episode first counts as watched, it goes into this month's Wrapped (once per episode).
+  const before = getPosition(entry.id, entry.episode);
+  if (isWatched(entry.time, entry.duration) && !(before && isWatched(before.t, before.d))) {
+    countActivity(entry, { e: 1, m: Math.round(entry.duration / 60) });
+  }
   const rest = getHistory().filter((h) => h.id !== entry.id);
   write(HISTORY_KEY, [{ ...entry, updatedAt: now }, ...rest].slice(0, 200));
   write(`${POS_PREFIX}${entry.id}:${entry.episode}`, { t: entry.time, d: entry.duration, u: now });
@@ -210,8 +243,11 @@ export function readTo(e: ListEntry | null | undefined): number {
  */
 export function markChapterRead(manga: SavedAnime, chapter: number) {
   const prefs = getPrefs();
-  if (prefs.pauseHistory || !prefs.autoSyncList || !Number.isFinite(chapter) || chapter <= 0) return;
+  if (prefs.pauseHistory || !Number.isFinite(chapter) || chapter <= 0) return;
   const cur = getLists()[manga.id];
+  // A chapter you hadn't read before counts towards this month's Wrapped, in your list or not.
+  if (!cur || chapter > readTo(cur)) countActivity({ ...manga, type: "MANGA" }, { c: 1 });
+  if (!prefs.autoSyncList) return;
   // Reading something that isn't in the list doesn't add it; an older chapter changes nothing.
   if (!cur || chapter <= readTo(cur)) return;
   if (cur.status !== "CURRENT" && cur.status !== "REPEATING" && cur.status !== "PLANNING") return;
@@ -327,7 +363,7 @@ export function markSeen(ids: string[], read = true) {
 /** Forget this browser's library: lists, history, favourites, profile. Used when another account signs in here. */
 export function clearLibrary() {
   try {
-    for (const k of [HISTORY_KEY, LIST_KEY, LISTS_KEY, FAVORITES_KEY, CUSTOM_KEY, PROFILE_KEY, SEEN_KEY, REMOVED_KEY]) localStorage.removeItem(k);
+    for (const k of [HISTORY_KEY, LIST_KEY, LISTS_KEY, FAVORITES_KEY, CUSTOM_KEY, PROFILE_KEY, SEEN_KEY, REMOVED_KEY, ACTIVITY_KEY]) localStorage.removeItem(k);
     for (const k of Object.keys(localStorage)) if (k.startsWith(POS_PREFIX)) localStorage.removeItem(k);
   } catch {
     /* storage unavailable */
@@ -359,6 +395,7 @@ export function exportState(): LibraryState {
     profile: getProfile(),
     seen: getSeen(),
     removed: getRemoved(),
+    activity: getActivity(),
   };
 }
 
@@ -378,6 +415,7 @@ export function importState(incoming: Partial<LibraryState>, local = false) {
     localStorage.setItem(PROFILE_KEY, JSON.stringify(s.profile));
     localStorage.setItem(SEEN_KEY, JSON.stringify(s.seen));
     localStorage.setItem(REMOVED_KEY, JSON.stringify(s.removed));
+    localStorage.setItem(ACTIVITY_KEY, JSON.stringify(s.activity ?? {}));
     for (const [k, p] of Object.entries(s.positions)) {
       if (before.positions[k]?.u !== p.u || !before.positions[k]) localStorage.setItem(POS_PREFIX + k, JSON.stringify(p));
     }

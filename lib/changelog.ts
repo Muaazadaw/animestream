@@ -5,6 +5,8 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-20",
     items: [
+      "Mayoi Wrapped (Account menu → Wrapped): your month in numbers, with the hours you watched, episodes, chapters read, what you finished and your most-watched titles. A new one is ready on the first of every month, with a notification, and counting starts from today.",
+      "Notifications cover more and look cleaner: new chapters of manga you're reading, and a heads-up when the next episode of a show you're watching is under a day away, followed by the usual notification once it airs. Each one is a compact row with an unread dot, and the read button shows on hover.",
       "Atsumaru chapters open with their pages in the right order again (the source had started sending them scrambled), and a title's chapters now all come from one release instead of a mix.",
       "In the manga reader, dragging a page sideways with the mouse turns it (a setting in reader settings turns it off). The first page no longer goes back a chapter, and the end of a chapter no longer swipes on to the next one.",
     ],

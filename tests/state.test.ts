@@ -24,3 +24,14 @@ test("a read mark and a later unread mark: the later one wins", () => {
   const b = { ...emptyState(), seen: { n1: -200 } };
   assert.equal(mergeState(a, b).seen.n1, -200);
 });
+
+test("a month's counts merge to the larger of each number, and old libraries without any still merge", () => {
+  const top = (n: number) => ({ "1": { n, title: "x", cover: null } });
+  const a = { ...emptyState(), activity: { "2026-11": { e: 10, m: 200, c: 3, top: top(5) } } };
+  const b = { ...emptyState(), activity: { "2026-11": { e: 7, m: 300, c: 9, top: top(8) }, "2026-12": { e: 1, m: 20, c: 0, top: top(1) } } };
+  const m = mergeState(a, b).activity!;
+  assert.deepEqual([m["2026-11"].e, m["2026-11"].m, m["2026-11"].c, m["2026-11"].top["1"].n], [10, 300, 9, 8]);
+  assert.equal(m["2026-12"].e, 1);
+  const { activity: _gone, ...old } = emptyState();
+  assert.deepEqual(mergeState(old, old).activity, {});
+});

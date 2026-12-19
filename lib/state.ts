@@ -125,6 +125,21 @@ export type Profile = {
   updatedAt: number;
 };
 
+/** What was watched and read in one calendar month ("2026-12"), counted as it happens (the Wrapped page reads it). */
+export type MonthActivity = {
+  /** Episodes finished. */
+  e: number;
+  /** Minutes of those episodes. */
+  m: number;
+  /** Chapters read. */
+  c: number;
+  /** The titles of the month by how much of each was finished, keyed by id. */
+  top: Record<string, { n: number; title: string; cover: string | null; manga?: boolean }>;
+};
+
+const TOP_KEPT = 30;
+const MONTHS_KEPT = 18;
+
 export type LibraryState = {
   history: HistoryEntry[];
   watchlist: WatchlistEntry[];
@@ -137,7 +152,27 @@ export type LibraryState = {
   seen: Record<string, number>;
   /** Deletions, so a removal on one device isn't undone by another: id → time. */
   removed: { history: Record<string, number>; watchlist: Record<string, number>; lists?: Record<string, number> };
+  /** Month ("YYYY-MM") → counts; missing in libraries saved before Wrapped existed. */
+  activity?: Record<string, MonthActivity>;
 };
+
+/** Two devices' counts of the same month: each number is the larger one (a device never loses what the other counted). */
+function mergeActivity(a: Record<string, MonthActivity> = {}, b: Record<string, MonthActivity> = {}): Record<string, MonthActivity> {
+  const out: Record<string, MonthActivity> = {};
+  for (const month of new Set([...Object.keys(a), ...Object.keys(b)])) {
+    const x = a[month];
+    const y = b[month];
+    const top: MonthActivity["top"] = { ...x?.top };
+    for (const [id, t] of Object.entries(y?.top ?? {})) if (!top[id] || t.n > top[id].n) top[id] = t;
+    out[month] = {
+      e: Math.max(x?.e ?? 0, y?.e ?? 0),
+      m: Math.max(x?.m ?? 0, y?.m ?? 0),
+      c: Math.max(x?.c ?? 0, y?.c ?? 0),
+      top: Object.fromEntries(Object.entries(top).sort((p, q) => q[1].n - p[1].n).slice(0, TOP_KEPT)),
+    };
+  }
+  return Object.fromEntries(Object.entries(out).sort((p, q) => (p[0] < q[0] ? 1 : -1)).slice(0, MONTHS_KEPT));
+}
 
 export function emptyState(): LibraryState {
   return {
@@ -150,6 +185,7 @@ export function emptyState(): LibraryState {
     profile: { updatedAt: 0 },
     seen: {},
     removed: { history: {}, watchlist: {}, lists: {} },
+    activity: {},
   };
 }
 
@@ -224,5 +260,6 @@ export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): 
     profile,
     seen,
     removed,
+    activity: mergeActivity(a.activity, b.activity),
   };
 }
