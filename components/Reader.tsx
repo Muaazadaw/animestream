@@ -672,6 +672,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
               if ((e.target as HTMLElement).closest("button, a")) return; // the end card's own buttons
               // Thirds of the screen (not of the page, which may be narrow): back, controls, forward.
               const x = e.clientX / window.innerWidth;
+              if (atEnd && x > 0.7) return; // the end card's Next chapter button is the way on, not a tap on the side
               tapTurn(x < 0.3 ? -1 : x > 0.7 ? 1 : 0);
             }}
             onTouchStart={(e) => (touch.current = { x: e.touches[0].clientX, y: e.touches[0].clientY })}
