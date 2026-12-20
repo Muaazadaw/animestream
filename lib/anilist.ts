@@ -129,10 +129,10 @@ export async function getHome() {
   }>(
     `query ($season: MediaSeason, $year: Int, $nSeason: MediaSeason, $nYear: Int, $since: Int, $now: Int) {
       trending: Page(perPage: 20) { media(type: ANIME, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
-      season: Page(perPage: 20) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      upcoming: Page(perPage: 20) { media(type: ANIME, season: $nSeason, seasonYear: $nYear, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      top: Page(perPage: 20) { media(type: ANIME, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      popular: Page(perPage: 20) { media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      season: Page(perPage: 50) { media(type: ANIME, season: $season, seasonYear: $year, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      upcoming: Page(perPage: 50) { media(type: ANIME, season: $nSeason, seasonYear: $nYear, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      top: Page(perPage: 50) { media(type: ANIME, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      popular: Page(perPage: 50) { media(type: ANIME, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
       airing: Page(perPage: 10) { media(type: ANIME, status: RELEASING, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} } }
       soon: Page(perPage: 10) { media(type: ANIME, status: NOT_YET_RELEASED, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
       latest: Page(page: 1, perPage: 50) {
@@ -170,7 +170,7 @@ export async function getHome() {
       now: nowTs,
     },
     900,
-    "home:v2",
+    "home:v3",
   );
 
   // One entry per show (its newest episode), skipping adult and very obscure titles.
@@ -331,11 +331,11 @@ export async function getMangaHome() {
   type Page = { media: (MediaCard & { description?: string | null })[] };
   const data = await query<{ trending: Page; releasing: Page; fresh: Page; popular: Page; top: Page }>(
     `query {
-      trending: Page(perPage: 20) { media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
-      releasing: Page(perPage: 40) { media(type: MANGA, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      fresh: Page(perPage: 40) { media(type: MANGA, status: RELEASING, sort: START_DATE_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      popular: Page(perPage: 40) { media(type: MANGA, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
-      top: Page(perPage: 40) { media(type: MANGA, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      trending: Page(perPage: 50) { media(type: MANGA, sort: TRENDING_DESC, isAdult: false) { ${CARD_FIELDS} description(asHtml: false) } }
+      releasing: Page(perPage: 50) { media(type: MANGA, status: RELEASING, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      fresh: Page(perPage: 50) { media(type: MANGA, status: RELEASING, sort: START_DATE_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      popular: Page(perPage: 50) { media(type: MANGA, sort: POPULARITY_DESC, isAdult: false) { ${CARD_FIELDS} } }
+      top: Page(perPage: 50) { media(type: MANGA, sort: SCORE_DESC, isAdult: false) { ${CARD_FIELDS} } }
     }`,
     {},
     1800,

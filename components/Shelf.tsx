@@ -14,6 +14,8 @@ import { Icon } from "@/components/Menu";
 //    that phones use.
 
 const SLIDE_MS = 420;
+/** How quickly a released drag loses speed: it travels about its release speed times this, then rests. */
+const COAST_MS = 240;
 /** Below this width the row is a plain touch scroller. */
 const FIT_FROM = 641;
 const easeInOutCubic = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
@@ -104,12 +106,8 @@ export function useShelf(resetKey?: unknown) {
       cancelAnimationFrame(slide.current.raf);
       slide.current.target = target;
       const start = el.scrollLeft;
-      if (matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        el.scrollLeft = target;
-        slide.current.raf = 0;
-        measure();
-        return;
-      }
+      // No prefers-reduced-motion jump here on purpose: Windows reports it whenever its animation effects are off,
+      // and then every arrow click and every release of a drag jumped to the next page instead of gliding.
       const t0 = performance.now();
       // Cards sliding under a still pointer must not lift and drop one by one (globals.css).
       el.dataset.moving = "";
@@ -127,6 +125,39 @@ export function useShelf(resetKey?: unknown) {
     },
     [measure],
   );
+
+  /**
+   * Letting go of a drag at v px/ms: the row keeps moving at that speed and slows down by friction until it
+   * stops wherever it stops. No destination and no fixed time, so it can never snap to a card or a page.
+   */
+  const coast = useCallback((v0: number) => {
+    const el = ref.current;
+    if (!el || Math.abs(v0) < 0.05) return;
+    const max = el.scrollWidth - el.clientWidth;
+    cancelAnimationFrame(slide.current.raf);
+    // Where it will come to rest, so an arrow click during the coast carries on from there.
+    slide.current.target = Math.max(0, Math.min(max, el.scrollLeft + v0 * COAST_MS));
+    el.dataset.moving = "";
+    let v = v0;
+    let x = el.scrollLeft;
+    let then = performance.now();
+    const frame = (now: number) => {
+      const dt = Math.min(48, now - then);
+      then = now;
+      const k = Math.exp(-dt / COAST_MS);
+      x += v * COAST_MS * (1 - k);
+      v *= k;
+      const hit = x <= 0 || x >= max;
+      el.scrollLeft = Math.max(0, Math.min(max, x));
+      measure();
+      if (!hit && Math.abs(v) > 0.03) slide.current.raf = requestAnimationFrame(frame);
+      else {
+        slide.current.raf = 0;
+        delete el.dataset.moving;
+      }
+    };
+    slide.current.raf = requestAnimationFrame(frame);
+  }, [measure]);
 
   const go = useCallback(
     (dir: 1 | -1) => {
@@ -188,15 +219,7 @@ export function useShelf(resetKey?: unknown) {
     const last = d.trail[d.trail.length - 1];
     // px per ms over the last few moves; none if the pointer rested before letting go.
     const v = first && last && performance.now() - last[0] < 80 && last[0] > first[0] ? (last[1] - first[1]) / (last[0] - first[0]) : 0;
-    const max = el.scrollWidth - el.clientWidth;
-    const target = Math.max(0, Math.min(max, el.scrollLeft + Math.max(-3, Math.min(3, v)) * 260));
-    if (Math.abs(target - el.scrollLeft) < 1) return;
-    // Carry on at the speed the pointer let go with (a Hermite curve starting at that slope and ending at rest),
-    // so letting go never jumps to a faster or slower pace than the drag had.
-    const dist = target - el.scrollLeft;
-    const ms = Math.min(900, Math.max(420, 300 + Math.abs(dist) * 0.5));
-    const k = Math.max(0, Math.min(3, (v * ms) / dist));
-    slideTo(target, (t) => (t ** 3 - 2 * t ** 2 + t) * k + (3 * t ** 2 - 2 * t ** 3), ms);
+    coast(Math.max(-3, Math.min(3, v)));
   };
 
   // Wheel / trackpad scrolls get the same still cards as a glide, until the row has rested a moment.
