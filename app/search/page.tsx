@@ -283,7 +283,7 @@ export default async function SearchPage({ searchParams }: Props) {
 
       {failed ? (
         media && !characterId ? (
-          <SearchResultsLive params={requestParams} />
+          <SearchResultsLive params={requestParams} query={moreQuery} sort={sort} manga={manga} />
         ) : (
           <p className="empty">Search couldn&apos;t reach AniList. It may be busy for a moment — refresh to try again.</p>
         )

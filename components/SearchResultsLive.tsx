@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { CardListButton } from "./ListStatusButton";
+import SearchMore from "./SearchMore";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { browserSearch } from "@/lib/anilist-browser";
@@ -26,7 +27,7 @@ const KEEP_MS = 10 * 60_000;
  * AniList proxy is rate-limited (30 requests a minute for the whole site), so a search still
  * finds its results instead of showing an error page. Same cards as the server-rendered grid.
  */
-export default function SearchResultsLive({ params }: { params: SearchParams }) {
+export default function SearchResultsLive({ params, query, sort, manga: isManga }: { params: SearchParams; query: string; sort: string; manga: boolean }) {
   const key = JSON.stringify(params);
   const [data, setData] = useState<Results | null>(() => {
     const hit = cache.get(key);
@@ -140,6 +141,17 @@ export default function SearchResultsLive({ params }: { params: SearchParams }) 
           </Link>
         );
       })}
+      {/* The same endless scroll as the server-rendered grid, so this fallback doesn't stop at page one. */}
+      <SearchMore
+        key={query}
+        query={query}
+        params={params}
+        shownIds={data.media.map((m) => m.id)}
+        manga={isManga}
+        hasMore={data.hasNextPage}
+        sort={sort}
+        shown={data.media.length}
+      />
     </div>
   );
 }
