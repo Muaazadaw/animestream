@@ -92,6 +92,24 @@ export function background(work: Promise<unknown>) {
   }
 }
 
+// Pictures (img:, mimg:) are the bulk of the stored bytes, so they live in the R2 bucket when the Worker
+// has it bound (wrangler.jsonc); without it (next dev, builds) they stay in Redis as before.
+type Bucket = {
+  get(key: string): Promise<{ text(): Promise<string> } | null>;
+  put(key: string, value: string): Promise<unknown>;
+  delete(key: string): Promise<void>;
+};
+
+async function pictureBucket(key: string): Promise<Bucket | null> {
+  if (!key.startsWith("img:") && !key.startsWith("mimg:")) return null;
+  try {
+    const { env } = await getCloudflareContext({ async: true });
+    return (env as { IMAGES_BUCKET?: Bucket }).IMAGES_BUCKET ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
   const hit = fromMemory<T>(key);
   // Artwork saved before it moved behind /api/cover is rewritten here too, so a copy composed in
@@ -100,10 +118,16 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
     hit.data = proxiedImages(hit.data);
     return hit;
   }
-  if (!hasRedis()) return null;
-  const stored = await cacheClientFor(key)
-    .get<Entry<T>>(key)
-    .catch(() => null);
+  const bucket = await pictureBucket(key);
+  if (!bucket && !hasRedis()) return null;
+  const stored = bucket
+    ? await bucket
+        .get(key)
+        .then(async (o) => (o ? (JSON.parse(await o.text()) as Entry<T>) : null))
+        .catch(() => null)
+    : await cacheClientFor(key)
+        .get<Entry<T>>(key)
+        .catch(() => null);
   if (stored && typeof stored.at === "number") {
     stored.data = proxiedImages(stored.data);
     toMemory(key, stored, keep);
@@ -115,6 +139,8 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
 /** Drop an entry from memory and Redis (a corrupt copy, so the next read loads it again). */
 export async function dropCache(key: string): Promise<void> {
   forget(key);
+  const bucket = await pictureBucket(key);
+  if (bucket) return bucket.delete(key).catch(() => {});
   if (!hasRedis()) return;
   await cacheClientFor(key)
     .del(key)
@@ -136,10 +162,15 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
       const entry: Entry<T> = { at: Date.now(), data };
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
-      if (persist && hasRedis() && !BUILDING) {
-        await cacheClientFor(key)
-          .set(key, entry, { ex: opts.keep })
-          .catch(() => {});
+      if (persist && !BUILDING) {
+        const bucket = await pictureBucket(key);
+        // shortcut: R2 has no per-object expiry, so old pictures are removed by a bucket lifecycle rule (30 days).
+        if (bucket) await bucket.put(key, JSON.stringify(entry)).catch(() => {});
+        else if (hasRedis()) {
+          await cacheClientFor(key)
+            .set(key, entry, { ex: opts.keep })
+            .catch(() => {});
+        }
       }
       return data;
     } finally {

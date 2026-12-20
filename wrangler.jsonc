@@ -42,6 +42,13 @@
 		// see https://opennext.js.org/cloudflare/howtos/image
 		"binding": "IMAGES"
 	},
+	"r2_buckets": [
+		{
+			// Cover and manga pictures (lib/cache.ts)
+			"binding": "IMAGES_BUCKET",
+			"bucket_name": "mayoi-images"
+		}
+	],
 	"kv_namespaces": [
 		{
 			// Next's page and data cache (open-next.config.ts)

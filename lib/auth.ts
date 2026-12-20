@@ -241,21 +241,37 @@ async function sessionParts(): Promise<{ name: string; sv: number } | null> {
   return { name, sv: Number(sv) || 0 };
 }
 
+// The accounts were lost with the old Upstash database (December 2026). Until this date a login cookie that
+// is still validly signed gets its account back as an empty record instead of being signed out, so the
+// people who were signed in stay signed in and their browsers push their libraries up again.
+// shortcut: these accounts have no password (signing in elsewhere needs a new invite); remove after the date.
+const RESTORE_UNTIL = Date.parse("2027-01-31");
+
+/** The account behind a login cookie, or null when it is signed out (deleted, or signed out everywhere). */
+async function liveUser(s: { name: string; sv: number }): Promise<UserRecord | null> {
+  const user = await dbGet<UserRecord>(`user:${s.name}`);
+  if (user) return (user.sv ?? 0) === s.sv ? user : null;
+  if (Date.now() > RESTORE_UNTIL || !validName(s.name) && !/^al\d+$/.test(s.name)) return null;
+  if (await dbGet(`deleted:${s.name}`)) return null;
+  const restored: UserRecord = { name: s.name, createdAt: Date.now(), ...(s.sv ? { sv: s.sv } : {}) };
+  await dbSet(`user:${s.name}`, restored);
+  await indexUser(s.name);
+  return restored;
+}
+
 /** The signed-in account name, or null. An account the owner deleted counts as signed out. */
 export async function currentUser(): Promise<string | null> {
   const s = await sessionParts();
   if (!s) return null;
   if (s.name === ADMIN_ACCOUNT) return s.name;
-  const user = await dbGet<UserRecord>(`user:${s.name}`);
-  return user && (user.sv ?? 0) === s.sv ? s.name : null;
+  return (await liveUser(s)) ? s.name : null;
 }
 
 /** True if this browser is signed in to an account that has since been deleted. */
 export async function sessionRemoved(): Promise<boolean> {
   const s = await sessionParts();
   if (!s || s.name === ADMIN_ACCOUNT) return false;
-  const user = await dbGet<UserRecord>(`user:${s.name}`);
-  return !user || (user.sv ?? 0) !== s.sv;
+  return !(await liveUser(s));
 }
 
 export type AccountSummary = {
@@ -289,6 +305,7 @@ export async function deleteAccount(name: string): Promise<boolean> {
   const user = await dbGet<UserRecord>(`user:${name}`);
   if (!user) return false;
   await dbDel(`user:${name}`);
+  await dbSet(`deleted:${name}`, 1);
   await dbDel(`library:${name}`);
   if (user.anilistId) await dbDel(`anilist:${user.anilistId}`);
   await withLock(USERS_INDEX, async () => dbSet(USERS_INDEX, ((await dbGet<string[]>(USERS_INDEX)) ?? []).filter((n) => n !== name)));
