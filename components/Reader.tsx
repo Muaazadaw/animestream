@@ -113,13 +113,14 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const endRef = useRef<HTMLDivElement>(null);
   const marked = useRef(false);
 
-  // Layout is kept per kind of comic: manhwa / manhua (long vertical pages) open as a long
-  // strip, manga a page at a time, until you pick another layout for that kind.
+  // Layout is kept for manga (a page at a time until you pick another layout). Manhwa / manhua (long vertical
+  // pages) always open as a long strip, whatever was saved: a layout picked while reading one lasts only until
+  // the next chapter, which opens as a strip again.
   const kind = ["KR", "CN", "TW"].includes(manga.countryOfOrigin ?? "") ? "webtoon" : "manga";
   useEffect(() => {
     const p = getReaderPrefs();
-    setPrefsState({ ...p, mode: p.modes?.[kind] ?? (kind === "webtoon" ? "vertical" : "single") });
-  }, [kind]);
+    setPrefsState({ ...p, mode: kind === "webtoon" ? "vertical" : (p.modes?.manga ?? "single") });
+  }, [kind, chapterId]);
   useEffect(() => setProgress(readTo(getLists()[manga.id])), [manga.id, chapterId]);
   const setPrefs = (p: Partial<ReaderPrefs>) => {
     const next = { ...prefs, ...p };
