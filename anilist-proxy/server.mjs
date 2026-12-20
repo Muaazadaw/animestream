@@ -35,16 +35,30 @@ import { makeAnimeHeaven } from "./aheaven.mjs";
 // bad value just leaves the proxy off instead of stopping the server.
 let proxyAgent = null;
 let proxyFetch = null;
-if (process.env.UPSTREAM_PROXY) {
+// More ways out for AniList only: UPSTREAM_PROXY_EXTRA="host:port:user:pass,host:port:user:pass". Each address has
+// its own rate-limit allowance and becomes one more lane below.
+const extraAgents = [];
+if (process.env.UPSTREAM_PROXY || process.env.UPSTREAM_PROXY_EXTRA) {
   try {
     const undici = await import("undici");
-    const [host, port, user, ...rest] = process.env.UPSTREAM_PROXY.trim().split(":");
-    proxyAgent = new undici.ProxyAgent({
-      uri: `http://${host}:${port}`,
-      token: "Basic " + Buffer.from(`${user}:${rest.join(":")}`).toString("base64"),
-    });
+    const agentOf = (spec) => {
+      const [host, port, user, ...rest] = spec.trim().split(":");
+      return new undici.ProxyAgent({
+        uri: `http://${host}:${port}`,
+        token: "Basic " + Buffer.from(`${user}:${rest.join(":")}`).toString("base64"),
+      });
+    };
     proxyFetch = undici.fetch;
-    console.log("[anilist-proxy] upstream proxy on");
+    if (process.env.UPSTREAM_PROXY) proxyAgent = agentOf(process.env.UPSTREAM_PROXY);
+    // A bad entry is skipped on its own, so it can't switch off the proxies that are fine.
+    for (const spec of (process.env.UPSTREAM_PROXY_EXTRA ?? "").split(",").filter((s) => s.trim())) {
+      try {
+        extraAgents.push(agentOf(spec));
+      } catch {
+        console.log("[anilist-proxy] skipped a bad UPSTREAM_PROXY_EXTRA entry");
+      }
+    }
+    console.log(`[anilist-proxy] upstream proxy on (${(proxyAgent ? 1 : 0) + extraAgents.length})`);
   } catch (e) {
     console.log("[anilist-proxy] upstream proxy unavailable:", String(e).slice(0, 100));
   }
@@ -69,6 +83,7 @@ const postInflight = new Map();
 // up its share of AniList's per-minute allowance; the proxy's own allowance takes the overflow.
 const lanes = [{ name: "direct", busyUntil: 0, hits: [], fetch: (u, i) => fetch(u, i) }];
 if (proxyAgent) lanes.push({ name: "proxy", busyUntil: 0, hits: [], fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) });
+extraAgents.forEach((agent, n) => lanes.push({ name: `proxy${n + 2}`, busyUntil: 0, hits: [], fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: agent }) }));
 // How many AniList requests one lane sends per minute before the next lane takes over: AniList's normal limit is
 // 90 a minute per address. If AniList is enforcing less (it has dropped to 30 for days), the first 429 pulls a lane's
 // budget down to what it had managed, and it creeps back up by 10 each quiet minute.
