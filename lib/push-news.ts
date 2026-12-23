@@ -4,7 +4,7 @@ import { anilistQuery } from "./anilist-cache";
 import { dbGet, dbSet, withLock } from "./db";
 import { mangaFeed } from "./manga/feed";
 import { allDevices, forgetDevices, sendPush, siteKeys } from "./push";
-import { claimNews, followsOf, messageFor, type Follows, type News } from "./push-rules";
+import { airedSince, claimNews, followsOf, messageFor, type Follows, type News } from "./push-rules";
 import { episodeIsUp } from "./sources";
 import { emptyState, type LibraryState } from "./state";
 
@@ -14,6 +14,8 @@ type State = {
   known: Record<string, number>;
   /** What each account follows, read from its library every few hours (a library can be hundreds of KB). */
   follows: Record<string, Follows & { at: number }>;
+  /** When each show was first followed (ms). */
+  since: Record<string, number>;
 };
 const FOLLOWS_MS = 3 * 3600_000;
 /** An episode no server has after this long is given up on. */
@@ -26,7 +28,7 @@ async function libraryOf(user: string): Promise<LibraryState> {
 }
 
 /** The newest aired episode of each followed show, once a server really has it (servers are often hours behind the broadcast). */
-async function episodesOut(ids: string[], known: Record<string, number>): Promise<News[]> {
+async function episodesOut(ids: string[], since: Record<string, number>, known: Record<string, number>): Promise<News[]> {
   if (!ids.length) return [];
   const now = Math.floor(Date.now() / 1000);
   type Aired = { mediaId: number; episode: number; airingAt: number };
@@ -42,14 +44,10 @@ async function episodesOut(ids: string[], known: Record<string, number>): Promis
     },
     { ttl: 60, key: "push:aired" },
   );
-  const newest = new Map<string, number>();
-  for (const a of data.Page.airingSchedules) {
-    const id = String(a.mediaId);
-    if (a.airingAt <= now && a.episode > Math.max(known[id] ?? 0, newest.get(id) ?? 0)) newest.set(id, a.episode);
-  }
+  const newest = airedSince(data.Page.airingSchedules, since, known, now * 1000);
   // shortcut: the newest 12 shows per check, raise it when accounts follow more shows than air in a few hours.
   const checked = await Promise.all(
-    [...newest].slice(0, EPISODE_CHECKS).map(async ([id, n]) => ((await episodeIsUp(Number(id), n).catch(() => false)) ? [{ kind: "episode" as const, id, n }] : [])),
+    newest.slice(0, EPISODE_CHECKS).map(async ([id, n]) => ((await episodeIsUp(Number(id), n).catch(() => false)) ? [{ kind: "episode" as const, id, n }] : [])),
   );
   return checked.flat();
 }
@@ -69,7 +67,7 @@ async function chaptersOut(ids: string[]): Promise<News[]> {
 export async function sendNews(): Promise<{ devices: number; news: number; sent: number; failed: number }> {
   const devices = Object.entries(await allDevices());
   const users = [...new Set(devices.map(([, d]) => d.user))];
-  const state = (await dbGet<State>(STATE)) ?? { known: {}, follows: {} };
+  const state = (await dbGet<State>(STATE)) ?? { known: {}, follows: {}, since: {} };
   const none = { devices: devices.length, news: 0, sent: 0, failed: 0 };
   if (!users.length && !Object.keys(state.follows).length) return none;
 
@@ -83,8 +81,9 @@ export async function sendNews(): Promise<{ devices: number; news: number; sent:
   );
   const all = (kind: keyof Follows) => [...new Set(Object.values(follows).flatMap((f) => f[kind]))];
   const [anime, manga] = [all("anime"), all("manga")];
+  const since = Object.fromEntries(anime.map((id) => [id, state.since[id] ?? Date.now()]));
   const quiet = (what: string) => (e: unknown) => (console.warn(`[push] ${what} check failed: ${String(e).slice(0, 120)}`), [] as News[]);
-  const found = (await Promise.all([episodesOut(anime, state.known).catch(quiet("episode")), chaptersOut(manga).catch(quiet("chapter"))])).flat();
+  const found = (await Promise.all([episodesOut(anime, since, state.known).catch(quiet("episode")), chaptersOut(manga).catch(quiet("chapter"))])).flat();
 
   // Noted as known before anything is sent: a check that dies half way loses a notification rather than repeating it.
   const news = await withLock(STATE, async () => {
@@ -92,7 +91,7 @@ export async function sendNews(): Promise<{ devices: number; news: number; sent:
     const followed = new Set([...anime, ...manga]);
     const known = Object.fromEntries(Object.entries(now.known).filter(([id]) => followed.has(id)));
     const fresh = claimNews(known, before, found);
-    const next = { known, follows } satisfies State;
+    const next = { known, follows, since } satisfies State;
     if (JSON.stringify(next) !== JSON.stringify(now)) await dbSet(STATE, next);
     return fresh;
   });

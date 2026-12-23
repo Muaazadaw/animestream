@@ -24,6 +24,21 @@ export function followsOf(s: LibraryState): Follows {
 }
 
 /**
+ * The newest episode of each show that isn't known yet, latest broadcast first. Only what aired after the show was
+ * first followed (`since`, ms) counts: the answer these rows come from can be one check old, so a show just added
+ * may only turn up in it later, with episodes that were out all along.
+ */
+export function airedSince(rows: { mediaId: number; episode: number; airingAt: number }[], since: Record<string, number>, known: Record<string, number>, now: number): [string, number][] {
+  const newest = new Map<string, number>();
+  for (const { mediaId, episode, airingAt } of rows) {
+    const id = String(mediaId);
+    if (airingAt * 1000 > now || airingAt * 1000 <= (since[id] ?? now)) continue;
+    if (episode > Math.max(known[id] ?? 0, newest.get(id) ?? 0)) newest.set(id, episode);
+  }
+  return [...newest];
+}
+
+/**
  * The news in `found`: numbers above the highest one known for that title, one per title. `known` is brought up to date.
  * A title nobody followed at the last check (`before`) is only noted, so turning notifications on, or adding a show,
  * never sends what was already out.

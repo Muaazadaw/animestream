@@ -6,7 +6,7 @@ import { emptyState, type ListEntry } from "../lib/state.ts";
 // The app's own imports have no file ending; node needs one.
 registerHooks({ resolve: (name, ctx, next) => next(name.startsWith("./") && !name.endsWith(".ts") && ctx.parentURL?.includes("/lib/") ? `${name}.ts` : name, ctx) });
 const { authorization, encryptFor, newSiteKeys, readSubscription } = await import("../lib/push.ts");
-const { claimNews, followsOf, messageFor } = await import("../lib/push-rules.ts");
+const { airedSince, claimNews, followsOf, messageFor } = await import("../lib/push-rules.ts");
 
 const raw = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
 const show = (id: number | string, more: Partial<ListEntry> = {}): ListEntry => ({ id, title: `Title ${id}`, cover: null, status: "CURRENT", progress: 0, score: 0, updatedAt: 1, ...more });
@@ -61,6 +61,18 @@ test("each episode is news once, and never what was out before the title was fol
   assert.deepEqual(claimNews(known, new Set(["1"]), [ep("1", 5)]), []);
   assert.deepEqual(claimNews(known, new Set(["1"]), [ep("1", 6), ep("1", 7), ep("2", 3)]), [ep("1", 7)]); // 2 was only just added
   assert.deepEqual(claimNews(known, new Set(["1", "2"]), [ep("1", 7), ep("1", 6), ep("2", 4)]), [ep("2", 4)]);
+});
+
+test("an episode from before the show was followed is never picked, however late it turns up", () => {
+  const now = 1_800_000_000_000;
+  const row = (mediaId: number, episode: number, hoursAgo: number) => ({ mediaId, episode, airingAt: (now - hoursAgo * 3600_000) / 1000 });
+  const since = { 1: now - 30 * 60_000, 2: now - 5 * 3600_000 };
+  assert.deepEqual(airedSince([row(1, 7, 24)], since, {}, now), []); // followed half an hour ago, only now in the answer
+  assert.deepEqual(airedSince([row(1, 8, 0.2), row(1, 7, 24), row(2, 3, 1), row(2, 4, -1), row(3, 1, 2)], since, {}, now), [["1", 8], ["2", 3]]);
+  assert.deepEqual(airedSince([row(2, 3, 1)], since, { 2: 3 }, now), []);
+  const old = Array.from({ length: 20 }, (_, i) => row(100 + i, 5, 1));
+  const followedNow = Object.fromEntries(old.map((r) => [r.mediaId, now]));
+  assert.deepEqual(airedSince([...old, row(2, 3, 2)], { ...since, ...followedNow }, {}, now), [["2", 3]]); // the old ones take no room
 });
 
 test("nobody is told about what they have watched, read, or seen on the site", () => {
