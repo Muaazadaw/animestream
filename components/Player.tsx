@@ -5,6 +5,7 @@ import type Plyr from "plyr";
 import "plyr/dist/plyr.css";
 import { useEffect, useRef, useState } from "react";
 import { setUpscaleMode, startAnime4K, UPSCALE_MODES, type UpscaleMode } from "@/lib/anime4k";
+import { BRIGHTNESS, setBrightness, useBrightness } from "@/lib/brightness";
 import { hlsBuffers, hlsLoading, perfTier } from "@/lib/device";
 import type { Stream } from "@/lib/sources/types";
 import { keepAudioLanguage } from "@/lib/audio-track";
@@ -133,6 +134,28 @@ function syncUpscaleMenu(root: HTMLElement | null | undefined, mode: UpscaleMode
   root.querySelectorAll<HTMLElement>(".a4k-pane [data-mode]").forEach((b) => b.setAttribute("aria-checked", String(b.dataset.mode === mode)));
 }
 
+/** A "Brightness" slider at the foot of Plyr's ⚙ menu, so it can be changed in fullscreen too. */
+function addBrightnessRow(root: HTMLElement) {
+  const home = root.querySelector<HTMLElement>('.plyr__menu__container [id$="-home"]');
+  if (!home || home.querySelector(".bright-row")) return;
+  const row = document.createElement("label");
+  row.className = "bright-row";
+  row.innerHTML =
+    `<span>Brightness<span class="bright-value"></span></span>` +
+    `<input type="range" min="${BRIGHTNESS.min}" max="${BRIGHTNESS.max}" step="${BRIGHTNESS.step}">`;
+  row.querySelector("input")!.addEventListener("input", (e) => setBrightness(Number((e.target as HTMLInputElement).value)));
+  home.appendChild(row);
+}
+
+function syncBrightnessRow(root: HTMLElement | null | undefined, value: number) {
+  const input = root?.querySelector<HTMLInputElement>(".bright-row input");
+  if (!root || !input) return;
+  input.value = String(value);
+  // Plyr fills its sliders up to --value.
+  input.style.setProperty("--value", `${((value - BRIGHTNESS.min) / (BRIGHTNESS.max - BRIGHTNESS.min)) * 100}%`);
+  root.querySelector(".bright-value")!.textContent = `${value}%`;
+}
+
 function hexToRgba(hex: string, alpha: number) {
   const n = parseInt(hex.replace("#", ""), 16);
   return `rgba(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255}, ${alpha})`;
@@ -173,6 +196,10 @@ export default function Player({
   const upscaleRef = useRef(upscale);
   upscaleRef.current = upscale;
   useEffect(() => syncUpscaleMenu(videoRef.current?.closest<HTMLElement>(".plyr"), upscale), [upscale]);
+  const brightness = useBrightness();
+  const brightnessRef = useRef(brightness);
+  brightnessRef.current = brightness;
+  useEffect(() => syncBrightnessRow(videoRef.current?.closest<HTMLElement>(".plyr"), brightness), [brightness]);
 
   const cb = useRef({ onProgress, onNext, autoSkip, autoplayNext, hasNext, stream });
   cb.current = { onProgress, onNext, autoSkip, autoplayNext, hasNext, stream };
@@ -360,6 +387,8 @@ export default function Player({
       if (root) {
         addUpscaleMenu(root);
         syncUpscaleMenu(root, upscaleRef.current);
+        addBrightnessRow(root);
+        syncBrightnessRow(root, brightnessRef.current);
       }
 
       video.addEventListener("loadedmetadata", resume, { once: true });

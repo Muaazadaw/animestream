@@ -141,6 +141,8 @@ function countActivity(title: SavedAnime, add: { e?: number; m?: number; c?: num
   month.c += add.c ?? 0;
   const t = (month.top[title.id] ??= { n: 0, title: title.title, cover: title.cover, manga: isManga(title) || undefined });
   t.n += 1;
+  const day = ((month.days ??= {})[String(new Date().getDate()).padStart(2, "0")] ??= {});
+  day[title.id] = (day[title.id] ?? 0) + 1;
   // Only the most-finished titles are kept (state.ts keeps 30 as well).
   const keep = Object.entries(month.top).sort((a, b) => b[1].n - a[1].n).slice(0, 30);
   month.top = Object.fromEntries(keep);

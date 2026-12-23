@@ -827,6 +827,7 @@ const SHORTCUTS: Record<string, [string, string][]> = {
     ["M", "Mute"],
     ["F", "Fullscreen"],
     ["C", "Subtitles on / off"],
+    ["Shift+↑ / Shift+↓", "Brighter / darker picture"],
   ],
 };
 

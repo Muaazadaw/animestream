@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-23",
+    items: [
+      "Mayoi Wrapped is new from top to bottom. Play your month as a story: tap through it, hold to pause, guess your most-watched title and end on a card made for a screenshot. The page below has a calendar you can tap day by day, your longest streak, your genres, the hours you watch at and what type of viewer you were.",
+      "Brightness for every player: in Plyr's settings menu, in the ⋮ menu under the player, or with Shift+↑ and Shift+↓. It's remembered on each device. On iPhone it doesn't reach full screen, which uses Apple's own player.",
+      "The account menu on phones can be dragged up and down by its handle, and no longer jumps around when you scroll.",
+      "Episodes you come back to load straight from where you stopped instead of from the start.",
+      "ArtPlayer is gone. If it was your player, you now have Plyr.",
+    ],
+  },
+  {
     date: "2026-12-20",
     items: [
       "Mayoi Wrapped (Account menu → Wrapped): your month in numbers, with the hours you watched, episodes, chapters read, what you finished and your most-watched titles. A new one is ready on the first of every month, with a notification, and counting starts from today.",

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { brightnessKey } from "@/lib/brightness";
 import type { Stream } from "@/lib/sources/types";
 import PlayerCover, { COVER_START, type CoverArt } from "./PlayerCover";
 
@@ -201,7 +202,7 @@ export default function EmbedPlayer(props: Props) {
             // A key pressed inside strm.cx's frame: it asks whether the page wants it.
             const skip = p.key === "Enter" && p.shiftKey === true;
             if (skip) skipAhead();
-            send("resolve-keydown", { id: p.id, consumed: skip });
+            send("resolve-keydown", { id: p.id, consumed: skip || (typeof p.key === "string" && brightnessKey({ key: p.key, shiftKey: p.shiftKey === true })) });
             break;
         }
       };

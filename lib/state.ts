@@ -135,6 +135,8 @@ export type MonthActivity = {
   c: number;
   /** The titles of the month by how much of each was finished, keyed by id. */
   top: Record<string, { n: number; title: string; cover: string | null; manga?: boolean }>;
+  /** Day of the month ("07") → title id → episodes or chapters finished that day. Missing in months from before days were counted. */
+  days?: Record<string, Record<string, number>>;
 };
 
 const TOP_KEPT = 30;
@@ -164,11 +166,18 @@ function mergeActivity(a: Record<string, MonthActivity> = {}, b: Record<string, 
     const y = b[month];
     const top: MonthActivity["top"] = { ...x?.top };
     for (const [id, t] of Object.entries(y?.top ?? {})) if (!top[id] || t.n > top[id].n) top[id] = t;
+    const days: NonNullable<MonthActivity["days"]> = {};
+    for (const known of [x?.days, y?.days]) {
+      for (const [day, ids] of Object.entries(known ?? {})) {
+        for (const [id, n] of Object.entries(ids)) (days[day] ??= {})[id] = Math.max(days[day]?.[id] ?? 0, n);
+      }
+    }
     out[month] = {
       e: Math.max(x?.e ?? 0, y?.e ?? 0),
       m: Math.max(x?.m ?? 0, y?.m ?? 0),
       c: Math.max(x?.c ?? 0, y?.c ?? 0),
       top: Object.fromEntries(Object.entries(top).sort((p, q) => q[1].n - p[1].n).slice(0, TOP_KEPT)),
+      ...(Object.keys(days).length ? { days } : {}),
     };
   }
   return Object.fromEntries(Object.entries(out).sort((p, q) => (p[0] < q[0] ? 1 : -1)).slice(0, MONTHS_KEPT));

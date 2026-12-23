@@ -45,14 +45,13 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
   const [state, setState] = useState<"loading" | "slow" | "busy" | "missing">("loading");
   const [attempt, setAttempt] = useState(0);
 
-  // The player's script (hls.js / Plyr / ArtPlayer) is the page's biggest download. Start it while
+  // The player's script (hls.js / Plyr) is the page's biggest download. Start it while
   // the shell is on screen and the servers are being asked, so it's usually already here when the
   // stream arrives — instead of making the viewer wait for it at that moment.
   useEffect(() => {
     const t = setTimeout(() => {
       const kind = getPlayerKind();
-      if (kind === "artplayer") void import("@/components/ArtPlayerView");
-      else if (kind === "strmcx") void import("@/components/EmbedPlayer");
+      if (kind === "strmcx") void import("@/components/EmbedPlayer");
       else void import("@/components/Player");
     }, 700);
     return () => clearTimeout(t);

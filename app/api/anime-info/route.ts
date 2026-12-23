@@ -35,6 +35,8 @@ export type AnimeInfo = {
   duration?: number | null;
   seasonYear: number | null;
   averageScore: number | null;
+  /** Missing in answers cached before it was asked for. */
+  genres?: string[] | null;
   nextAiringEpisode: { episode: number; airingAt: number } | null;
   relations: { edges: InfoRelation[] };
 };
@@ -70,7 +72,7 @@ export async function POST(req: Request) {
         `query ($ids: [Int], $from: Int, $to: Int) {
           media: Page(perPage: 50) {
             media(id_in: $ids) {
-              id ${TITLE} coverImage { large } bannerImage format countryOfOrigin status episodes duration seasonYear averageScore
+              id ${TITLE} coverImage { large } bannerImage format countryOfOrigin status episodes duration seasonYear averageScore genres
               nextAiringEpisode { episode airingAt }
               relations { edges { relationType node {
                 id type ${TITLE} coverImage { large } bannerImage format status season seasonYear startDate { year month day }

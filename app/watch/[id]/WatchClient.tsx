@@ -30,14 +30,14 @@ import {
   type MediaId,
 } from "@/lib/storage";
 
+import { BRIGHTNESS, brightnessKey, setBrightness, useBrightness } from "@/lib/brightness";
 import { followFullscreenOrientation } from "@/lib/orientation";
 import type { Season, WireProvider } from "@/lib/watch-data";
 
-// The three players carry hls.js / Plyr / ArtPlayer and are the page's heaviest scripts. Each is
+// The players carry hls.js / Plyr and are the page's heaviest scripts. Each is
 // fetched only when a stream is actually about to play (WatchGate starts the one the viewer picked
 // while the page's shell is on screen), so opening the page paints immediately.
 const Player = dynamic(() => import("@/components/Player"), { ssr: false, loading: PlayerPending });
-const ArtPlayerView = dynamic(() => import("@/components/ArtPlayerView"), { ssr: false, loading: PlayerPending });
 const EmbedPlayer = dynamic(() => import("@/components/EmbedPlayer"), { ssr: false, loading: PlayerPending });
 
 function PlayerPending() {
@@ -101,6 +101,15 @@ export default function WatchClient({ anime, related, recommendations, providers
   );
   const [synopsisOpen, setSynopsisOpen] = useState(false);
   const [upscale, setUpscale] = useState<UpscaleMode>("off");
+  const brightness = useBrightness();
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (/^(INPUT|TEXTAREA|SELECT)$/.test((e.target as HTMLElement | null)?.tagName ?? "") || e.ctrlKey || e.metaKey || e.altKey) return;
+      if (brightnessKey(e)) e.preventDefault();
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, []);
   const [playerKind, setPlayerKindState] = useState<PlayerKind>("plyr");
   useEffect(() => {
     const sync = () => setPlayerKindState(getPlayerKind());
@@ -572,20 +581,6 @@ export default function WatchClient({ anime, related, recommendations, providers
                 onNext={() => next && setEp(next.number)}
                 onProgress={saveHere}
               />
-            ) : playerKind === "artplayer" ? (
-              <ArtPlayerView
-                stream={playing ?? stream}
-                poster={spoilerSafe ? coverArt ?? undefined : currentMeta?.image ?? current?.thumbnail ?? coverArt ?? undefined}
-                startAt={startAt}
-                autoSkip={prefs.autoSkip}
-                autoplayNext={prefs.autoplay}
-                autoStart={spoilerSafe ? false : prefs.autoStart}
-                cover={spoilerSafe ? { image: coverArt, logo: art.logo, title: anime.title } : null}
-                hasNext={!!next}
-                onNext={() => next && setEp(next.number)}
-                upscale={upscale}
-                onProgress={saveHere}
-              />
             ) : (
               <Player
                 stream={playing ?? stream}
@@ -793,6 +788,25 @@ export default function WatchClient({ anime, related, recommendations, providers
                         onChange={(e) => updatePrefs({ hideSpoilers: e.target.checked })}
                       />
                     </label>
+                    <div className="menu__range">
+                      <label htmlFor="brightness">Brightness</label>
+                      {brightness === BRIGHTNESS.normal ? (
+                        <span>{brightness}%</span>
+                      ) : (
+                        <button type="button" className="link-btn" onClick={() => setBrightness(BRIGHTNESS.normal)} title="Back to 100%">
+                          {brightness}% · Reset
+                        </button>
+                      )}
+                      <input
+                        id="brightness"
+                        type="range"
+                        min={BRIGHTNESS.min}
+                        max={BRIGHTNESS.max}
+                        step={BRIGHTNESS.step}
+                        value={brightness}
+                        onChange={(e) => setBrightness(Number(e.target.value))}
+                      />
+                    </div>
                   </>
                 )}
               </Menu>

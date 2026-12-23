@@ -2,11 +2,10 @@
 
 // Which video player the watch page uses. Remembered per browser.
 
-export type PlayerKind = "plyr" | "artplayer" | "strmcx";
+export type PlayerKind = "plyr" | "strmcx";
 
 export const PLAYERS: { id: PlayerKind; label: string }[] = [
   { id: "plyr", label: "Plyr" },
-  { id: "artplayer", label: "ArtPlayer" },
   // strm.cx's embeddable player, in an iframe, given whichever server's stream is playing.
   { id: "strmcx", label: "strm.cx" },
 ];
