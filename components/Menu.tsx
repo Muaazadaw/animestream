@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 
 type Props = {
   label: React.ReactNode;
+  /** What the button is called when its label is only an icon. */
+  name?: string;
   heading?: string;
   /** Open upwards (for controls near the bottom of the screen). */
   up?: boolean;
@@ -14,7 +16,7 @@ type Props = {
   children: (close: () => void) => React.ReactNode;
 };
 
-export default function Menu({ label, heading, up, align = "left", className = "", children }: Props) {
+export default function Menu({ label, name, heading, up, align = "left", className = "", children }: Props) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
 
@@ -34,7 +36,7 @@ export default function Menu({ label, heading, up, align = "left", className = "
 
   return (
     <div className={`menu ${className}`} ref={ref}>
-      <button className={`menu__btn ${open ? "is-open" : ""}`} onClick={() => setOpen((o) => !o)} aria-expanded={open}>
+      <button className={`menu__btn ${open ? "is-open" : ""}`} onClick={() => setOpen((o) => !o)} aria-expanded={open} aria-label={name}>
         {label}
       </button>
       {open ? (

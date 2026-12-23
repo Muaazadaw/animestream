@@ -35,6 +35,10 @@ export type HistoryEntry = SavedAnime & {
   time: number;
   duration: number;
   updatedAt: number;
+  /** ms when the episode after this one airs: 0 when it's out, null when there is none and no date for one. Missing on older entries. */
+  nextAt?: number | null;
+  /** Only on what Continue Watching offers (never stored): the next episode, not started yet. */
+  isNext?: boolean;
 };
 
 export type WatchlistEntry = SavedAnime & { addedAt?: number };
@@ -153,7 +157,13 @@ export type LibraryState = {
   /** Notification id → time marked read (positive) or marked unread again (negative). */
   seen: Record<string, number>;
   /** Deletions, so a removal on one device isn't undone by another: id → time. */
-  removed: { history: Record<string, number>; watchlist: Record<string, number>; lists?: Record<string, number> };
+  removed: {
+    history: Record<string, number>;
+    watchlist: Record<string, number>;
+    lists?: Record<string, number>;
+    /** When all history was last cleared: playback positions from before then are gone on every device. */
+    clearedAt?: number;
+  };
   /** Month ("YYYY-MM") → counts; missing in libraries saved before Wrapped existed. */
   activity?: Record<string, MonthActivity>;
 };
@@ -210,8 +220,54 @@ function maxMap(a: Record<string, number> = {}, b: Record<string, number> = {}) 
   return out;
 }
 
+/** How far through an episode counts as finished: from here on it's the credits. */
+const FINISHED = 0.9;
+
+/**
+ * What Continue Watching offers for a show: the episode as it was left, or the next one once that is finished.
+ * Null when there is nothing to go on with: the show is over, or its next episode isn't out yet.
+ * An older entry doesn't say whether there is a next one, so it stays as it is until something is watched again.
+ */
+export function upNext(h: HistoryEntry, position: (episode: number) => Position | null, now = Date.now()): HistoryEntry | null {
+  if (!h.duration || h.time / h.duration < FINISHED) return h;
+  if (h.episodes && h.episode >= h.episodes) return null;
+  if (h.nextAt === undefined) return h;
+  if (h.nextAt === null || h.nextAt > now) return null;
+  const at = position(h.episode + 1);
+  const started = at && at.d && at.t / at.d < FINISHED;
+  return { ...h, episode: h.episode + 1, time: started ? at.t : 0, duration: started ? at.d : 0, isNext: !started };
+}
+
+/** Only what changed after `since` (ms): a small document mergeState folds into the full one. */
+export function changedSince(s: LibraryState, since: number): Partial<LibraryState> {
+  const pick = <T>(all: Record<string, T> | undefined, time: (x: T) => number | undefined) =>
+    Object.fromEntries(Object.entries(all ?? {}).filter(([, x]) => (time(x) ?? 0) > since));
+  const self = (t: number) => Math.abs(t);
+  // Months carry no time: this month's (and, around midnight on the 1st, last month's).
+  const month = new Date(since - 86_400_000).toISOString().slice(0, 7);
+  return {
+    history: s.history.filter((h) => h.updatedAt > since),
+    watchlist: s.watchlist.filter((w) => (w.addedAt ?? 0) > since),
+    positions: pick(s.positions, (p) => p.u),
+    lists: pick(s.lists, (l) => l.updatedAt),
+    favorites: pick(s.favorites, (f) => f.updatedAt),
+    customLists: pick(s.customLists, (c) => c.updatedAt),
+    ...(s.profile.updatedAt > since ? { profile: s.profile } : {}),
+    seen: pick(s.seen, self),
+    removed: {
+      history: pick(s.removed.history, self),
+      watchlist: pick(s.removed.watchlist, self),
+      lists: pick(s.removed.lists, self),
+      ...(s.removed.clearedAt ? { clearedAt: s.removed.clearedAt } : {}),
+    },
+    activity: Object.fromEntries(Object.entries(s.activity ?? {}).filter(([k]) => k >= month)),
+  };
+}
+
 export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): LibraryState {
+  const clearedAt = Math.max(Number(a.removed?.clearedAt) || 0, Number(b.removed?.clearedAt) || 0);
   const removed = {
+    ...(clearedAt ? { clearedAt } : {}),
     history: maxMap(a.removed?.history, b.removed?.history),
     watchlist: maxMap(a.removed?.watchlist, b.removed?.watchlist),
     lists: maxMap(a.removed?.lists, b.removed?.lists),
@@ -229,6 +285,7 @@ export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): 
 
   const positions: Record<string, Position> = { ...a.positions };
   for (const [k, p] of Object.entries(b.positions ?? {})) positions[k] = newer(positions[k], p, (x) => x.u ?? 0)!;
+  if (clearedAt) for (const [k, p] of Object.entries(positions)) if ((p.u ?? 0) <= clearedAt) delete positions[k];
 
   const lists: Record<string, ListEntry> = { ...a.lists };
   for (const [k, l] of Object.entries(b.lists ?? {})) lists[k] = newer(lists[k], l, (x) => x.updatedAt)!;

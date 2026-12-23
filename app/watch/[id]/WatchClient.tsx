@@ -16,6 +16,7 @@ import LogoFill from "@/components/LogoFill";
 import { COVER_START } from "@/components/PlayerCover";
 import { SHELL_FILL } from "@/components/ShellFill";
 import {
+  continueFrom,
   getHistory,
   getLists,
   getPosition,
@@ -57,6 +58,8 @@ type Props = {
   related: SideMedia[];
   recommendations: SideMedia[];
   providers: WireProvider[];
+  /** Some servers are still answering: their episodes are added shortly. */
+  moreComing: boolean;
   meta: Record<number, EpisodeMeta>;
   /** The show's wide backdrop and English title logo (TMDB / TVDB), for the loading screen and spoiler cover. */
   art: { backdrop: string | null; logo: string | null };
@@ -73,6 +76,12 @@ const STREAM_WAIT_MS = 16_000;
 const START_WAIT_MS = 15_000;
 /** Servers that are slow to start but play fine once going (Reanime's proxy builds playlists slowly). */
 const SLOW_START_MS: Record<string, number> = { reanime: 35_000, "reanime-hsub": 35_000 };
+/** With no other server left to try, a slow one gets longer before the page gives up on it. */
+const LAST_START_WAIT_MS = 45_000;
+/** From this far into an episode the next one's stream is looked up, so it starts without that wait. */
+const LOOK_AHEAD_AT = 0.8;
+/** How long a stream looked up ahead can still be used (its links expire). */
+const AHEAD_KEPT_MS = 10 * 60_000;
 /** Anything shorter than this is a host's placeholder clip, not an episode. */
 const PLACEHOLDER_MAX_S = 30;
 
@@ -84,7 +93,7 @@ function formatDate(d?: string) {
     : date.toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 
-export default function WatchClient({ anime, related, recommendations, providers: wire, meta, art, seasons, initialEp, initialSource, initialAudio }: Props) {
+export default function WatchClient({ anime, related, recommendations, providers: wire, moreComing, meta, art, seasons, initialEp, initialSource, initialAudio }: Props) {
   const providers = useMemo<ProviderEpisodes[]>(
     () =>
       wire.map((p) => {
@@ -139,6 +148,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   const streamEp = useRef<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // The next episode's stream, looked up while this one is ending.
+  const ahead = useRef<{ url: string; at: number; data: Promise<Stream | null> } | null>(null);
+  const streamUrl = (n: number) => `/api/stream?id=${anime.id}&ep=${n}&source=${encodeURIComponent(sourceId)}&audio=${audio}`;
   const [prefs, setPrefsState] = useState({ autoplay: true, autoStart: true, autoSkip: false, hideSpoilers: true, hideComments: false });
   // The show's backdrop (never an episode still) for the loading screen and the spoiler cover.
   const coverArt = art.backdrop ?? anime.banner;
@@ -159,9 +171,19 @@ export default function WatchClient({ anime, related, recommendations, providers
   const episodes = provider.episodes;
   const idx = episodes.findIndex((e) => e.number === ep);
   const current = episodes[idx];
-  const prev = idx > 0 ? episodes[idx - 1] : null;
-  const next = idx >= 0 && idx < episodes.length - 1 ? episodes[idx + 1] : null;
+  // Not `current` itself: that is a new object when a late server is added, which must not restart the video.
+  const listed = !!current;
   const hasAudio = (p: ProviderEpisodes, a: Audio) => p.audio.includes(a);
+  // For an episode that isn't out yet: the newest one before it that any server has.
+  const newest = Math.max(...providers.filter((p) => hasAudio(p, audio)).flatMap((p) => p.episodes.map((e) => e.number)).filter((n) => n < ep));
+  const prev = idx > 0 ? episodes[idx - 1] : idx < 0 && newest > 0 ? { number: newest } : null;
+  // The next one here, or on another server when this one stops short (the page then moves to that server).
+  const next =
+    idx >= 0 && idx < episodes.length - 1
+      ? episodes[idx + 1]
+      : providers.some((p) => hasAudio(p, audio) && p.episodes.some((e) => e.number === ep + 1))
+        ? { number: ep + 1 }
+        : null;
   // Dub is greyed out until some server has this episode dubbed; it lights up when one does.
   const dubAnywhere = providers.some((p) => hasAudio(p, "dub") && p.episodes.some((e) => e.number === ep && (e.dub || !hasAudio(p, "sub"))));
   // For the show card: how many episodes are out subbed / dubbed across the servers.
@@ -185,7 +207,9 @@ export default function WatchClient({ anime, related, recommendations, providers
     }
     if (!initialEp) {
       const h = getHistory().find((x) => x.id === anime.id);
-      if (h) setEp(h.episode);
+      const on = h && continueFrom(h)?.episode;
+      // A finished episode carries on with the next one, once a server has it.
+      if (h) setEp(on && providers.some((p) => p.episodes.some((e) => e.number === on)) ? on : h.episode);
     }
     if (p.episodeLayout === "grid" || (p.episodeLayout === "auto" && providers[0].episodes.length > CHUNK)) setView("grid");
     setMounted(true);
@@ -199,10 +223,12 @@ export default function WatchClient({ anime, related, recommendations, providers
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Keep the selected episode inside the current server's list.
+  // A number before the first episode opens the first one. One that is merely missing here is on another server,
+  // or not out yet: both are handled where servers are switched below.
   useEffect(() => {
-    if (episodes.length && !episodes.some((e) => e.number === ep)) setEp(episodes[0].number);
-  }, [episodes, ep]);
+    const first = Math.min(...providers.flatMap((p) => p.episodes.map((e) => e.number)));
+    if (ep < first && Number.isFinite(first)) setEp(first);
+  }, [providers, ep]);
 
   // Keep the visible episode range on the current episode.
   useEffect(() => {
@@ -306,32 +332,47 @@ export default function WatchClient({ anime, related, recommendations, providers
     return () => clearTimeout(t);
   }, [switchNote]);
 
-  /** Moves to the next untried server below this one for this episode. False if there's none left. */
-  function failOver(why: string): boolean {
-    tried.current.add(sourceId);
-    setFailedIds((f) => (f.includes(sourceId) ? f : [...f, sourceId]));
+  /** The next untried server below this one that has this episode. */
+  function nextServer(): ProviderEpisodes | undefined {
     const at = providers.findIndex((p) => p.id === sourceId);
     const below = [...providers.slice(at + 1), ...providers.slice(0, Math.max(at, 0))];
     // Servers in other languages ("AnimeSaturn (ITA)") only once every English one has failed.
     const foreign = (p: ProviderEpisodes) => /\((?:ESP|ITA)\)/.test(p.name);
     const order = [...below.filter((p) => !foreign(p)), ...below.filter(foreign)];
-    const alt = order.find((p) => !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
+    return order.find((p) => p.id !== sourceId && !tried.current.has(p.id) && hasAudio(p, audio) && p.episodes.some((e) => e.number === ep));
+  }
+
+  /** Moves to that server. False if there's none left. */
+  function failOver(why: string): boolean {
+    tried.current.add(sourceId);
+    setFailedIds((f) => (f.includes(sourceId) ? f : [...f, sourceId]));
+    const alt = nextServer();
     if (!alt) return false;
     setSwitchNote(`${provider.name} ${why}, so it switched to ${alt.name}.`);
     setSourceId(alt.id);
     return true;
   }
 
+  /** No server left: put the message and its "Try again" button where the player was. */
+  function giveUp(message: string) {
+    setStream(null);
+    setLoading(false);
+    setError(message);
+  }
+
   // The chosen server doesn't list this episode (its list came back empty or short this time):
   // move on to one that does, rather than wait for a stream that will never be asked for.
   useEffect(() => {
     if (!mounted || current) return;
-    if (!failOver("doesn't have this episode")) {
-      setLoading(false);
-      setError("No server has this episode yet.");
+    if (failOver("doesn't have this episode")) return;
+    giveUp(NOT_OUT_YET);
+    // Some servers haven't answered yet, and this runs again when they do: keep loading until then.
+    if (moreComing) {
+      setError(null);
+      setLoading(true);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mounted, current, sourceId, ep]);
+  }, [mounted, current, sourceId, ep, providers, moreComing]);
 
   // Watch the player: no picture within 15 s, a player error, a clip far too short to be an
   // episode (some hosts answer with a few-second "watch it on our site" video), or 20 s of
@@ -348,7 +389,7 @@ export default function WatchClient({ anime, related, recommendations, providers
       if (Number.isFinite(duration) && duration > 0 && duration < PLACEHOLDER_MAX_S && anime.format !== "TV_SHORT") {
         clearInterval(timer);
         video?.pause();
-        if (!failOver("played a placeholder instead of the episode")) setError("This server only has a placeholder for this episode.");
+        if (!failOver("played a placeholder instead of the episode")) giveUp(NOT_OUT_YET);
         return;
       }
       // Metadata is enough to know the stream works: a player waiting behind its cover has no picture yet.
@@ -359,9 +400,10 @@ export default function WatchClient({ anime, related, recommendations, providers
         // Landed on a working server after a switch: start here next time.
         if (tried.current.size && !manual.current) setPrefs({ sourceFor: { ...getPrefs().sourceFor, [anime.id]: sourceId } });
       }
-      if (failed || (!ok && Date.now() - started > (SLOW_START_MS[sourceId] ?? START_WAIT_MS))) {
+      const patience = Math.max(SLOW_START_MS[sourceId] ?? START_WAIT_MS, nextServer() ? 0 : LAST_START_WAIT_MS);
+      if (failed || (!ok && Date.now() - started > patience)) {
         clearInterval(timer);
-        failOver(failed ? "couldn't play this episode" : "wasn't loading");
+        if (!failOver(failed ? "couldn't play this episode" : "wasn't loading")) giveUp("This episode wouldn't play. Every server for it has been tried.");
         return;
       }
       if (ok && video && !video.paused && video.readyState < 3) {
@@ -378,29 +420,38 @@ export default function WatchClient({ anime, related, recommendations, providers
 
   // Load the stream whenever episode, server or audio changes.
   useEffect(() => {
-    if (!mounted || !current) return;
+    if (!mounted || !listed) return;
     const url = `/watch/${anime.id}?ep=${ep}&source=${sourceId}${audio === "dub" ? "&audio=dub" : ""}`;
     window.history.replaceState(window.history.state, "", url);
 
     const ctrl = new AbortController();
     let slow = false;
+    let left = false; // this episode or server was moved on from
     const timer = setTimeout(() => ((slow = true), ctrl.abort()), STREAM_WAIT_MS);
     setLoading(true);
     setError(null);
     streamEp.current = null;
     setStream(null);
     setStartAt(resumePoint(anime.id, ep));
-    fetch(`/api/stream?id=${anime.id}&ep=${ep}&source=${encodeURIComponent(sourceId)}&audio=${audio}`, {
-      signal: ctrl.signal,
-    })
-      .then(async (r) => {
+    const ask = streamUrl(ep);
+    const early = ahead.current?.url === ask && Date.now() - ahead.current.at < AHEAD_KEPT_MS ? ahead.current.data : null;
+    ahead.current = null; // once only: "Try again" must really ask again
+    Promise.resolve(early)
+      .then(async (found) => {
+        if (found) return found;
+        const r = await fetch(ask, { signal: ctrl.signal });
         const data = await r.json().catch(() => ({}));
         if (!r.ok) throw new Error(data.error ?? "Could not load stream");
+        return data as Stream;
+      })
+      .then((data) => {
+        if (left) return;
         streamEp.current = ep;
-        setStream({ ...(data as Stream), captionsOff: audio === "dub" });
+        setStream({ ...data, captionsOff: audio === "dub" });
+        setLoading(false);
       })
       .catch((e: Error) => {
-        if (e.name === "AbortError" && !slow) return; // left this episode or server
+        if (left) return;
         const message = slow ? "This server took too long to answer" : e.name === "TypeError" ? "Couldn't reach the server" : e.message;
         // "Not available" and "No dub on this server" mean the episode or audio isn't there, not that the server is down.
         if (!slow && !/not available|^No (sub|dub) on this server/i.test(e.message)) brokenSeen.current = true;
@@ -411,20 +462,18 @@ export default function WatchClient({ anime, related, recommendations, providers
               ? `${message}. Every server for this episode has been tried.`
               : audio === "dub"
                 ? "No server has the dub of this episode yet. Dubs can show up a few hours after they air."
-                : "No server has this episode yet. New episodes can take a few hours to show up, so try again later.",
+                : NOT_OUT_YET,
           );
           setLoading(false);
         }
       })
-      .then(() => {
-        clearTimeout(timer);
-        if (!ctrl.signal.aborted) setLoading(false);
-      });
+      .finally(() => clearTimeout(timer));
     return () => {
+      left = true;
       clearTimeout(timer);
       ctrl.abort();
     };
-  }, [mounted, anime.id, ep, sourceId, audio, current, attempt]);
+  }, [mounted, anime.id, ep, sourceId, audio, listed, attempt]);
 
   useEffect(() => {
     if (!loading) return;
@@ -466,6 +515,14 @@ export default function WatchClient({ anime, related, recommendations, providers
   // Saves this episode's position, only from the video that belongs to it (see streamEp).
   function saveHere(time: number, duration: number) {
     if (streamEp.current !== ep) return;
+    if (next && next === episodes[idx + 1] && !ahead.current && time / duration > LOOK_AHEAD_AT) {
+      const url = streamUrl(next.number);
+      const data = fetch(url, { signal: AbortSignal.timeout(STREAM_WAIT_MS) }).then((r) => (r.ok ? (r.json() as Promise<Stream>) : null), () => null);
+      ahead.current = { url, at: Date.now(), data };
+    }
+    // Out: a server has it, or it aired and the servers are only behind.
+    const airing = anime.nextAiring;
+    const nextAt = next || (airing && airing.episode > ep + 1) ? 0 : airing?.episode === ep + 1 ? airing.airingAt * 1000 : null;
     saveProgress({
       id: anime.id,
       title: anime.title,
@@ -476,6 +533,8 @@ export default function WatchClient({ anime, related, recommendations, providers
       episode: ep,
       time,
       duration,
+      // Continue Watching moves on to the next episode once it's out.
+      nextAt,
     });
   }
 
@@ -605,9 +664,15 @@ export default function WatchClient({ anime, related, recommendations, providers
                 <div className="player__error">
                   {error}
                   <div>
-                    <button className="btn btn--sm" onClick={() => setAttempt((n) => n + 1)}>
+                    {/* An episode no server lists: only loading the page again asks them for newer lists. */}
+                    <button className="btn btn--sm" onClick={() => (current ? setAttempt((n) => n + 1) : window.location.reload())}>
                       Try again
                     </button>
+                    {!current && prev ? (
+                      <button className="btn btn--sm" onClick={() => setEp(prev.number)}>
+                        Watch episode {prev.number}
+                      </button>
+                    ) : null}
                     {audio === "dub" ? (
                       <button className="btn btn--sm" onClick={() => pickAudio("sub")}>
                         Watch the sub instead
@@ -769,7 +834,7 @@ export default function WatchClient({ anime, related, recommendations, providers
                 </Menu>
               ) : null}
 
-              <Menu up align="right" heading="Playback" label={<Icon name="dots" />} className="menu--icon watch__more">
+              <Menu up align="right" heading="Playback" name="Playback settings" label={<Icon name="dots" />} className="menu--icon watch__more">
                 {() => (
                   <>
                     <label className="menu__toggle">
@@ -875,7 +940,7 @@ export default function WatchClient({ anime, related, recommendations, providers
             <div className="episodes__head">
               <h2 title={anime.title}>{anime.title}</h2>
               <span className="muted episodes__count">
-                {idx + 1}/{episodes.length}
+                {idx >= 0 ? idx + 1 : "–"}/{episodes.length}
               </span>
               <button className="icon-btn icon-btn--ghost" onClick={() => setDesc((d) => !d)} title="Reverse order">
                 <Icon name="sort" />
@@ -1014,6 +1079,8 @@ export default function WatchClient({ anime, related, recommendations, providers
     </div>
   );
 }
+
+const NOT_OUT_YET = "No server has this episode yet. New episodes can take a few hours to show up, so try again later.";
 
 /** Where to carry on in an episode; one that was watched to the end starts over. */
 function resumePoint(id: MediaId, ep: number): number | undefined {

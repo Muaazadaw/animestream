@@ -1,7 +1,7 @@
 // node --test tests/   (Node 22.6+ strips the types itself)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { emptyState, mergeState } from "../lib/state.ts";
+import { changedSince, emptyState, mergeState, upNext } from "../lib/state.ts";
 
 const entry = (id: number, progress: number, updatedAt: number) =>
   ({ id, title: "x", cover: null, status: "CURRENT", progress, score: 0, updatedAt }) as never;
@@ -34,4 +34,54 @@ test("a month's counts merge to the larger of each number, and old libraries wit
   assert.equal(m["2026-12"].e, 1);
   const { activity: _gone, ...old } = emptyState();
   assert.deepEqual(mergeState(old, old).activity, {});
+});
+
+test("clearing the history also clears the positions the account still has, but not later ones", () => {
+  const account = { ...emptyState(), positions: { "1:1": { t: 5, d: 10, u: 100 }, "1:2": { t: 5, d: 10 }, "1:3": { t: 5, d: 10, u: 300 } } };
+  const device = { ...emptyState(), removed: { history: {}, watchlist: {}, lists: {}, clearedAt: 200 } };
+  const merged = mergeState(account, device);
+  assert.deepEqual(Object.keys(merged.positions), ["1:3"]);
+  // Another device still sends its old positions: they stay gone.
+  assert.deepEqual(Object.keys(mergeState(merged, account).positions), ["1:3"]);
+  assert.equal(mergeState(merged, account).removed.clearedAt, 200);
+});
+
+const watched = (over: object) => ({ id: 1, title: "x", cover: null, episodes: 12, episode: 5, time: 1400, duration: 1420, updatedAt: 1, nextAt: 0, ...over }) as never;
+const none = () => null;
+
+test("Continue Watching: an unfinished episode stays, a finished one becomes the next", () => {
+  assert.equal(upNext(watched({ time: 600 }), none)?.episode, 5);
+  const next = upNext(watched({}), none);
+  assert.deepEqual([next?.episode, next?.time, next?.duration], [6, 0, 0]);
+  // The next one was already started, or was watched before and starts over.
+  assert.equal(upNext(watched({}), () => ({ t: 300, d: 1420 }))?.time, 300);
+  assert.equal(upNext(watched({}), () => ({ t: 1400, d: 1420 }))?.time, 0);
+});
+
+test("Continue Watching: a finished show, and one whose next episode isn't out, are left out", () => {
+  assert.equal(upNext(watched({ episode: 12 }), none), null);
+  assert.equal(upNext(watched({ nextAt: 2000 }), none, 1000), null);
+  assert.equal(upNext(watched({ nextAt: 2000 }), none, 3000)?.episode, 6);
+  assert.equal(upNext(watched({ nextAt: null }), none), null);
+  // Saved before entries said so: left as it was, never an episode that may not exist.
+  assert.equal(upNext(watched({ nextAt: undefined }), none)?.episode, 5);
+  assert.equal(upNext(watched({ nextAt: undefined, episode: 12 }), none), null);
+  // Players that never told a length: nothing says it was finished.
+  assert.equal(upNext(watched({ time: 0, duration: 0 }), none)?.episode, 5);
+});
+
+test("the last sync before a page closes sends only what is new, and merging it gives the same library", () => {
+  const old = { ...emptyState(), lists: { "1": entry(1, 3, 100), "2": entry(2, 1, 100) }, positions: { "1:1": { t: 5, d: 10, u: 100 } }, seen: { a: -100 } };
+  const now = {
+    ...old,
+    lists: { ...old.lists, "2": entry(2, 2, 900) },
+    positions: { ...old.positions, "2:2": { t: 7, d: 10, u: 900 } },
+    seen: { a: -100, b: -900 },
+    profile: { updatedAt: 900 },
+    removed: { history: { "7": 900, "8": 100 }, watchlist: {}, lists: {} },
+  };
+  const sent = changedSince(now, 500);
+  assert.deepEqual([Object.keys(sent.lists!), Object.keys(sent.positions!), Object.keys(sent.seen!), Object.keys(sent.removed!.history)], [["2"], ["2:2"], ["b"], ["7"]]);
+  assert.deepEqual(mergeState(mergeState(emptyState(), old), sent).lists, now.lists);
+  assert.deepEqual(changedSince(old, 500).profile, undefined);
 });

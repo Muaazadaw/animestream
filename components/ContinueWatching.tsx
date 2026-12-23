@@ -1,8 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
-import { getHistory, removeHistory, STORAGE_EVENT, type HistoryEntry } from "@/lib/storage";
+import { useEffect, useMemo, useState } from "react";
+import { continueFrom, getHistory, removeHistory, STORAGE_EVENT, type HistoryEntry } from "@/lib/storage";
 import { usePrefs } from "@/lib/use-prefs";
 import Row from "./Row";
 
@@ -15,6 +15,12 @@ export function useHistory() {
     return () => window.removeEventListener(STORAGE_EVENT, sync);
   }, []);
   return items;
+}
+
+/** What there is to go on with: each show's episode as it was left, or its next one. Finished shows aren't in it. */
+export function useContinue() {
+  const history = useHistory();
+  return useMemo(() => history.map((h) => continueFrom(h)).filter((h): h is HistoryEntry => !!h), [history]);
 }
 
 // AniList banners for shows watched before banners were saved with progress, looked up once
@@ -103,13 +109,15 @@ export function HistoryCard({ h, banner }: { h: HistoryEntry; banner?: string | 
         </button>
       </div>
       <div className="card__title">{h.title}</div>
-      <div className="card__meta">Episode {h.episode}</div>
+      <div className="card__meta">
+        {h.isNext ? "Up next · " : ""}Episode {h.episode}
+      </div>
     </div>
   );
 }
 
 export default function ContinueWatching() {
-  const items = useHistory();
+  const items = useContinue();
   const banners = useBanners(items);
   const show = usePrefs()?.homeHistory ?? true;
   if (items.length === 0 || !show) return null;

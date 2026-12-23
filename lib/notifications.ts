@@ -48,8 +48,11 @@ function firstSeen(id: string, now: number): number {
 }
 
 const EMPTY_INFO: AnimeInfoResponse = { media: {}, aired: [] };
-const CACHE_KEY = "as:anime-info";
+const CACHE_KEY = "as:anime-info:v2";
 const CACHE_MS = 10 * 60 * 1000;
+/** Answers kept per tab: the bell, My List and History each ask about their own set of shows. */
+const CACHE_KEPT = 4;
+const asking = new Map<string, Promise<AnimeInfoResponse>>();
 
 /** Which shows to ask about, most relevant first. */
 function trackedIds(s: LibraryState) {
@@ -67,12 +70,29 @@ function trackedIds(s: LibraryState) {
   return { watching: new Set([...watching, ...recent]), planning: new Set(planning), all: [...new Set([...watching, ...recent, ...planning, ...completed])] };
 }
 
-export async function fetchAnimeInfo(ids: number[]): Promise<AnimeInfoResponse> {
-  const key = ids.slice().sort((a, b) => a - b).join(",");
+type SavedInfo = { key: string; at: number; data: AnimeInfoResponse };
+
+function savedInfo(): SavedInfo[] {
   try {
-    const cached = JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? "null") as { key: string; at: number; data: AnimeInfoResponse } | null;
-    if (cached && cached.key === key && Date.now() - cached.at < CACHE_MS) return cached.data;
-  } catch {}
+    return (JSON.parse(sessionStorage.getItem(CACHE_KEY) ?? "[]") as SavedInfo[]).filter((c) => Date.now() - c.at < CACHE_MS);
+  } catch {
+    return [];
+  }
+}
+
+export function fetchAnimeInfo(ids: number[]): Promise<AnimeInfoResponse> {
+  const key = ids.slice().sort((a, b) => a - b).join(",");
+  const saved = savedInfo().find((c) => c.key === key);
+  if (saved) return Promise.resolve(saved.data);
+  let job = asking.get(key);
+  if (!job) {
+    job = askAnimeInfo(key, ids).finally(() => asking.delete(key));
+    asking.set(key, job);
+  }
+  return job;
+}
+
+async function askAnimeInfo(key: string, ids: number[]): Promise<AnimeInfoResponse> {
   const r = await fetch("/api/anime-info", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -81,7 +101,7 @@ export async function fetchAnimeInfo(ids: number[]): Promise<AnimeInfoResponse> 
   if (!r.ok) throw new Error("Could not load anime info");
   const data = (await r.json()) as AnimeInfoResponse;
   try {
-    sessionStorage.setItem(CACHE_KEY, JSON.stringify({ key, at: Date.now(), data }));
+    sessionStorage.setItem(CACHE_KEY, JSON.stringify([{ key, at: Date.now(), data }, ...savedInfo().filter((c) => c.key !== key)].slice(0, CACHE_KEPT)));
   } catch {}
   return data;
 }

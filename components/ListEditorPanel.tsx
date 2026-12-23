@@ -2,14 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { isManga, type ListStatus, type SavedAnime } from "@/lib/state";
-import { getCustomLists, getLists, isFavorite, setListEntry, setListStatus, toggleFavorite, toggleInCustomList, type CustomList } from "@/lib/storage";
+import { dayKey, getCustomLists, getLists, isFavorite, setListEntry, setListStatus, toggleFavorite, toggleInCustomList, type CustomList } from "@/lib/storage";
 import { DateField, StatusField } from "./ListEditorFields";
 import { Icon } from "./Menu";
 import { LiquidHeart } from "./Motion";
 
 type Item = SavedAnime & { banner?: string | null };
 
-const today = () => new Date().toISOString().slice(0, 10);
+const today = () => dayKey();
 
 /**
  * The editor itself, loaded when an entry is actually opened (see ListEditor): status, progress,

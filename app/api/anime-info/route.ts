@@ -48,11 +48,6 @@ export type AnimeInfoResponse = { media: Record<number, AnimeInfo>; aired: Aired
 const MAX_IDS = 300;
 const TITLE = "title { romaji english native userPreferred }";
 
-async function anilist<T>(query: string, variables: Record<string, unknown>): Promise<T> {
-  // Cached per query for 15 minutes (variables are rounded, so keys stay stable).
-  return anilistQuery<T>({ query, variables }, { ttl: 900 });
-}
-
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => ({}))) as { ids?: unknown };
   const ids = [...new Set((Array.isArray(body.ids) ? body.ids : []).map(Number).filter((n) => Number.isInteger(n) && n > 0))]
@@ -60,16 +55,15 @@ export async function POST(req: Request) {
   if (!ids.length) return NextResponse.json({ media: {}, aired: [] } satisfies AnimeInfoResponse);
 
   const now = Math.floor(Date.now() / 1000);
-  // Round the window so the cache key stays stable for a while.
   const to = Math.ceil(now / 900) * 900;
   const from = to - 7 * 86400;
 
   const out: AnimeInfoResponse = { media: {}, aired: [] };
-  try {
-    for (let i = 0; i < ids.length; i += 50) {
-      const chunk = ids.slice(i, i + 50).sort((a, b) => a - b);
-      const data = await anilist<{ media: { media: AnimeInfo[] }; aired: { airingSchedules: AiredEpisode[] } }>(
-        `query ($ids: [Int], $from: Int, $to: Int) {
+  const chunks = Array.from({ length: Math.ceil(ids.length / 50) }, (_, i) => ids.slice(i * 50, i * 50 + 50).sort((a, b) => a - b));
+  const answers = await Promise.allSettled(
+    chunks.map((chunk) =>
+      anilistQuery<{ media: { media: AnimeInfo[] }; aired: { airingSchedules: AiredEpisode[] } }>({
+        query: `query ($ids: [Int], $from: Int, $to: Int) {
           media: Page(perPage: 50) {
             media(id_in: $ids) {
               id ${TITLE} coverImage { large } bannerImage format countryOfOrigin status episodes duration seasonYear averageScore genres
@@ -85,14 +79,19 @@ export async function POST(req: Request) {
             }
           }
         }`,
-        { ids: chunk, from, to },
-      );
-      for (const m of data.media.media) out.media[m.id] = m;
-      out.aired.push(...data.aired.airingSchedules.filter((a) => a.airingAt <= now));
+        variables: { ids: chunk, from, to },
+        // The time isn't part of the key: when AniList is busy, the last answer for these shows is still there to use.
+      }, { ttl: 900, key: `info:v1:${chunk.join(",")}`, preferFresh: true }),
+    ),
+  );
+  for (const a of answers) {
+    if (a.status === "rejected") {
+      console.error("[api/anime-info]", a.reason);
+      continue;
     }
-  } catch (e) {
-    console.error("[api/anime-info]", e);
-    if (!Object.keys(out.media).length) return NextResponse.json({ error: "AniList is unavailable" }, { status: 502 });
+    for (const m of a.value.media.media) out.media[m.id] = m;
+    out.aired.push(...a.value.aired.airingSchedules.filter((x) => x.airingAt <= now));
   }
+  if (answers.every((a) => a.status === "rejected")) return NextResponse.json({ error: "AniList is unavailable" }, { status: 502 });
   return NextResponse.json(out);
 }

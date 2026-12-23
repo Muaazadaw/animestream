@@ -34,4 +34,6 @@ const nextConfig = {
 
 export default nextConfig;
 
-import('@opennextjs/cloudflare').then(m => m.initOpenNextCloudflareForDev());
+// Only for `next dev`. A build runs this file in several processes at once, and each one started its own local
+// Cloudflare runtime on the same files, which now and then failed the whole deploy ("database is locked").
+if (process.env.NODE_ENV === "development") import("@opennextjs/cloudflare").then((m) => m.initOpenNextCloudflareForDev());

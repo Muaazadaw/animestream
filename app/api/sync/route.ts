@@ -44,7 +44,7 @@ export async function PUT(req: Request) {
 function clampTimes(v: unknown, max: number): void {
   if (!v || typeof v !== "object") return;
   for (const [k, x] of Object.entries(v)) {
-    if (typeof x === "number" && /^(updatedAt|addedAt|u|at)$/.test(k) && x > max) (v as Record<string, number>)[k] = max;
+    if (typeof x === "number" && /^(updatedAt|addedAt|clearedAt|u|at)$/.test(k) && x > max) (v as Record<string, number>)[k] = max;
     else if (x && typeof x === "object") clampTimes(x, max);
   }
 }

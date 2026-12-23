@@ -158,6 +158,8 @@ export function lastPull(): number {
 
 const pending = new Map<number, ListEntry | { id: ListEntry["id"]; removed: true }>();
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
+/** Failed rounds in a row; after a few the change is let go (AniList refuses it, rather than being busy). */
+let failedRounds = 0;
 
 async function pushPending() {
   pushTimer = null;
@@ -168,6 +170,7 @@ async function pushPending() {
   }
   const batch = [...pending.values()];
   pending.clear();
+  let failed = false;
   for (const change of batch) {
     try {
       if ("removed" in change) {
@@ -207,8 +210,13 @@ async function pushPending() {
       }
     } catch (e) {
       console.warn("[anilist] push failed", e);
+      failed = true;
+      // Busy or offline: try again in a minute, unless the entry has been changed again since.
+      if (failedRounds < 5 && !pending.has(change.id as number)) pending.set(change.id as number, change);
     }
   }
+  failedRounds = failed && failedRounds < 5 ? failedRounds + 1 : 0;
+  if (failedRounds && !pushTimer) pushTimer = setTimeout(pushPending, 60_000);
 }
 
 let started = false;

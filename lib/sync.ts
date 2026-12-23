@@ -8,17 +8,19 @@
 import { useEffect, useState } from "react";
 import { clearLibrary, exportState, getProfile, importState, LOCAL_CHANGE_EVENT, setProfile } from "./storage";
 import { turnOffPush } from "./push-client";
-import type { LibraryState } from "./state";
+import { changedSince, type LibraryState } from "./state";
 
 export const AUTH_EVENT = "as:auth";
 export type SyncStatus = "idle" | "syncing" | "synced" | "error" | "offline";
 
-let user: string | null | undefined; // undefined = not checked yet
+let user: string | null | undefined; // undefined = not known yet (not checked, or the check didn't get through)
 let createdAt: number | null = null;
 /** AniList display name of the signed-in account. */
 let display: string | null = null;
 let status: SyncStatus = "idle";
 let lastSynced = 0;
+/** When the last sync that worked was sent: the account has every change made here before it. */
+let sentUpTo = 0;
 let pushTimer: ReturnType<typeof setTimeout> | null = null;
 let started = false;
 /** Longest a visible tab goes without syncing when nothing changes locally. */
@@ -44,7 +46,10 @@ const OWNER_KEY = "as:library-owner";
 function claimLibrary(account: string) {
   try {
     const owner = localStorage.getItem(OWNER_KEY);
-    if (owner && owner !== account) clearLibrary();
+    if (owner && owner !== account) {
+      clearLibrary();
+      sentUpTo = 0;
+    }
     localStorage.setItem(OWNER_KEY, account);
   } catch {
     /* storage unavailable */
@@ -54,6 +59,7 @@ function claimLibrary(account: string) {
 export async function refreshUser(): Promise<string | null> {
   try {
     const r = await fetch("/api/auth", { cache: "no-store" });
+    if (!r.ok) throw new Error(String(r.status));
     const data = (await r.json()) as { user: string | null; createdAt?: number | null; display?: string | null; removed?: boolean };
     if (data.removed) {
       window.location.href = "/gate";
@@ -64,10 +70,10 @@ export async function refreshUser(): Promise<string | null> {
     createdAt = data.createdAt ?? null;
     display = data.display ?? null;
   } catch {
-    user = null;
+    // Offline or a passing error, which says nothing about the login: catchUp() asks again.
   }
   emit();
-  return user;
+  return user ?? null;
 }
 
 /** Send this browser's library and take back the merged result. */
@@ -76,6 +82,7 @@ export async function syncNow(): Promise<void> {
   if (pushTimer) clearTimeout(pushTimer);
   pushTimer = null;
   setStatus("syncing");
+  const at = Date.now();
   try {
     const r = await fetch("/api/sync", {
       method: "PUT",
@@ -89,6 +96,7 @@ export async function syncNow(): Promise<void> {
     }
     if (!r.ok) throw new Error(String(r.status));
     importState((await r.json()) as LibraryState);
+    sentUpTo = at;
     setStatus("synced");
   } catch {
     setStatus(navigator.onLine ? "error" : "offline");
@@ -101,33 +109,37 @@ function schedulePush() {
   pushTimer = setTimeout(syncNow, 15_000);
 }
 
-/** Last-chance push when the tab goes away, so the other device sees the latest position. */
+/**
+ * Last-chance push when the tab goes away, so the other device sees the latest position. Only what's new: browsers
+ * refuse a request over 64 KB if it is to outlive its page, and a whole library soon is.
+ */
 function flush() {
-  if (!user || !pushTimer) return;
-  clearTimeout(pushTimer);
+  if (!user || (!pushTimer && status !== "syncing")) return;
+  if (pushTimer) clearTimeout(pushTimer);
   pushTimer = null;
-  fetch("/api/sync", {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(exportState()),
-    keepalive: true,
-  }).catch(() => {});
+  const body = new Blob([JSON.stringify(changedSince(exportState(), sentUpTo))], { type: "application/json" });
+  // Still too big (nothing synced yet on this page): a normal request, which gets through when the tab is only hidden.
+  fetch("/api/sync", { method: "PUT", body, keepalive: body.size < 60_000 }).catch(() => {});
+}
+
+/** Sync, first finding out who is signed in if that didn't work when the page opened. */
+async function catchUp() {
+  if (user === undefined) await refreshUser();
+  await syncNow();
 }
 
 export function startSync() {
   if (started) return;
   started = true;
-  refreshUser().then((u) => {
-    if (u) syncNow();
-  });
+  void catchUp();
   window.addEventListener(LOCAL_CHANGE_EVENT, schedulePush);
-  window.addEventListener("focus", () => user && Date.now() - lastSynced > 10_000 && syncNow());
-  window.addEventListener("online", () => syncNow());
+  window.addEventListener("focus", () => Date.now() - lastSynced > 10_000 && catchUp());
+  window.addEventListener("online", () => catchUp());
   document.addEventListener("visibilitychange", () => document.visibilityState === "hidden" && flush());
   window.addEventListener("pagehide", flush);
   // Changes here are pushed within 15 s and coming back to the tab pulls, so the timer is only a
   // safety net for another device's changes on a tab left open: at most every 5 minutes.
-  setInterval(() => user && document.visibilityState === "visible" && Date.now() - lastSynced > IDLE_SYNC_MS && syncNow(), 60_000);
+  setInterval(() => document.visibilityState === "visible" && (user === undefined || Date.now() - lastSynced > IDLE_SYNC_MS) && catchUp(), 60_000);
 }
 
 /** Create a local account (after an invite) or sign in to one. Returns an error, or null on success. */

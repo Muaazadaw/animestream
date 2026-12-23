@@ -5,6 +5,16 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-23",
     items: [
+      "Continue Watching moves on by itself: finish an episode and it offers the next one, wait for a new one and the show comes back the day it's out. The next episode also starts faster, because it's looked up while the last one is ending.",
+      "A link to an episode your server doesn't have yet switches to a server that does, instead of opening episode 1. When nothing plays, the page says so and offers a way on.",
+      "On phones, My List shows your titles right away, with the statuses in a row you can swipe, and Search keeps the extra filters folded until you want them.",
+      "The schedule starts with what's still to come today; what's already out is below it.",
+      "Your last position reaches your other devices even with a very long list, and Clear watch history clears it on all of them.",
+    ],
+  },
+  {
+    date: "2026-12-23",
+    items: [
       "Mayoi Wrapped is new from top to bottom. Play your month as a story: tap through it, hold to pause, guess your most-watched title and end on a card made for a screenshot. The page below has a calendar you can tap day by day, your longest streak, your genres, the hours you watch at and what type of viewer you were.",
       "Brightness for every player: in Plyr's settings menu, in the ⋮ menu under the player, or with Shift+↑ and Shift+↓. It's remembered on each device. On iPhone it doesn't reach full screen, which uses Apple's own player.",
       "The account menu on phones can be dragged up and down by its handle, and no longer jumps around when you scroll.",

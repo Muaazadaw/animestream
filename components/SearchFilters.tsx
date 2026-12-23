@@ -171,6 +171,9 @@ function Select({ label, options, value, onChange }: { label: string; options: O
   );
 }
 
+/** The filters in the part that folds away. */
+const MORE_KEYS = ["year", "yearFrom", "yearTo", "season", "chapters", "chaptersMax", "source", "country", "score", "scoreMax"];
+
 export default function SearchFilters({
   values: urlValues,
   genres,
@@ -206,7 +209,9 @@ export default function SearchFilters({
     document.documentElement.toggleAttribute("data-search-pending", pending);
     return () => document.documentElement.removeAttribute("data-search-pending");
   }, [pending]);
-  const [expanded, setExpanded] = useState(true);
+  // The second half of the filters: null is "not chosen", which is open on computers and closed on phones (the
+  // stylesheet decides, so nothing jumps), where they filled the screen before the first result.
+  const [expanded, setExpanded] = useState<boolean | null>(null);
   // The filters as last picked: a second pick while the first search is still loading builds on the first,
   // not on the URL the page was rendered with. A new URL (its results, or back / forward) resets them, unless
   // a pick is still waiting to be sent.
@@ -236,9 +241,11 @@ export default function SearchFilters({
   const set = (k: string, v: string) => apply({ ...values, [k]: v });
   const setList = (k: string, v: string[]) => apply({ ...values, [k]: v.join(",") }, 350);
   const active = SEARCH_FILTER_KEYS.some((k) => values[k]);
+  // One of them is in use: never hide it unasked.
+  const open = expanded ?? (MORE_KEYS.some((k) => values[k]) ? true : null);
 
   return (
-    <div className={`sfilters ${pending ? "is-pending" : ""}`}>
+    <div className={`sfilters ${open === null ? "is-auto" : open ? "is-open" : "is-shut"} ${pending ? "is-pending" : ""}`}>
       <div className="sfgrid">
         <Field label="Genres">
           <MultiSelect label="Genres" empty="Any genre" options={genres} value={list("genres")} onChange={(v) => setList("genres", v)} />
@@ -258,21 +265,23 @@ export default function SearchFilters({
         <div className="ffield">
           <span className="ffield__label ffield__label--tools">
             <span>Reset</span>
-            <span>{expanded ? "Collapse" : "Expand"}</span>
+            <span>
+              <span className="sfword--open">Collapse</span>
+              <span className="sfword--shut">Expand</span>
+            </span>
           </span>
           <div className="sfilters__tools">
             <button type="button" className="sfilters__tool" title="Reset filters" disabled={!active} onClick={() => apply({ q: values.q ?? "", type: values.type ?? "" })}>
               <Icon name="rewatch" size={15} />
             </button>
-            <button type="button" className="sfilters__tool" title={expanded ? "Fewer filters" : "More filters"} onClick={() => setExpanded(!expanded)}>
-              <span style={{ display: "inline-flex", transform: expanded ? "rotate(180deg)" : undefined }}>
+            <button type="button" className="sfilters__tool" title="More or fewer filters" onClick={() => setExpanded(!(open ?? !window.matchMedia("(max-width: 760px)").matches))}>
+              <span className="sfilters__caret">
                 <Icon name="chevron" size={15} />
               </span>
             </button>
           </div>
         </div>
-        {expanded ? (
-          <>
+        <div className="sfmore">
             <RangeField
               label="Release year"
               from={values.yearFrom ?? values.year ?? ""}
@@ -307,8 +316,7 @@ export default function SearchFilters({
               max={Number(values.scoreMax) || 100}
               onCommit={(a, b) => apply({ ...values, score: a > 0 ? String(a) : "", scoreMax: b < 100 ? String(b) : "" })}
             />
-          </>
-        ) : null}
+        </div>
       </div>
     </div>
   );

@@ -22,7 +22,7 @@ type Props = {
 const TRIES = 4;
 
 /** Add servers that answered later to what the page already shows, keeping the provider order. */
-function mergeProviders(a: WatchData, providers: WireProvider[], partial: boolean): WatchData {
+function mergeProviders(a: WatchData, providers: WireProvider[]): WatchData {
   const byId = new Map(a.providers.map((p) => [p.id, p]));
   for (const p of providers) {
     const old = byId.get(p.id);
@@ -33,7 +33,7 @@ function mergeProviders(a: WatchData, providers: WireProvider[], partial: boolea
   const merged = [...byId.values()].sort(
     (x, y) => (order.get(x.id) ?? fallback.get(x.id) ?? 999) - (order.get(y.id) ?? fallback.get(y.id) ?? 999),
   );
-  return { ...a, providers: merged, partial };
+  return { ...a, providers: merged, partial: false };
 }
 
 /**
@@ -81,8 +81,9 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
           if (result.data.partial) {
             followUp = setTimeout(async () => {
               const more = await loadWatchServers(id);
-              if (!alive || !more.ok) return;
-              setData((cur) => (cur ? mergeProviders(cur, more.providers, more.partial) : cur));
+              if (!alive) return;
+              // Asked once: after this nothing more is coming, so `partial` is over either way.
+              setData((cur) => (cur ? mergeProviders(cur, more.ok ? more.providers : []) : cur));
             }, 3200);
           }
           return;
@@ -122,6 +123,7 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
         related={data.related}
         recommendations={data.recommendations}
         providers={data.providers}
+        moreComing={data.partial}
         meta={data.meta}
         art={data.art}
         seasons={data.seasons}

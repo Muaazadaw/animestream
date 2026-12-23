@@ -41,11 +41,11 @@ async function cacheKey(payload: Payload): Promise<string> {
  *
  * `ttl` is how long the answer counts as fresh (seconds); an older copy is still served
  * straight away while a fresh one is fetched (lib/cache.ts). Requests with a token are
- * personal, so they are never cached.
+ * personal, so they are never cached. `preferFresh` waits up to 4 s for the fresh copy first.
  */
 export async function anilistQuery<T>(
   payload: Payload,
-  opts: { ttl?: number; token?: string | null; key?: string } = {},
+  opts: { ttl?: number; token?: string | null; key?: string; preferFresh?: boolean } = {},
 ): Promise<T> {
   const ttl = opts.ttl ?? 3600;
   if (opts.token) return proxiedImages(await run<T>(payload, ttl, opts.token));
@@ -54,7 +54,7 @@ export async function anilistQuery<T>(
   const key = opts.key ? `anilist:gql:${opts.key}` : await cacheKey(payload);
   // Every cached answer (this one included) comes back with its artwork behind /api/cover; see
   // lib/cache.ts. A signed-in copy is personal and never cached, so it is rewritten here.
-  return cached<T>(key, { fresh: ttl, keep: KEEP_SECONDS }, async () => {
+  return cached<T>(key, { fresh: ttl, keep: KEEP_SECONDS, ...(opts.preferFresh ? { mustRefresh: () => true } : {}) }, async () => {
     try {
       return await run<T>(payload, ttl);
     } catch (e) {

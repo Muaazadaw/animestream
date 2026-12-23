@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Avatar, useProfile } from "@/components/AccountMenu";
 import AniListSyncButton from "@/components/AniListSyncButton";
-import { HistoryCard, useHistory } from "@/components/ContinueWatching";
+import { HistoryCard, useContinue } from "@/components/ContinueWatching";
 import Cover from "@/components/Cover";
 import { Icon } from "@/components/Menu";
 import type { AnimeInfo } from "@/app/api/anime-info/route";
@@ -129,7 +129,7 @@ function CardMenu({ entry }: { entry: Entry; custom: CustomList[] }) {
 export default function LibraryPage() {
   const { user, display, createdAt } = useAccount();
   const profile = useProfile();
-  const history = useHistory();
+  const history = useContinue();
   const { entries, custom } = useLibrary();
   const [view, setView] = useState<View>("ALL");
   const [type, setType] = useState("");
@@ -163,6 +163,14 @@ export default function LibraryPage() {
     } catch {
       /* storage unavailable */
     }
+  }, [view]);
+
+  // On phones the statuses are a row that scrolls sideways: keep the picked one in sight.
+  const statuses = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const row = statuses.current;
+    const on = row?.querySelector<HTMLElement>(".is-active");
+    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.clientWidth) / 2;
   }, [view]);
 
   // Year, score and airing status for the cards.
@@ -361,7 +369,7 @@ export default function LibraryPage() {
           </div>
           <input className="lside__search" placeholder="Filter by title" value={q} onChange={(e) => setQ(e.target.value)} />
 
-          <nav className="lside__group">
+          <nav className="lside__group lside__statuses" ref={statuses}>
             <button className={view === "ALL" ? "is-active" : ""} onClick={() => setView("ALL")}>
               <span>All statuses</span>
               <em>{counts.ALL ?? 0}</em>
@@ -437,7 +445,9 @@ export default function LibraryPage() {
 
           {view === "HISTORY" && !mangaHistory ? (
             history.length === 0 ? (
-              <p className="empty">Nothing watched yet.</p>
+              <p className="empty">
+                Nothing to continue right now. Everything you&apos;ve watched is in your <Link href="/history">history</Link>.
+              </p>
             ) : (
               <div className="grid grid--wide">
                 {history.map((h) => (

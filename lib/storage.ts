@@ -7,6 +7,7 @@ import {
   emptyState,
   isManga,
   mergeState,
+  upNext,
   type CustomList,
   type Favorite,
   type HistoryEntry,
@@ -117,6 +118,11 @@ export function getHistory(): HistoryEntry[] {
   return read<HistoryEntry[]>(HISTORY_KEY, []).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
+/** What to offer for a show in the history: the episode as it was left, or the next one (null: nothing yet). */
+export function continueFrom(h: HistoryEntry): HistoryEntry | null {
+  return upNext(h, (episode) => getPosition(h.id, episode));
+}
+
 /** Whether a position counts as having watched the episode (Settings → sync threshold). */
 export function isWatched(time: number, duration: number) {
   return duration > 0 && time / duration >= getPrefs().syncThreshold;
@@ -129,6 +135,11 @@ export function getActivity(): Record<string, MonthActivity> {
 /** "2026-12": this month, in the viewer's own calendar. */
 export function monthKey(d = new Date()) {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+}
+
+/** "2026-12-23": today, in the viewer's own calendar (toISOString() is UTC, a day off in the evening or early morning). */
+export function dayKey(d = new Date()) {
+  return `${monthKey(d)}-${String(d.getDate()).padStart(2, "0")}`;
 }
 
 /** Count one finished episode or chapter towards this month's Wrapped. */
@@ -199,6 +210,8 @@ export function clearHistory() {
   const now = Date.now();
   const removed = getRemoved();
   for (const h of getHistory()) removed.history[h.id] = now;
+  // Without this mark the account would hand every position back at the next sync.
+  removed.clearedAt = now;
   write(REMOVED_KEY, removed);
   write(HISTORY_KEY, []);
   try {
@@ -217,7 +230,7 @@ export function getLists(): Record<string, ListEntry> {
  * dates, rewatches and notes. Fills the start / end date like AniList does.
  */
 function keepDetails(cur: ListEntry | undefined, status: ListStatus) {
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey();
   return {
     startedAt: cur?.startedAt ?? (status === "CURRENT" || status === "COMPLETED" ? today : undefined),
     completedAt: cur?.completedAt ?? (status === "COMPLETED" ? today : undefined),
@@ -280,10 +293,12 @@ export function setListStatus(anime: SavedAnime, status: ListStatus | null) {
     return;
   }
   const cur = lists[anime.id];
+  // Completed means all of it: episodes left unticked would keep their spoiler covers and count as unwatched.
+  const total = status === "COMPLETED" ? ((isManga(anime) ? anime.chapters : anime.episodes) ?? 0) : 0;
   setListEntry({
     ...anime,
     status,
-    progress: cur?.progress ?? 0,
+    progress: Math.max(cur?.progress ?? 0, total),
     score: cur?.score ?? 0,
     from: cur?.from ?? "site",
     ...keepDetails(cur, status),
@@ -421,6 +436,8 @@ export function importState(incoming: Partial<LibraryState>, local = false) {
     for (const [k, p] of Object.entries(s.positions)) {
       if (before.positions[k]?.u !== p.u || !before.positions[k]) localStorage.setItem(POS_PREFIX + k, JSON.stringify(p));
     }
+    // History cleared on another device.
+    for (const k of Object.keys(before.positions)) if (!s.positions[k]) localStorage.removeItem(POS_PREFIX + k);
   } catch {
     return;
   }

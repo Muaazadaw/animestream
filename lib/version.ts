@@ -1,7 +1,7 @@
 // Written by .githooks/pre-commit on every commit. Don't edit by hand.
 
 /** How many updates (commits) the site has had. */
-export const UPDATES = 380;
+export const UPDATES = 381;
 /** Shown in the footer. */
 export const VERSION = (UPDATES / 100).toFixed(2);
 /** Day of the latest update. */

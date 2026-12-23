@@ -19,6 +19,7 @@ import { LIST_STATUSES, type LibraryState } from "@/lib/state";
 import {
   ACCENTS,
   clearHistory,
+  dayKey,
   exportState,
   getLists,
   getPrefs,
@@ -458,7 +459,7 @@ function DataSection() {
   const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [backup, setBackup] = useState<Partial<LibraryState> | null>(null);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = dayKey();
 
   async function exportMal() {
     setBusy("mal");
