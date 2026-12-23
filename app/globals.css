@@ -1872,6 +1872,59 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 .install__close { display: grid; place-items: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #8b8b99; cursor: pointer; }
 .install__close:hover { color: var(--text); background: rgba(255, 255, 255, 0.06); }
 
+/* "Turn on notifications?", asked once on the way in: a sheet on phones, a pop-up on wide screens. The
+   example on top is the person's own next notification; it dims when they're about to leave them off. */
+.pask {
+  width: min(420px, calc(100vw - 32px)); max-width: none; max-height: calc(100dvh - 32px); padding: 0; border: 0; border-radius: 22px;
+  background: #17171c; color: var(--text); overflow: hidden auto; box-shadow: 0 30px 80px rgba(0, 0, 0, 0.65);
+}
+.pask[open] { animation: pask-in 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
+@keyframes pask-in { from { opacity: 0; transform: translateY(18px) scale(0.98); } }
+.pask::backdrop { background: rgba(0, 0, 0, 0.62); animation: smodal-in 0.2s ease; }
+.pask:focus { outline: none; }
+html:has(.pask[open]) { overflow: hidden; }
+.pask__scene { position: relative; display: grid; align-items: center; min-height: 190px; padding: 24px 20px 28px; overflow: hidden; background: #221a29; }
+.pask__scene::after { content: ""; position: absolute; inset: auto 0 0; height: 72px; background: linear-gradient(transparent, #17171c); pointer-events: none; }
+.pask__bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); max-width: none; object-fit: cover; filter: blur(26px) saturate(1.2) brightness(0.5); }
+.pask__stack { position: relative; z-index: 1; display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; transition: transform 0.45s cubic-bezier(0.16, 1, 0.3, 1), filter 0.45s, opacity 0.45s; }
+.pask__card { overflow: hidden; border-radius: 20px; background: #35333d; color: #fff; box-shadow: 0 10px 26px rgba(0, 0, 0, 0.35); animation: pask-drop 0.62s cubic-bezier(0.16, 1, 0.3, 1) backwards; }
+@keyframes pask-drop { from { opacity: 0; transform: translateY(-46px) scale(0.94); filter: blur(6px); } }
+.pask__line { display: flex; align-items: center; gap: 11px; padding: 11px 13px; }
+.pask__line > img { flex-shrink: 0; border-radius: 9px; }
+.pask__line > div { flex: 1; min-width: 0; display: grid; font-size: 14px; line-height: 1.35; }
+.pask__line b { overflow: hidden; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
+.pask__line span { color: #dedbe4; white-space: pre-line; }
+.pask__line small { align-self: flex-start; font-size: 12px; color: #b9b5c3; }
+.pask__line .pask__cover { width: 40px; height: 40px; object-fit: cover; object-position: 50% 18%; }
+.pask__wide { width: 100%; aspect-ratio: 2.3; object-fit: cover; }
+.pask__acts { display: flex; gap: 22px; padding: 10px 14px 12px; font-size: 13px; font-weight: 600; color: #f39abd; }
+.pask[data-step="sure"] .pask__stack, .pask[data-step="blocked"] .pask__stack { opacity: 0.55; filter: grayscale(1); transform: translateY(8px) scale(0.95); }
+.pask__text { display: grid; gap: 8px; padding: 6px 24px 0; }
+.pask__text h2 { font-size: 21px; font-weight: 650; letter-spacing: -0.01em; text-wrap: balance; }
+.pask__text p { margin: 0; color: #c3c1cd; text-wrap: pretty; }
+.pask__text .pask__hint { font-size: 13px; color: #a3a1b0; }
+.pask__steps { display: grid; gap: 10px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pask__steps li { display: flex; align-items: center; gap: 12px; }
+.pask__steps svg { box-sizing: content-box; flex-shrink: 0; padding: 7px; border-radius: 9px; background: #26262e; color: #f0709f; }
+.pask__btns { display: grid; gap: 8px; padding: 20px 24px 22px; }
+.pask__btns .btn { height: 46px; }
+.pask__no { border-color: transparent; background: none; color: #c3c1cd; }
+.pask__no:hover { border-color: transparent; background: #212127; }
+@media (max-width: 760px) {
+  .pask { width: 100%; max-height: 94dvh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
+  .pask[open] { animation: sheet-up 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
+  .pask__btns { padding-bottom: calc(18px + var(--safe-bottom)); }
+}
+/* A phone on its side: the question and its buttons, without the example. */
+@media (max-height: 540px) {
+  .pask__scene { display: none; }
+  .pask__text { padding-top: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pask[open], .pask__card { animation-name: smodal-in; }
+  .pask__stack { transition: none; }
+}
+
 /* In the installed app there's no browser bar, so let the app feel native */
 @media (display-mode: standalone) {
   body { overscroll-behavior-y: none; -webkit-tap-highlight-color: transparent; }

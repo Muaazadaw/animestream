@@ -1,12 +1,16 @@
 // The 15-minute check behind phone notifications: what came out since the last one, and who to tell. Server only.
 
+import { getAnime, getManga } from "./anilist";
 import { anilistQuery } from "./anilist-cache";
 import { dbGet, dbSet, withLock } from "./db";
+import { getShowArt } from "./extras";
+import { imageUrl } from "./images";
 import { mangaFeed } from "./manga/feed";
-import { allDevices, forgetDevices, sendPush, siteKeys } from "./push";
-import { airedSince, claimNews, followsOf, messageFor, type Follows, type News } from "./push-rules";
+import { allDevices, forgetDevices, sendPush, siteKeys, type PushMessage } from "./push";
+import { airedSince, claimNews, followsOf, helloFor, messageFor, type Follows, type News } from "./push-rules";
 import { episodeIsUp } from "./sources";
 import { emptyState, type LibraryState } from "./state";
+import { raceTimeout } from "./timeout";
 
 const STATE = "push:state";
 type State = {
@@ -63,6 +67,29 @@ async function chaptersOut(ids: string[]): Promise<News[]> {
   });
 }
 
+type Art = Pick<PushMessage, "image" | "logo">;
+
+/** The title's own wide artwork and logo: never the episode's picture, which can be a spoiler. Empty when it can't be had in time. */
+async function artFor(e: News | null, ms: number): Promise<Art> {
+  if (!e || !/^\d+$/.test(e.id)) return {};
+  const look = async (): Promise<Art> => {
+    const m = await (e.kind === "episode" ? getAnime : getManga)(Number(e.id));
+    const show = m && e.kind === "episode" ? await getShowArt(m).catch(() => null) : null;
+    // The full-size file is several MB; a phone's notification is about 1200 pixels wide.
+    const image = imageUrl((show?.backdrop ?? m?.bannerImage)?.replace("/t/p/original/", "/t/p/w1280/"));
+    const logo = imageUrl(show?.logo);
+    // A message may be 4 KB in all.
+    return { image: image && image.length < 600 ? image : null, logo: logo && logo.length < 600 ? logo : null };
+  };
+  return (await raceTimeout(look(), ms, "notification art")) ?? {};
+}
+
+/** The first notification a device gets, with the artwork of the title this account was last busy with. */
+export async function helloMessage(user: string): Promise<PushMessage> {
+  const { message, about } = helloFor(await libraryOf(user));
+  return { ...message, ...(await artFor(about, 2500)) };
+}
+
 /** Finds what's new and sends it. Returns counts for the log. */
 export async function sendNews(): Promise<{ devices: number; news: number; sent: number; failed: number }> {
   const devices = Object.entries(await allDevices());
@@ -97,13 +124,16 @@ export async function sendNews(): Promise<{ devices: number; news: number; sent:
   });
   if (!news.length) return none;
 
-  const keys = await siteKeys();
+  const [keys, arts] = await Promise.all([siteKeys(), Promise.all(news.map((e) => artFor(e, 6000)))]);
   const results = await Promise.all(
     users.map(async (u) => {
       const theirs = news.filter((e) => follows[u][e.kind === "episode" ? "anime" : "manga"].includes(e.id));
       if (!theirs.length) return [];
       const library = await libraryOf(u);
-      const messages = theirs.flatMap((e) => messageFor(library, e) ?? []);
+      const messages = theirs.flatMap((e) => {
+        const m = messageFor(library, e);
+        return m ? [{ ...m, ...arts[news.indexOf(e)] }] : [];
+      });
       return Promise.all(
         devices
           .filter(([, d]) => d.user === u)

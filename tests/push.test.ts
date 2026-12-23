@@ -6,7 +6,7 @@ import { emptyState, type ListEntry } from "../lib/state.ts";
 // The app's own imports have no file ending; node needs one.
 registerHooks({ resolve: (name, ctx, next) => next(name.startsWith("./") && !name.endsWith(".ts") && ctx.parentURL?.includes("/lib/") ? `${name}.ts` : name, ctx) });
 const { authorization, encryptFor, newSiteKeys, readSubscription } = await import("../lib/push.ts");
-const { airedSince, claimNews, followsOf, messageFor } = await import("../lib/push-rules.ts");
+const { airedSince, claimNews, followsOf, helloFor, messageFor } = await import("../lib/push-rules.ts");
 
 const raw = (s: string) => new Uint8Array(Buffer.from(s, "base64url"));
 const show = (id: number | string, more: Partial<ListEntry> = {}): ListEntry => ({ id, title: `Title ${id}`, cover: null, status: "CURRENT", progress: 0, score: 0, updatedAt: 1, ...more });
@@ -79,7 +79,14 @@ test("nobody is told about what they have watched, read, or seen on the site", (
   const s = emptyState();
   s.lists = { 1: show(1, { progress: 4, cover: "/api/cover?u=x" }), 3: show(3, { type: "MANGA", progress: 22, lastChapter: 22.5 }) };
   const ep = { kind: "episode" as const, id: "1", n: 5 };
-  assert.deepEqual(messageFor(s, ep), { title: "Title 1", body: "Episode 5 is out", url: "/watch/1?ep=5", tag: "ep:1:5", icon: "/api/cover?u=x" });
+  assert.deepEqual(messageFor(s, ep), {
+    title: "Title 1",
+    body: "Episode 5 is out.\nIt's the next one for you.",
+    url: "/watch/1?ep=5",
+    tag: "ep:1:5",
+    icon: "/api/cover?u=x",
+    buttons: [{ title: "Watch now", url: "/watch/1?ep=5" }, { title: "Details", url: "/anime/1" }],
+  });
   assert.equal(messageFor(s, { ...ep, n: 4 }), null);
   assert.equal(messageFor(s, { ...ep, id: "9" }), null);
   assert.equal(messageFor(s, { kind: "chapter", id: "3", n: 23 })?.url, "/manga/3");
@@ -87,4 +94,33 @@ test("nobody is told about what they have watched, read, or seen on the site", (
   assert.equal(messageFor({ ...s, seen: { "ep:1:5": Date.now() } }, ep), null);
   s.history = [{ id: 1, title: "Title 1", cover: null, episode: 5, time: 60, duration: 1440, updatedAt: 1 }];
   assert.equal(messageFor(s, ep), null); // already opened
+});
+
+test("a notification says where you left off and when it's the last episode", () => {
+  const s = emptyState();
+  s.lists = { 1: show(1, { progress: 10, episodes: 12 }), 2: show(2), 3: show(3, { type: "MANGA", progress: 22, lastChapter: 22.5 }) };
+  const body = (kind: "episode" | "chapter", id: string, n: number) => messageFor(s, { kind, id, n })?.body;
+  assert.equal(body("episode", "1", 12), "Episode 12 is out, and it's the last one.\nYou left off at episode 10.");
+  assert.equal(body("episode", "2", 1), "Episode 1 is out"); // nothing watched yet, nothing to add
+  assert.equal(body("chapter", "3", 25), "Chapter 25 is out.\nYou left off at chapter 22.5.");
+});
+
+test("the first notification names what this account will hear about", () => {
+  const s = emptyState();
+  assert.deepEqual([helloFor(s).message.body, helloFor(s).about], ["New episodes and chapters will show up here.", null]);
+  s.lists = { 1: show(1, { updatedAt: 5 }), 3: show(3, { type: "MANGA", updatedAt: 9 }), 4: show(4, { status: "DROPPED", updatedAt: 99 }) };
+  assert.equal(helloFor(s).message.body, "You'll hear about Title 3 and 1 more.");
+  assert.deepEqual(helloFor(s).about, { kind: "chapter", id: "3", n: 0 });
+  s.lists = {};
+  s.history = [{ id: 8, title: "Title 8", cover: null, episode: 2, time: 60, duration: 1440, updatedAt: 1 }];
+  assert.equal(helloFor(s).message.body, "You'll hear about Title 8.");
+});
+
+test("the longest message still fits in one push", async () => {
+  const s = emptyState();
+  const long = "/api/cover?u=" + "x".repeat(580);
+  s.lists = { 123456: show(123456, { title: "進撃".repeat(200), cover: long, progress: 1000, episodes: 1100 }) };
+  const m = { ...messageFor(s, { kind: "episode", id: "123456", n: 1100 })!, image: long, logo: long };
+  const keys = await newSiteKeys();
+  assert.ok((await encryptFor({ p256dh: keys.publicKey, auth: "BTBZMqHH6r4Tts7J_aSIgg" }, JSON.stringify(m))).length <= 4096);
 });

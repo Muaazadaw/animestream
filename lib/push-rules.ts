@@ -1,14 +1,14 @@
 // Who gets which phone notification. Kept apart from the sending (lib/push-news.ts) so it can be tested on its own.
 
 import type { PushMessage } from "./push";
-import { isManga, type LibraryState } from "./state";
+import { isManga, type LibraryState, type SavedAnime } from "./state";
 
 /** An episode or chapter that is out. `id` is the title's id as a library key. */
 export type News = { kind: "episode" | "chapter"; id: string; n: number };
 export type Follows = { anime: string[]; manga: string[] };
 
 /** What an account is in the middle of: shows it is watching (on its list, or played recently) and manga it is reading. */
-export function followsOf(s: LibraryState): Follows {
+export function followsOf(s: Pick<LibraryState, "lists" | "history">): Follows {
   const active = (id: string) => s.lists[id]?.status === "CURRENT" || s.lists[id]?.status === "REPEATING";
   const listed = Object.keys(s.lists).filter(active);
   const played = s.history
@@ -56,20 +56,45 @@ export function claimNews(known: Record<string, number>, before: Set<string>, fo
 /** The same ids the notifications inside the site use, so one already read there isn't sent. */
 const newsId = (e: News) => `${e.kind === "episode" ? "ep" : "ch"}:${e.id}:${e.n}`;
 
+const cover = (item: SavedAnime) => (item.cover && item.cover.length < 600 ? item.cover : null);
+
 /** The notification for this account, or null if it isn't following the title, has got that far, or has read it on the site. */
-export function messageFor(s: LibraryState, e: News): PushMessage | null {
+export function messageFor(s: Pick<LibraryState, "lists" | "history" | "seen">, e: News): PushMessage | null {
   const follows = followsOf(s);
   if (!(e.kind === "episode" ? follows.anime : follows.manga).includes(e.id)) return null;
   const entry = s.lists[e.id];
   const played = s.history.find((h) => String(h.id) === e.id);
-  if (Math.max(entry?.progress ?? 0, entry?.lastChapter ?? 0, played?.episode ?? 0) >= e.n) return null;
+  const at = Math.max(entry?.progress ?? 0, entry?.lastChapter ?? 0, played?.episode ?? 0);
+  if (at >= e.n) return null;
   if ((s.seen[newsId(e)] ?? 0) > 0) return null;
   const item = entry ?? played!;
+  const episode = e.kind === "episode";
+  const out = `${episode ? "Episode" : "Chapter"} ${e.n} is out${episode && e.n > 1 && item.episodes === e.n ? ", and it's the last one" : ""}`;
+  // Never the episode's name or picture: the site hides those as spoilers until it's watched.
+  // The full stop is for Android, which can put both lines on one.
+  const left = !at ? "" : e.n - at > 1 ? `.\nYou left off at ${episode ? "episode" : "chapter"} ${at}.` : ".\nIt's the next one for you.";
+  const url = episode ? `/watch/${e.id}?ep=${e.n}` : `/manga/${e.id}`;
   return {
     title: item.title.slice(0, 200),
-    body: e.kind === "episode" ? `Episode ${e.n} is out` : `Chapter ${e.n} is out`,
-    url: e.kind === "episode" ? `/watch/${e.id}?ep=${e.n}` : `/manga/${e.id}`,
+    body: out + left,
+    url,
     tag: newsId(e),
-    icon: item.cover && item.cover.length < 600 ? item.cover : null,
+    icon: cover(item),
+    buttons: episode ? [{ title: "Watch now", url }, { title: "Details", url: `/anime/${e.id}` }] : [{ title: "Read now", url }],
+  };
+}
+
+/** The first notification, sent when a device turns them on: names what this account will hear about. `about` is the title pictured. */
+export function helloFor(s: Pick<LibraryState, "lists" | "history">): { message: PushMessage; about: News | null } {
+  const { anime, manga } = followsOf(s);
+  const all = [...anime, ...manga].map((id) => s.lists[id] ?? s.history.find((h) => String(h.id) === id)!);
+  const first = [...all].sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  const others = all.length - 1;
+  const body = first
+    ? `You'll hear about ${first.title.slice(0, 80)}${others > 0 ? ` and ${others} more` : ""}.`
+    : "New episodes and chapters will show up here.";
+  return {
+    message: { title: "Notifications are on", body, url: "/", tag: "hello", icon: first ? cover(first) : null },
+    about: first ? { kind: isManga(first) ? "chapter" : "episode", id: String(first.id), n: 0 } : null,
   };
 }

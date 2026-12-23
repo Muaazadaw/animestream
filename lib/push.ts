@@ -6,8 +6,19 @@
 
 import { dbGet, dbSet, withLock } from "./db";
 
-/** What public/sw.js shows. */
-export type PushMessage = { title: string; body: string; url: string; tag: string; icon?: string | null };
+/** What public/sw.js shows. The pictures and buttons are for Android and computers: iPhones only show the text. */
+export type PushMessage = {
+  title: string;
+  body: string;
+  url: string;
+  tag: string;
+  /** The cover. */
+  icon?: string | null;
+  /** Wide artwork, and the title's see-through logo to put on it. */
+  image?: string | null;
+  logo?: string | null;
+  buttons?: { title: string; url: string }[];
+};
 export type Subscription = { endpoint: string; p256dh: string; auth: string };
 type Device = { user: string; p256dh: string; auth: string; at: number };
 export type SiteKeys = { publicKey: string; privateKey: JsonWebKey };

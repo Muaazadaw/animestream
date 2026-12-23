@@ -13,7 +13,7 @@ import {
   setAutoSync,
 } from "@/lib/anilist-sync";
 import { ACTIVE_SOURCES } from "@/lib/manga/sources";
-import { pushKey, pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push-client";
+import { PUSH_BLOCKED, pushKey, pushState, switchOffPush, turnOnPush, type PushState } from "@/lib/push-client";
 import type { SettingsSection } from "@/lib/settings-modal";
 import { LIST_STATUSES, type LibraryState } from "@/lib/state";
 import {
@@ -620,7 +620,7 @@ function BrowsingSection() {
 
 const PUSH_HELP: Partial<Record<PushState, string>> = {
   install: "On iPhone and iPad this works in the Home Screen app. In Safari tap Share, then Add to Home Screen. Open Mayoi from there, sign in, and turn this on.",
-  blocked: "Notifications from Mayoi are blocked on this device. Allow them in your browser's or phone's settings for this site, then come back here.",
+  blocked: PUSH_BLOCKED,
   none: "This browser can't show notifications. On iPhone and iPad they need iOS 16.4 or newer.",
 };
 
@@ -638,7 +638,7 @@ function NotificationsSection() {
     setBusy(true);
     setMsg(null);
     try {
-      await (on ? turnOnPush(key!) : turnOffPush());
+      await (on ? turnOnPush(key!) : switchOffPush());
       if (on && Notification.permission === "granted") setMsg({ ok: "Done. A first notification is on its way to this device." });
     } catch (e) {
       setMsg({ error: (e as Error).message });

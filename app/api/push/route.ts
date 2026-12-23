@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { currentUser } from "@/lib/auth";
 import { forgetDevices, readSubscription, saveDevice, sendPush, siteKeys } from "@/lib/push";
+import { helloMessage } from "@/lib/push-news";
 
 // Phone notifications for the signed-in account's devices (see lib/push.ts).
 // GET    /api/push → { key }, the site's public key a browser needs to sign up.
@@ -24,8 +25,8 @@ export async function POST(req: Request) {
   const sub = readSubscription(body);
   if (!sub) return NextResponse.json({ error: "This browser's notifications aren't supported." }, { status: 400 });
   if (body?.hello) {
-    const hello = { title: "Notifications are on", body: "New episodes and chapters will show up here.", url: "/", tag: "hello" };
-    const status = await sendPush(sub, hello, await siteKeys());
+    const [hello, keys] = await Promise.all([helloMessage(user), siteKeys()]);
+    const status = await sendPush(sub, hello, keys);
     if (status < 200 || status > 299) return NextResponse.json({ error: "Your browser's notification service refused. Try again in a minute." }, { status: 502 });
   }
   await saveDevice(user, sub);

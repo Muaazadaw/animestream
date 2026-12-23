@@ -1,12 +1,18 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
-import { keepPush } from "@/lib/push-client";
+import { answeredPush, clearPushCount, isIos, keepPush, pushOffer } from "@/lib/push-client";
 import { LogoMark } from "./Logo";
 import { Icon } from "./Menu";
 
+// Only for someone who hasn't answered it yet, so it isn't loaded with every page.
+const PushPrompt = dynamic(() => import("./PushPrompt"), { ssr: false });
+
 const DISMISS_KEY = "as:install-dismissed";
+/** Long enough for the page someone just entered to be there before the question is. */
+const ASK_AFTER_MS = 900;
 
 type InstallPrompt = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: string }> };
 
@@ -18,20 +24,51 @@ function isStandalone() {
 }
 
 /**
- * Registers the service worker (so Mayoi can be installed as an app) and shows
- * a small, dismissible "Install Mayoi" card on phones: Android gets the real
- * install dialog, iPhone gets the two taps to do it from Safari.
+ * Registers the service worker (so Mayoi can be installed as an app), asks once whether to turn on
+ * notifications, and after that shows Android phones a small, dismissible "Install Mayoi" card.
+ * (On iPhone the question itself has the Home Screen steps, since notifications need them.)
  */
 export default function PwaClient() {
   const pathname = usePathname();
   const [prompt, setPrompt] = useState<InstallPrompt | null>(null);
-  const [ios, setIos] = useState(false);
   const [show, setShow] = useState(false);
+  // undefined until it's known whether there is something to ask
+  const [offer, setOffer] = useState<Awaited<ReturnType<typeof pushOffer>>>();
+
+  // Not on the sign-in screens, and only once someone's in.
+  const inside = !/^\/(gate|admin|settings\/anilist)/.test(pathname);
+  // Nobody is asked in the middle of an episode or a chapter.
+  const asking = inside && !/^\/(watch\/|manga\/[^/]+\/read)/.test(pathname);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js").then(keepPush, () => {});
+      navigator.serviceWorker.register("/sw.js").then(() => (inside ? keepPush() : undefined), () => {});
     }
+  }, [inside]);
+
+  useEffect(() => {
+    if (!asking) return;
+    let live = true;
+    const t = setTimeout(() => {
+      pushOffer().then(
+        (o) => live && setOffer(o),
+        () => live && setOffer(null),
+      );
+    }, ASK_AFTER_MS);
+    return () => {
+      live = false;
+      clearTimeout(t);
+    };
+  }, [asking]);
+
+  useEffect(() => {
+    const seen = () => document.visibilityState === "visible" && clearPushCount();
+    seen();
+    document.addEventListener("visibilitychange", seen);
+    return () => document.removeEventListener("visibilitychange", seen);
+  }, []);
+
+  useEffect(() => {
     if (isStandalone()) return;
     let dismissed = false;
     try {
@@ -40,10 +77,7 @@ export default function PwaClient() {
     if (dismissed) return;
 
     // Phones and tablets only; on a computer the browser's own install icon is enough.
-    const ua = navigator.userAgent;
-    const isIos = /iphone|ipad|ipod/i.test(ua) || (ua.includes("Mac") && navigator.maxTouchPoints > 1);
-    const isMobile = isIos || /android|mobile/i.test(ua);
-    if (!isMobile) return;
+    if (isIos() || !/android|mobile/i.test(navigator.userAgent)) return;
 
     const onPrompt = (e: Event) => {
       e.preventDefault();
@@ -51,12 +85,6 @@ export default function PwaClient() {
       setShow(true);
     };
     window.addEventListener("beforeinstallprompt", onPrompt);
-
-    // iPhone/iPad Safari has no install event; offer the manual steps instead.
-    if (isIos && /safari/i.test(ua) && !/crios|fxios|edgios/i.test(ua)) {
-      setIos(true);
-      setShow(true);
-    }
     return () => window.removeEventListener("beforeinstallprompt", onPrompt);
   }, []);
 
@@ -67,23 +95,20 @@ export default function PwaClient() {
     } catch {}
   }
 
-  // Not on the sign-in screens, and only once someone's in.
-  if (!show || /^\/(gate|admin|settings\/anilist)/.test(pathname)) return null;
+  if (offer && asking) {
+    return <PushPrompt state={offer.state} siteKey={offer.key} onDone={(no) => (answeredPush(offer.state, no), setOffer(null))} />;
+  }
+  // The question comes first, so the two never sit on top of each other.
+  if (!show || !inside || offer !== null) return null;
 
   return (
     <div className="install" role="dialog" aria-label="Install Mayoi">
       <LogoMark size={40} />
       <div className="install__text">
         <strong>Install Mayoi</strong>
-        {ios ? (
-          <span>
-            Tap <b>Share</b> <ShareIcon /> then <b>Add to Home Screen</b>.
-          </span>
-        ) : (
-          <span>Add it to your home screen. It opens full screen, like an app.</span>
-        )}
+        <span>Add it to your home screen. It opens full screen, like an app.</span>
       </div>
-      {!ios && prompt ? (
+      {prompt ? (
         <button
           className="install__btn"
           onClick={async () => {
@@ -100,13 +125,5 @@ export default function PwaClient() {
         <Icon name="close" size={16} />
       </button>
     </div>
-  );
-}
-
-function ShareIcon() {
-  return (
-    <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" style={{ verticalAlign: "-2px" }} aria-hidden>
-      <path d="M12 3v12M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
-    </svg>
   );
 }
