@@ -415,7 +415,7 @@ function Finished({ r, media }: { r: Recap; media: Record<string, AnimeInfo> }) 
       </div>
       {gap && Math.abs(gap.by) >= 10 ? (
         <p className="wrap__note">
-          You {gap.by > 0 ? "liked" : "were harder on"} <b>{gap.l.title}</b> {gap.by > 0 ? "more than most" : "than most"}: {gap.l.score} from you, {gap.avg} on average on AniList.
+          You {gap.by > 0 ? "liked" : "were harder on"} <b>{gap.l.title}</b> {gap.by > 0 ? "more than most" : "than most"}: {gap.l.score} from you, {gap.avg} on average.
         </p>
       ) : null}
     </section>

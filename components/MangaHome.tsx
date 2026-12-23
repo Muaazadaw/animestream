@@ -160,7 +160,7 @@ export function TabbedShelf({ tabs }: { tabs: { id: string; label: string; items
       <div className="row__head">
         <div className="mshelf__title">
           <h2>{current.label}</h2>
-          <span>Right now on AniList</span>
+          <span>Right now</span>
         </div>
         <div className="row__tools">
           <div className="mtabs glide" ref={tabsRef}>

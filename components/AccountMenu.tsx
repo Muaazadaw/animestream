@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useNotifications } from "@/lib/notifications";
+import { pushState } from "@/lib/push-client";
 import { getProfile, setProfile, STORAGE_EVENT, type Profile } from "@/lib/storage";
 import { logout, useAccount } from "@/lib/sync";
 import { getMode, setMode, type Mode } from "@/lib/mode";
@@ -70,6 +71,10 @@ function Notifications() {
   const { open, setOpen, ref } = usePopover();
   const [tab, setTab] = useState<"aired" | "upcoming">("aired");
   const [all, setAll] = useState(false);
+  const [offerPush, setOfferPush] = useState(false);
+  useEffect(() => {
+    if (open) void pushState().then((s) => setOfferPush(s === "off" || s === "install"));
+  }, [open]);
   const items = tab === "aired" ? aired : upcoming;
   const shown = all ? items : items.slice(0, FIRST);
 
@@ -157,6 +162,11 @@ function Notifications() {
               ) : null}
             </div>
           )}
+          {offerPush ? (
+            <button className="notif__push" onClick={() => (setOpen(false), openSettings("notifications"))}>
+              <Icon name="inbox" size={15} /> Get these on this device
+            </button>
+          ) : null}
         </div>
       ) : null}
     </div>

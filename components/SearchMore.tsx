@@ -162,7 +162,7 @@ export default function SearchMore({
               </button>
             ) : (
               <button className="btn btn--sm" onClick={() => (setBusy(false), void load())}>
-                AniList is a little busy — tap to try again
+                A little busy, tap to try again
               </button>
             )}
           </div>

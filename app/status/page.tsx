@@ -14,7 +14,7 @@ const GROUPS: { title: string; services: Service[] }[] = [
   {
     title: "Mayoi",
     services: [
-      { name: "AniList", url: "https://graphql.anilist.co" },
+      { name: "Titles and lists", url: "https://graphql.anilist.co" },
       { name: "Relay", url: env(process.env.ANILIST_PROXY_URL) },
     ],
   },
@@ -25,7 +25,7 @@ const GROUPS: { title: string; services: Service[] }[] = [
       { name: "Reanime", url: "https://reanime.sharky.systems/manifest.json" },
       { name: "AniPM", url: "https://ani.pm" },
       { name: "KickAssAnime", url: "https://kaa.lt" },
-      { name: "Sun (strm.cx)", url: "https://api.strm.cx/v1/availability?anilist_id=21&episode_number=1" },
+      { name: "Sun", url: "https://api.strm.cx/v1/availability?anilist_id=21&episode_number=1" },
     ],
   },
   {
@@ -94,6 +94,8 @@ export default async function StatusPage() {
           ))}
         </section>
       ))}
+      {/* TMDB's API terms ask for this sentence somewhere on the site: keep it. */}
+      <p className="status__legal">This product uses the TMDB API but is not endorsed or certified by TMDB.</p>
     </div>
   );
 }

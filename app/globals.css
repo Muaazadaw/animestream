@@ -959,6 +959,8 @@ video::cue {
 @media (hover: none) { .nrow__read { opacity: 0.7; } }
 .nrow__read:focus-visible, .nrow__main:focus-visible, .notif__more:focus-visible, .notif__tabs button:focus-visible { outline: 2px solid var(--accent-2); outline-offset: -2px; }
 .notif__more { margin: 4px 6px 2px; padding: 8px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-size: 13px; cursor: pointer; flex-shrink: 0; }
+.notif__push { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; padding: 12px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; cursor: pointer; }
+.notif__push:hover, .notif__push:focus-visible { color: var(--text); background: rgba(255, 255, 255, 0.05); }
 .notif__more:hover { color: var(--text); background: rgba(255, 255, 255, 0.05); }
 /* Phones: a compact drop-down rather than a sheet over the whole screen. */
 @media (max-width: 760px) {
@@ -2651,8 +2653,7 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
 @media (hover: none) { .cw__x { opacity: 1; } }
 
 /* Footer: version and update count */
-.footer__credits { margin-top: 4px; font-size: 12px; color: #6f6f7c; }
-.footer__credits a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.status__legal { margin-top: 32px; font-size: 12px; color: #6f6f7c; }
 .footer__ver { margin-top: 6px; font-size: 12px; color: #6f6f7c; }
 .footer__ver span { padding: 1px 7px; border-radius: 6px; border: 1px solid var(--line); font-weight: 600; color: var(--muted); font-variant-numeric: tabular-nums; }
 

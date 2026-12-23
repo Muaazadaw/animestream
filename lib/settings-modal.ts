@@ -7,6 +7,7 @@ export type SettingsSection =
   | "connections"
   | "data"
   | "browsing"
+  | "notifications"
   | "appearance"
   | "language"
   | "watching"

@@ -46,6 +46,7 @@ const OPEN = [
   /^\/api\/manga\/refresh$/, // the Worker's own scheduled task; the route checks its x-cron-key
   /^\/api\/home\/warm$/, // the Worker's own scheduled task (hero slides and their TMDB artwork); checks its x-cron-key
   /^\/api\/cover\/warm$/, // the Worker's own scheduled task (artwork prewarm); checks its x-cron-key
+  /^\/api\/push\/send$/, // the Worker's own scheduled task (phone notifications); checks its x-cron-key
 ];
 
 export async function middleware(req: NextRequest) {

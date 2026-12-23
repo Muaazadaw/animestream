@@ -54,7 +54,7 @@ export default function TrendingLive({ season, year, page }: { season: string; y
   if (failed) {
     return (
       <div className="trending-live trending-live--failed">
-        <p className="empty">Trending couldn&apos;t reach AniList. It may be busy for a moment.</p>
+        <p className="empty">Trending didn&apos;t load. It may be busy for a moment.</p>
         <button className="btn btn--primary" onClick={() => setAttempt((n) => n + 1)}>
           Try again
         </button>

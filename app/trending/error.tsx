@@ -6,7 +6,7 @@ export default function TrendingError({ reset }: { error: Error; reset: () => vo
   return (
     <div className="container page center">
       <h1 className="page__title">Trending is taking a break</h1>
-      <p className="empty">AniList may be busy for a moment.</p>
+      <p className="empty">It may be busy for a moment.</p>
       <button className="btn btn--primary" onClick={reset}>
         Try again
       </button>

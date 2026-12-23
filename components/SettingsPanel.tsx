@@ -13,6 +13,7 @@ import {
   setAutoSync,
 } from "@/lib/anilist-sync";
 import { ACTIVE_SOURCES } from "@/lib/manga/sources";
+import { pushKey, pushState, turnOffPush, turnOnPush, type PushState } from "@/lib/push-client";
 import type { SettingsSection } from "@/lib/settings-modal";
 import { LIST_STATUSES, type LibraryState } from "@/lib/state";
 import {
@@ -43,6 +44,7 @@ const NAV: { group: string; items: { id: SettingsSection; label: string; icon: s
     group: "Preferences",
     items: [
       { id: "browsing", label: "Browsing", icon: "gear" },
+      { id: "notifications", label: "Notifications", icon: "inbox" },
       { id: "appearance", label: "Appearance", icon: "image" },
       { id: "language", label: "Language", icon: "cc" },
       { id: "watching", label: "Watching", icon: "play" },
@@ -138,10 +140,10 @@ function Row({
   );
 }
 
-function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+function Switch({ checked, onChange, label, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; disabled?: boolean }) {
   return (
     <label className="switch">
-      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
+      <input type="checkbox" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} aria-label={label} />
       <span />
     </label>
   );
@@ -283,6 +285,7 @@ export default function SettingsPanel({
               {id === "connections" ? <ConnectionsSection /> : null}
               {id === "data" ? <DataSection /> : null}
               {id === "browsing" ? <BrowsingSection /> : null}
+              {id === "notifications" ? <NotificationsSection /> : null}
               {id === "appearance" ? <AppearanceSection /> : null}
               {id === "language" ? <LanguageSection /> : null}
               {id === "watching" ? <WatchingSection /> : null}
@@ -612,6 +615,48 @@ function BrowsingSection() {
         <Segmented value={prefs.openOn} options={[["info", "Info"], ["watch", "Watch"]]} onChange={(v) => update({ openOn: v })} />
       </Row>
     </Group>
+  );
+}
+
+const PUSH_HELP: Partial<Record<PushState, string>> = {
+  install: "On iPhone and iPad this works in the Home Screen app. In Safari tap Share, then Add to Home Screen. Open Mayoi from there, sign in, and turn this on.",
+  blocked: "Notifications from Mayoi are blocked on this device. Allow them in your browser's or phone's settings for this site, then come back here.",
+  none: "This browser can't show notifications. On iPhone and iPad they need iOS 16.4 or newer.",
+};
+
+function NotificationsSection() {
+  const [state, setState] = useState<PushState | null>(null);
+  const [key, setKey] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ ok?: string; error?: string } | null>(null);
+  useEffect(() => {
+    void pushState().then(setState);
+    pushKey().then(setKey, (e: Error) => setMsg({ error: e.message }));
+  }, []);
+
+  async function flip(on: boolean) {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await (on ? turnOnPush(key!) : turnOffPush());
+      if (on && Notification.permission === "granted") setMsg({ ok: "Done. A first notification is on its way to this device." });
+    } catch (e) {
+      setMsg({ error: (e as Error).message });
+    }
+    setState(await pushState());
+    setBusy(false);
+  }
+
+  const help = state ? PUSH_HELP[state] : undefined;
+  return (
+    <>
+      <Group>
+        <Row title="New episodes and chapters" desc={help ?? "Get a notification on this device, even with Mayoi closed, when an episode of a show you're watching or a chapter of a manga you're reading is out."} where="device">
+          {help ? null : <Switch checked={state === "on"} disabled={!state || busy || (state === "off" && !key)} onChange={flip} label="New episodes and chapters" />}
+        </Row>
+      </Group>
+      {msg ? <p className={msg.error ? "form__error" : "form__ok"} role="status">{msg.error ?? msg.ok}</p> : null}
+    </>
   );
 }
 

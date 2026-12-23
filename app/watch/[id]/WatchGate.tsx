@@ -136,7 +136,7 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
     return (
       <div className="container page">
         <h1 className="page__title">Not found</h1>
-        <p className="empty">This title isn’t on AniList, or the id is wrong.</p>
+        <p className="empty">Mayoi doesn’t have this title, or the link is wrong.</p>
         <p>
           <Link href="/">← Back to home</Link>
         </p>
@@ -148,7 +148,7 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
     return (
       <div className="container page center">
         <h1 className="page__title">Still finding the episode…</h1>
-        <p className="empty">AniList or the servers are busy right now. Give it another go in a moment.</p>
+        <p className="empty">The servers are busy right now. Give it another go in a moment.</p>
         <button className="btn btn--primary" onClick={() => setAttempt((n) => n + 1)}>
           Try again
         </button>

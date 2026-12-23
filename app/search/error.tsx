@@ -7,7 +7,7 @@ export default function SearchError({ reset }: { error: Error; reset: () => void
   return (
     <div className="container page center">
       <h1 className="page__title">Search is taking a break</h1>
-      <p className="empty">AniList may be busy for a moment. Your search hasn&apos;t been lost.</p>
+      <p className="empty">It may be busy for a moment. Your search hasn&apos;t been lost.</p>
       <button className="btn btn--primary" onClick={reset}>
         Try again
       </button>

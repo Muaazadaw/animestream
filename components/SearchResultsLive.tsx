@@ -84,7 +84,7 @@ export default function SearchResultsLive({ params, query, sort, manga: isManga 
     return (
       <div className="search-live search-live--failed">
         <p className="empty">
-          {trying ? "AniList is a little busy — trying again…" : "AniList is a little busy right now. Your filters are still here."}
+          {trying ? "Search is a little busy, trying again…" : "Search is a little busy right now. Your filters are still here."}
         </p>
         {trying ? <div className="spinner" /> : null}
         <button

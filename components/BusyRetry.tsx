@@ -29,7 +29,7 @@ export default function BusyRetry({ what = "this title" }: { what?: string }) {
 
   return (
     <div className="container page center">
-      <h1 className="page__title">AniList is a little busy</h1>
+      <h1 className="page__title">Mayoi is a little busy</h1>
       <p className="empty">
         Couldn’t load {what} just now. {tries < TRIES ? "Trying again…" : "Give it another go in a moment."}
       </p>

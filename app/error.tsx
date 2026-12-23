@@ -9,7 +9,7 @@ export default function Error({ error, reset }: { error: Error; reset: () => voi
       <p className="empty">
         {error.message && !/Server Components|omitted in production|digest/i.test(error.message)
           ? error.message
-          : "AniList or a source was busy. Trying again usually works."}
+          : "Something was busy for a moment. Trying again usually works."}
       </p>
       <div className="hero__actions">
         <button className="btn btn--primary" onClick={reset}>

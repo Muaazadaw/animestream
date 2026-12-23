@@ -192,4 +192,21 @@ export async function episodesWithin(anime: AnimeRef, budgetMs = 0): Promise<Epi
   return { providers: listed(), complete };
 }
 
+/** Servers whose episode list is what they really have. AnimoTVSlash (and the demo) list every aired episode, have it or not. */
+const HONEST_LISTS = [animeHeavenProvider, anipmProvider, kickassanimeProvider, reanimeProvider, selfHostedProvider];
+
+/** Whether an episode can be watched yet: some server says it has it (phone notifications wait for this). */
+export async function episodeIsUp(id: number, episode: number): Promise<boolean> {
+  const found = await animeRef(id);
+  if (!found) return false;
+  // The title's own data can be cached from before the episode aired.
+  const anime = { ...found, airedEpisodes: Math.max(found.airedEpisodes, episode) };
+  const checks = [
+    // Sun is asked about the one episode: for a long show its list is a guess too.
+    ...[strmcxHardSubProvider, strmcxProvider].map((p) => p.getStream(anime, episode).then((s) => !!s)),
+    ...HONEST_LISTS.filter((p) => p.isEnabled()).map((p) => providerEpisodes(p, anime).then((list) => list.some((e) => e.number === episode))),
+  ];
+  return (await Promise.all(checks.map((c) => withTimeout(c, 15_000, "episode check").catch(() => false)))).some(Boolean);
+}
+
 export type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream } from "./types";

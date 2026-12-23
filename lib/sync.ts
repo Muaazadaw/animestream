@@ -7,6 +7,7 @@
 
 import { useEffect, useState } from "react";
 import { clearLibrary, exportState, getProfile, importState, LOCAL_CHANGE_EVENT, setProfile } from "./storage";
+import { turnOffPush } from "./push-client";
 import type { LibraryState } from "./state";
 
 export const AUTH_EVENT = "as:auth";
@@ -168,6 +169,8 @@ export async function loginWithAniList(token: string): Promise<{ error: string; 
 
 export async function logout() {
   await syncNow();
+  // This account's notifications must not keep coming to a device it signed out of.
+  await turnOffPush().catch(() => {});
   await fetch("/api/auth", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "logout" }) });
   user = null;
   setStatus("idle");

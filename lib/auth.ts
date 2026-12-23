@@ -7,6 +7,7 @@ import { cookies } from "next/headers";
 import { promisify } from "util";
 import { dbDel, dbGet, dbSet, withLock } from "./db";
 import { anilistEndpoint } from "./anilist-endpoint";
+import { forgetUser } from "./push";
 import { inviteUsable, invitePasswordOk, listInvites, useInvite } from "./invites";
 import { GATE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, sessionCookieOptions, signValue, verifyValue } from "./signed";
 
@@ -116,6 +117,7 @@ export async function resetWithInvite(name: string, invitePassword: string, newP
   const salt = randomBytes(16).toString("hex");
   const hash = (await scrypt(newPassword, salt, 64)).toString("hex");
   await dbSet(`user:${name}`, { ...user, salt, hash, sv: (user.sv ?? 0) + 1 } satisfies UserRecord);
+  await forgetUser(name);
   await startSession(name);
   return true;
 }
@@ -307,6 +309,7 @@ export async function deleteAccount(name: string): Promise<boolean> {
   await dbDel(`user:${name}`);
   await dbSet(`deleted:${name}`, 1);
   await dbDel(`library:${name}`);
+  await forgetUser(name);
   if (user.anilistId) await dbDel(`anilist:${user.anilistId}`);
   await withLock(USERS_INDEX, async () => dbSet(USERS_INDEX, ((await dbGet<string[]>(USERS_INDEX)) ?? []).filter((n) => n !== name)));
   return true;
@@ -322,5 +325,6 @@ export async function resetPassword(name: string): Promise<string | null> {
   const salt = randomBytes(16).toString("hex");
   const hash = (await scrypt(password, salt, 64)).toString("hex");
   await dbSet(`user:${name}`, { ...user, salt, hash, sv: (user.sv ?? 0) + 1 } satisfies UserRecord);
+  await forgetUser(name);
   return password;
 }

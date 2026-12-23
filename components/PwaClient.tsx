@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
+import { keepPush } from "@/lib/push-client";
 import { LogoMark } from "./Logo";
 import { Icon } from "./Menu";
 
@@ -29,7 +30,7 @@ export default function PwaClient() {
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
-      navigator.serviceWorker.register("/sw.js").catch(() => {});
+      navigator.serviceWorker.register("/sw.js").then(keepPush, () => {});
     }
     if (isStandalone()) return;
     let dismissed = false;

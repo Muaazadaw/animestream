@@ -31,6 +31,8 @@ const MANGA_CRON = "*/15 * * * *";
 const PICTURE_CRON = "*/5 * * * *";
 /** The wrangler.jsonc cron that wakes the AniList proxy; also rebuilds the hero slides. */
 const HOME_CRON = "*/10 * * * *";
+/** The wrangler.jsonc cron that sends phone notifications (after the manga feed above is rebuilt). */
+const PUSH_CRON = "7,22,37,52 * * * *";
 
 type Ctx = { waitUntil(p: Promise<unknown>): void };
 
@@ -324,6 +326,17 @@ export default {
           Promise.resolve(handler.fetch(req, env, ctx))
             .then((res) => console.log(`[cron] cover warm answered ${res.status}`))
             .catch((err) => console.error(`[cron] cover warm failed: ${err instanceof Error ? err.message : String(err)}`)),
+        );
+      }
+      return;
+    }
+    if (event.cron === PUSH_CRON) {
+      if (env.AUTH_SECRET) {
+        const req = new Request("https://mayoi.co/api/push/send", { method: "POST", headers: { "x-cron-key": env.AUTH_SECRET } });
+        ctx.waitUntil(
+          Promise.resolve(handler.fetch(req, env, ctx))
+            .then(async (res) => console.log(`[cron] push answered ${res.status} ${(await res.text().catch(() => "")).slice(0, 160)}`))
+            .catch((err) => console.error(`[cron] push failed: ${err instanceof Error ? err.message : String(err)}`)),
         );
       }
       return;
