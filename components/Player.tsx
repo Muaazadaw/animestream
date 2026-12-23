@@ -236,7 +236,9 @@ export default function Player({
     }
 
     const resume = () => {
-      if (startAt && startAt > 5 && (!video.duration || startAt < video.duration - 10)) video.currentTime = startAt;
+      // hls.js already starts there (startPosition); this is for plain files and Safari's own HLS.
+      const from = startAt && startAt > 5 && (!video.duration || startAt < video.duration - 10);
+      if (from && Math.abs(video.currentTime - startAt) > 3) video.currentTime = startAt;
       if (autoStart) video.play().catch(() => {});
       else setBuffering(false);
     };
@@ -257,6 +259,7 @@ export default function Player({
           // auto quality then steps up as bandwidth allows.
           startLevel: 0,
           startFragPrefetch: true,
+          startPosition: startAt && startAt > 5 ? startAt : -1,
           // Less video kept in memory on phones with little RAM.
           ...hlsBuffers(),
           ...hlsLoading(),

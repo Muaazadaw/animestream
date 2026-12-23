@@ -2322,7 +2322,13 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
     display: flex; flex-direction: column; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 191; max-height: 92vh; max-height: 92dvh;
     overflow-y: auto; padding: 0 16px calc(20px + var(--safe-bottom)); border-radius: 22px 22px 0 0; background: #17171c;
     border-top: 1px solid #26262d; animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    overscroll-behavior: contain; will-change: transform;
+    box-shadow: 0 60px 0 #17171c; /* fills the space under it when it's pulled up */
   }
+  .asheet__grab { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
+  .asheet__grab img { pointer-events: none; }
+  /* The solid bar's blur would make the sheet position itself against the bar instead of the screen. */
+  .topbar:has(.asheet) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .asheet__x { position: absolute; top: 14px; right: 12px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: none; color: #c2c2cf; cursor: pointer; }
   .asheet__me { display: flex; align-items: center; gap: 16px; padding: 8px 4px 6px; }
   .asheet__me .avatar { border-radius: 50%; }
@@ -2911,6 +2917,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   border: 1px solid var(--line); background-color: var(--bg-3); background-size: cover; background-position: center 25%; transition: border-color 0.15s;
 }
 .season::before, .season.is-active::before { background: linear-gradient(to top, rgba(10, 10, 14, 0.92) 8%, rgba(10, 10, 14, 0.15) 75%); }
+/* An odd one out fills the row instead of leaving a hole beside it. */
+.season:last-child:nth-child(odd) { grid-column: 1 / -1; }
 .season:hover { border-color: rgba(255, 255, 255, 0.24); }
 .season:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .season.is-active, .season.is-active:hover { border-color: var(--accent); }

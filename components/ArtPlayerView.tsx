@@ -182,7 +182,8 @@ export default function ArtPlayerView({
             }
             hls?.destroy();
             // Subtitles come from the provider; ignore any the stream lists itself.
-            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, ...hlsBuffers(), ...hlsLoading(), enableWebVTT: false });
+            // Loading from the resume point, not from 0 and then seeking, which could leave playback stuck.
+            hls = new Hls({ enableWorker: true, capLevelToPlayerSize: true, startLevel: 0, startPosition: startAt && startAt > 5 ? startAt : -1, ...hlsBuffers(), ...hlsLoading(), enableWebVTT: false });
             keepAudioLanguage(hls, cb.current.stream.audioLang);
             let retries = 0;
             let recoveries = 0;
@@ -242,7 +243,9 @@ export default function ArtPlayerView({
       setLayer(el);
 
       art.on("ready", () => {
-        if (startAt && startAt > 5 && (!video.duration || startAt < video.duration - 10)) video.currentTime = startAt;
+        // hls.js already starts there (startPosition); this is for plain files and Safari's own HLS.
+        const resume = startAt && startAt > 5 && (!video.duration || startAt < video.duration - 10);
+        if (resume && Math.abs(video.currentTime - startAt) > 3) video.currentTime = startAt;
         if (autoStart) void art?.play()?.catch?.(() => {});
       });
 

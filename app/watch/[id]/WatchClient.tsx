@@ -27,6 +27,7 @@ import {
   STORAGE_EVENT,
   type Audio,
   type SavedAnime,
+  type MediaId,
 } from "@/lib/storage";
 
 import { followFullscreenOrientation } from "@/lib/orientation";
@@ -379,7 +380,7 @@ export default function WatchClient({ anime, related, recommendations, providers
     setError(null);
     streamEp.current = null;
     setStream(null);
-    setStartAt(getPosition(anime.id, ep)?.t);
+    setStartAt(resumePoint(anime.id, ep));
     fetch(`/api/stream?id=${anime.id}&ep=${ep}&source=${encodeURIComponent(sourceId)}&audio=${audio}`, {
       signal: ctrl.signal,
     })
@@ -470,7 +471,7 @@ export default function WatchClient({ anime, related, recommendations, providers
   }
 
   function pickServer(label: string) {
-    setStartAt(getPosition(anime.id, ep)?.t); // carry on from where the other server was
+    setStartAt(resumePoint(anime.id, ep)); // carry on from where the other server was
     setServer(label);
   }
 
@@ -998,6 +999,12 @@ export default function WatchClient({ anime, related, recommendations, providers
       </div>
     </div>
   );
+}
+
+/** Where to carry on in an episode; one that was watched to the end starts over. */
+function resumePoint(id: MediaId, ep: number): number | undefined {
+  const pos = getPosition(id, ep);
+  return pos && !(pos.d && pos.t >= pos.d - 10) ? pos.t : undefined;
 }
 
 /** A tick-box style switch in the row under the player. */

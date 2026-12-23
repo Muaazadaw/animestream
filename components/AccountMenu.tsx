@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { useNotifications } from "@/lib/notifications";
 import { getProfile, setProfile, STORAGE_EVENT, type Profile } from "@/lib/storage";
 import { logout, useAccount } from "@/lib/sync";
@@ -168,7 +168,80 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
   const [mode, setModeState] = useState<Mode>("anime");
   useEffect(() => setModeState(getMode()), []);
   const manga = mode === "manga";
-  const drag = useRef<number | null>(null);
+  const sheet = useRef<HTMLDivElement>(null);
+  const backdrop = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ from: number; y: number; at: number; speed: number } | null>(null);
+  const closing = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+
+  // The page behind stays put while the sheet is open (it's mounted but hidden on computers).
+  useEffect(() => {
+    if (!window.matchMedia("(max-width: 760px)").matches) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prev;
+      clearTimeout(closing.current);
+    };
+  }, []);
+
+  /** Moves the sheet to y px below its resting place, over ms (0 = at once). Straight to the DOM: no render per frame. */
+  function place(y: number, ms: number) {
+    const el = sheet.current;
+    const back = backdrop.current;
+    if (!el || !back) return;
+    const ease = `${ms}ms cubic-bezier(0.2, 0.8, 0.2, 1)`;
+    el.style.animation = back.style.animation = "none";
+    el.style.transition = ms ? `transform ${ease}` : "none";
+    back.style.transition = ms ? `opacity ${ease}` : "none";
+    el.style.transform = `translate3d(0, ${y}px, 0)`;
+    back.style.opacity = String(1 - Math.max(0, y) / el.offsetHeight);
+  }
+
+  /** Slides the sheet out, then closes it. A faster flick (px per ms) leaves faster. */
+  function dismiss(speed = 0) {
+    if (closing.current) return;
+    const height = sheet.current?.offsetHeight ?? 0;
+    const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const ms = still ? 0 : speed > 0 ? Math.min(260, Math.max(140, height / speed)) : 260;
+    place(height, ms);
+    closing.current = setTimeout(close, ms);
+  }
+
+  const grab = {
+    onPointerDown(e: PointerEvent<HTMLDivElement>) {
+      if (!e.isPrimary || e.button !== 0 || closing.current || !sheet.current) return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      // Caught mid-slide, it carries on from where it is.
+      const y = new DOMMatrix(getComputedStyle(sheet.current).transform).m42;
+      drag.current = { from: e.clientY - y, y, at: e.timeStamp, speed: 0 };
+      place(y, 0);
+    },
+    onPointerMove(e: PointerEvent<HTMLDivElement>) {
+      const d = drag.current;
+      if (!d) return;
+      const raw = e.clientY - d.from;
+      const y = raw < 0 ? -28 * (1 - Math.exp(raw / 90)) : raw; // pulled up, it only stretches a little
+      const dt = e.timeStamp - d.at;
+      if (dt > 0) d.speed = 0.7 * ((y - d.y) / dt) + 0.3 * d.speed;
+      d.y = y;
+      d.at = e.timeStamp;
+      place(y, 0);
+    },
+    onPointerUp(e: PointerEvent<HTMLDivElement>) {
+      const d = drag.current;
+      if (!d) return;
+      drag.current = null;
+      const speed = e.timeStamp - d.at > 80 ? 0 : d.speed; // held still before letting go
+      const far = d.y > (sheet.current?.offsetHeight ?? 0) * 0.3;
+      if (d.y > 0 && (speed > 0.5 || (far && speed > -0.2))) dismiss(speed);
+      else place(0, window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 320);
+    },
+    onPointerCancel() {
+      if (!drag.current) return;
+      drag.current = null;
+      place(0, 320);
+    },
+  };
   const explore = manga
     ? [
         { href: "/manga", label: "Home", icon: "home" },
@@ -183,25 +256,20 @@ function AccountSheet({ name, avatar, close }: { name: string; avatar?: string |
 
   return (
     <>
-      <div className="asheet__backdrop" onClick={close} />
-      <div className="asheet" role="dialog" aria-label="Account menu">
-        <div
-          className="sheet-handle"
-          onTouchStart={(e) => (drag.current = e.touches[0].clientY)}
-          onTouchEnd={(e) => {
-            if (drag.current !== null && e.changedTouches[0].clientY - drag.current > 70) close();
-            drag.current = null;
-          }}
-        >
-          <span />
+      <div ref={backdrop} className="asheet__backdrop" onClick={() => dismiss()} />
+      <div ref={sheet} className="asheet" role="dialog" aria-label="Account menu">
+        <div className="asheet__grab" {...grab}>
+          <div className="sheet-handle">
+            <span />
+          </div>
+          <div className="asheet__me">
+            <Avatar src={avatar} name={name} size={64} />
+            <strong>{name}</strong>
+          </div>
         </div>
-        <button className="asheet__x" onClick={close} aria-label="Close">
+        <button className="asheet__x" onClick={() => dismiss()} aria-label="Close">
           <Icon name="close" size={20} />
         </button>
-        <div className="asheet__me">
-          <Avatar src={avatar} name={name} size={64} />
-          <strong>{name}</strong>
-        </div>
         <div className="asheet__card">
           <Link href="/library" onClick={close}>
             <Icon name="user" size={20} /> <span>Your profile</span> <Icon name="next" size={16} />
