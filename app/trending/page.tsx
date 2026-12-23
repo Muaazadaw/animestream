@@ -63,7 +63,7 @@ export default async function TrendingPage({ searchParams }: Props) {
                     ) : null}
                     {m.format ? <span>{formatLabel(m)}</span> : null}
                     {m.seasonYear ? <span>{m.seasonYear}</span> : null}
-                    {m.averageScore ? <span>★ {m.averageScore}</span> : null}
+                    {m.averageScore ? <span>★ {(m.averageScore / 10).toFixed(1)}</span> : null}
                   </span>
                   <span className="tcard__desc">{plainText(m.description)}</span>
                 </span>

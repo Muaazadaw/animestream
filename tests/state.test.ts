@@ -1,7 +1,7 @@
 // node --test tests/   (Node 22.6+ strips the types itself)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { changedSince, emptyState, mergeState, upNext } from "../lib/state.ts";
+import { changedSince, emptyState, fixScores, mergeState, upNext } from "../lib/state.ts";
 
 const entry = (id: number, progress: number, updatedAt: number) =>
   ({ id, title: "x", cover: null, status: "CURRENT", progress, score: 0, updatedAt }) as never;
@@ -84,4 +84,12 @@ test("the last sync before a page closes sends only what is new, and merging it 
   assert.deepEqual([Object.keys(sent.lists!), Object.keys(sent.positions!), Object.keys(sent.seen!), Object.keys(sent.removed!.history)], [["2"], ["2:2"], ["b"], ["7"]]);
   assert.deepEqual(mergeState(mergeState(emptyState(), old), sent).lists, now.lists);
   assert.deepEqual(changedSince(old, 500).profile, undefined);
+});
+
+test("a score meant out of 10 but stored as out of 100 is put right, and real ones are left alone", () => {
+  const scored = (id: number, score: number) => ({ ...(entry(id, 1, 100) as object), score }) as never;
+  const lists = { "1": scored(1, 7), "2": scored(2, 70), "3": scored(3, 10), "4": scored(4, 0), "5": scored(5, 8.5) };
+  const scores = () => Object.values(fixScores(lists)).map((l) => l.score);
+  assert.deepEqual(scores(), [70, 70, 10, 0, 85]);
+  assert.deepEqual(scores(), [70, 70, 10, 0, 85]); // once is enough: reading again changes nothing more
 });

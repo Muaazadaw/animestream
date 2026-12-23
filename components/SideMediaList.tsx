@@ -80,7 +80,7 @@ function SideItems({ items, dir = 1 }: { items: SideMedia[]; dir?: 1 | -1 }) {
                     <Icon name="cc" size={11} /> {m.episodes}
                   </span>
                 ) : null}
-                {m.score ? <span>★ {m.score}</span> : null}
+                {m.score ? <span>★ {(m.score / 10).toFixed(1)}</span> : null}
               </span>
             </span>
           </Link>

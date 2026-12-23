@@ -168,6 +168,8 @@ const PATHS: Record<string, React.ReactNode> = {
   bookmark: <path d="M6 3h12v18l-6-4-6 4z" />,
   play: <path d="M7 4v16l13-8z" />,
   pause: <path d="M8 5v14M16 5v14" />,
+  sound: <path d="M4 9v6h4l5 4V5L8 9zM16.5 9a4.5 4.5 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11" />,
+  mute: <path d="M4 9v6h4l5 4V5L8 9zM17 9.5l5 5M22 9.5l-5 5" />,
   rewatch: <path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7" />,
   dropped: (
     <>

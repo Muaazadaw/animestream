@@ -60,12 +60,15 @@ export default function WrappedPage() {
     return [...new Set(ids)].filter(Number.isInteger).sort((a, b) => a - b).join(",");
   }, [state, month, before, plays]);
   const [media, setMedia] = useState<Record<string, AnimeInfo>>({});
+  /** The titles that question has been answered for (or failed): the type waits for it, so it doesn't change under your eyes. */
+  const [answered, setAnswered] = useState("");
   useEffect(() => {
     if (!idsKey) return;
     let cancelled = false;
     fetchAnimeInfo(idsKey.split(",").map(Number))
       .then((r) => !cancelled && setMedia(r.media))
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => !cancelled && setAnswered(idsKey));
     return () => {
       cancelled = true;
     };
@@ -84,7 +87,7 @@ export default function WrappedPage() {
   const top = r.titles[0];
   const banner = r.titles.slice(0, 5).map((t) => media[t.id]?.bannerImage).find(Boolean) ?? null;
   const genres = recapGenres(r.titles, (id) => media[id]?.genres).slice(0, 6);
-  const kind = viewerKind(r);
+  const kind = viewerKind(r, genres);
   // Only against a month Wrapped counted itself, and a running month is never told it's behind.
   const more = r.minutes - prev.minutes;
   const versus =
@@ -137,7 +140,7 @@ export default function WrappedPage() {
         {empty ? null : (
           <>
             <dl className="wrap__facts">
-              <div className="wrap__kind">
+              <div className={`wrap__kind ${answered === idsKey ? "" : "is-waiting"}`}>
                 <dt>Your type</dt>
                 <dd>
                   <Icon name={kind.icon} size={22} /> {kind.name}
@@ -409,13 +412,13 @@ function Finished({ r, media }: { r: Recap; media: Record<string, AnimeInfo> }) 
           <Link key={l.id} href={hrefOf(String(l.id), isManga(l))}>
             <Cover src={l.cover} />
             <strong>{l.title}</strong>
-            <span>{l.score ? `You gave it ${l.score}` : "Not rated"}</span>
+            <span>{l.score ? `You gave it ${l.score / 10}` : "Not rated"}</span>
           </Link>
         ))}
       </div>
       {gap && Math.abs(gap.by) >= 10 ? (
         <p className="wrap__note">
-          You {gap.by > 0 ? "liked" : "were harder on"} <b>{gap.l.title}</b> {gap.by > 0 ? "more than most" : "than most"}: {gap.l.score} from you, {gap.avg} on average.
+          You {gap.by > 0 ? "liked" : "were harder on"} <b>{gap.l.title}</b> {gap.by > 0 ? "more than most" : "than most"}: {gap.l.score / 10} from you, {(gap.avg / 10).toFixed(1)} on average.
         </p>
       ) : null}
     </section>

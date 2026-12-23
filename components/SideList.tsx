@@ -40,7 +40,7 @@ export default function SideList({ title, items, upcoming }: { title: string; it
                       <Icon name="cc" size={11} /> {m.nextAiringEpisode ? m.nextAiringEpisode.episode - 1 : m.episodes}
                     </span>
                   ) : null}
-                  {m.averageScore ? <span>★ {m.averageScore}</span> : null}
+                  {m.averageScore ? <span>★ {(m.averageScore / 10).toFixed(1)}</span> : null}
                 </span>
               </span>
             </Link>

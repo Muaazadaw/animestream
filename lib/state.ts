@@ -60,7 +60,7 @@ export type ListEntry = SavedAnime & {
   progress: number;
   /** Manga: the exact chapter last read (22.5), kept while it is part of `progress` (22); see readTo(). */
   lastChapter?: number;
-  /** 0–100, 0 = unscored. */
+  /** 0–100, 0 = unscored. Shown out of 10 everywhere. */
   score: number;
   updatedAt: number;
   from?: "anilist" | "mal" | "site";
@@ -262,6 +262,15 @@ export function changedSince(s: LibraryState, since: number): Partial<LibrarySta
     },
     activity: Object.fromEntries(Object.entries(s.activity ?? {}).filter(([k]) => k >= month)),
   };
+}
+
+/**
+ * Scores under 10 of 100 were meant out of 10: AniList's 100-point scale takes a typed "7" as 7 of 100.
+ * shortcut: a real 1–9 of 100 reads as 10–90 too, and a 10 stays 1 out of 10; ask AniList for the account's scale if that comes up.
+ */
+export function fixScores(lists: Record<string, ListEntry>) {
+  for (const l of Object.values(lists)) if (l.score > 0 && l.score < 10) l.score = Math.round(l.score * 10);
+  return lists;
 }
 
 export function mergeState(a: Partial<LibraryState>, b: Partial<LibraryState>): LibraryState {

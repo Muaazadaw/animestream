@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import type { AnimeInfo } from "@/app/api/anime-info/route";
 import { Icon } from "@/components/Menu";
+import { getPrefs, setPrefs } from "@/lib/storage";
+import { playMusic, type Part } from "@/lib/wrapped-music";
 import { amountText, type Recap, type RecapDay, type RecapTitle, type recapGenres, type viewerKind } from "@/lib/wrapped";
 
 export const monthName = (key: string, year = true) => {
@@ -21,6 +23,18 @@ export const timeText = (minutes: number) => {
 export const heat = (d: RecapDay, r: Recap) => (r.busiest ? Math.ceil(((d.e + d.c) / Math.max(4, r.busiest.e + r.busiest.c)) * 4) : 0);
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+/** Which parts of the music play on which card: it starts small, holds its breath for the guess and calms down at the end. */
+const MUSIC: Record<string, Part[]> = {
+  open: ["keys"],
+  time: ["keys", "beat"],
+  guess: ["keys"],
+  guessed: ["keys", "beat", "lead"],
+  top: ["keys", "beat", "lead"],
+  days: ["keys", "beat"],
+  kind: ["keys", "beat", "lead"],
+  sum: ["keys", "lead"],
+};
 
 /** A number that counts up to its value once. */
 function CountUp({ to }: { to: number }) {
@@ -61,6 +75,7 @@ type Props = {
  * The month as a story: a few full-screen cards that move on by themselves. Tap the right or left side (or swipe, or
  * the arrow keys) to move, hold to pause, pull down or Esc to leave. With reduced motion it
  * still plays, with fades instead of movement: Windows reports that whenever its animation effects are off.
+ * Music plays along; the speaker button or M turns it off, which is remembered.
  */
 export default function WrappedStory({ r, media, genres, kind, versus, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
@@ -69,6 +84,9 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
   const [held, setHeld] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
   const press = useRef<{ x: number; y: number; t: number } | null>(null);
+  const [sound, setSound] = useState(() => getPrefs().wrappedMusic);
+  const music = useRef<ReturnType<typeof playMusic> | null>(null);
+  const toggleSound = () => (setSound(!sound), setPrefs({ wrappedMusic: !sound }));
 
   useEffect(() => {
     dialog.current?.showModal();
@@ -274,6 +292,31 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
   const slide = slides[Math.min(at, last)];
   const move = (by: number) => setAt((n) => Math.min(last, Math.max(0, n + by)));
 
+  useEffect(() => {
+    if (!sound) return;
+    try {
+      music.current = playMusic();
+    } catch {
+      // No sound on this device: the story plays on without it.
+    }
+    return () => {
+      music.current?.stop();
+      music.current = null;
+    };
+  }, [sound]);
+  useEffect(() => {
+    // A button that switches itself off (a guess, Next on the last card) takes the focus with it, and then no key works.
+    const on = document.activeElement;
+    if (!at || !dialog.current?.contains(on) || on?.matches(":disabled")) dialog.current?.focus();
+  }, [at, guess]);
+  const scene = slide.key === "guess" && guess ? "guessed" : slide.key;
+  useEffect(() => music.current?.parts(MUSIC[scene]), [scene, sound]);
+  useEffect(() => {
+    // Every tap counts as held for a moment: only a real hold quiets the music.
+    const t = setTimeout(() => music.current?.hush(paused || held), held && !paused ? 350 : 0);
+    return () => clearTimeout(t);
+  }, [paused, held, sound]);
+
   const onUp = (e: PointerEvent<HTMLDivElement>) => {
     const p = press.current;
     press.current = null;
@@ -293,12 +336,14 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
     <dialog
       ref={dialog}
       className="wstory"
+      tabIndex={-1}
       aria-label={`Your ${monthName(r.month)}`}
       onClose={onClose}
       onClick={(e) => e.target === e.currentTarget && e.currentTarget.close()}
       onKeyDown={(e) => {
         if (e.key === "ArrowRight") move(1);
         else if (e.key === "ArrowLeft") move(-1);
+        else if (e.key.toLowerCase() === "m" && !e.ctrlKey && !e.metaKey) toggleSound();
         else if (e.key === " " && !(e.target as HTMLElement).closest("button")) setPaused((x) => !x);
         else return;
         e.preventDefault();
@@ -328,6 +373,9 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
           ))}
         </div>
         <div className="wstory__tools">
+          <button onClick={toggleSound} aria-label={sound ? "Turn the music off" : "Turn the music on"} title={sound ? "Music off (M)" : "Music on (M)"}>
+            <Icon name={sound ? "sound" : "mute"} size={18} />
+          </button>
           <button onClick={() => setPaused(!paused)} aria-label={paused ? "Play" : "Pause"}>
             <Icon name={paused ? "play" : "pause"} size={18} />
           </button>

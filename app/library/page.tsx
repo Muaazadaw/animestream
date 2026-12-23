@@ -503,7 +503,7 @@ export default function LibraryPage() {
                           {eps ?? ""}
                         </span>
                       ) : null}
-                      {m?.averageScore ? <span>★ {m.averageScore}</span> : null}
+                      {m?.averageScore ? <span>★ {(m.averageScore / 10).toFixed(1)}</span> : null}
                     </span>
                   </Link>
                 );

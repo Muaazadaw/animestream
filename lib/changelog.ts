@@ -5,6 +5,14 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-23",
     items: [
+      "Your Wrapped story has its own music, made for Mayoi. It grows with the cards and goes quiet when you pause or hold. The speaker button (or M) turns it off, and that's remembered.",
+      "Many more types to get in Wrapped, 37 in all: Season slayer, Speed reader, Weekend warrior, Tough critic, Double life, Hopeless romantic, Detective…",
+      "Scores are out of 10 everywhere: Wrapped, My List, Trending, the side lists and the score filter in Search still said 78 instead of 7.8.",
+    ],
+  },
+  {
+    date: "2026-12-23",
+    items: [
       "Continue Watching moves on by itself: finish an episode and it offers the next one, wait for a new one and the show comes back the day it's out. The next episode also starts faster, because it's looked up while the last one is ending.",
       "A link to an episode your server doesn't have yet switches to a server that does, instead of opening episode 1. When nothing plays, the page says so and offers a way on.",
       "On phones, My List shows your titles right away, with the statuses in a row you can swipe, and Search keeps the extra filters folded until you want them.",

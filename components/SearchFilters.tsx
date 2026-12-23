@@ -118,7 +118,7 @@ function RangeField({
   );
 }
 
-/** The average score as a two-handle slider, 0–100, in the grid like the other filters; applies when a handle is let go. */
+/** The average score as a two-handle slider, shown as 0–10 (0–100 underneath, like AniList), in the grid like the other filters; applies when a handle is let go. */
 function ScoreSlider({ min, max, onCommit }: { min: number; max: number; onCommit: (min: number, max: number) => void }) {
   const [lo, setLo] = useState(min);
   const [hi, setHi] = useState(max);
@@ -133,11 +133,11 @@ function ScoreSlider({ min, max, onCommit }: { min: number; max: number; onCommi
       <div className="sslider">
         <div className="sslider__track">
           <span className="sslider__fill" style={{ left: `${lo}%`, right: `${100 - hi}%` }} />
-          <input type="range" min={0} max={100} value={lo} aria-label="Minimum score" onChange={(e) => setLo(Math.min(Number(e.target.value), hi))} onPointerUp={commit} onKeyUp={commit} />
-          <input type="range" min={0} max={100} value={hi} aria-label="Maximum score" onChange={(e) => setHi(Math.max(Number(e.target.value), lo))} onPointerUp={commit} onKeyUp={commit} />
+          <input type="range" min={0} max={100} value={lo} aria-label="Minimum score" aria-valuetext={String(lo / 10)} onChange={(e) => setLo(Math.min(Number(e.target.value), hi))} onPointerUp={commit} onKeyUp={commit} />
+          <input type="range" min={0} max={100} value={hi} aria-label="Maximum score" aria-valuetext={String(hi / 10)} onChange={(e) => setHi(Math.max(Number(e.target.value), lo))} onPointerUp={commit} onKeyUp={commit} />
         </div>
         <span className="sslider__vals">
-          {lo} – {hi}
+          {lo / 10} – {hi / 10}
         </span>
       </div>
     </div>

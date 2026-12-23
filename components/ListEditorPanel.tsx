@@ -55,7 +55,8 @@ export default function ListEditorPanel({ item, onClose }: { item: Item; onClose
     if (total) n = Math.min(n, total);
     // Like AniList: completing fills progress and the end date; starting fills the start date.
     if (status === "COMPLETED" && total) n = total;
-    const s = Math.min(10, Math.max(0, Number(score) || 0));
+    // 1 is the lowest rating there is (0 or empty is "not rated"): see fixScores.
+    const s = Number(score) > 0 ? Math.min(10, Math.max(1, Number(score))) : 0;
     setListEntry({
       ...item,
       ...(manga ? { type: "MANGA" as const } : {}),

@@ -79,3 +79,51 @@ test("days counted on two devices merge to the larger count of each title", () =
   const m = mergeState(on({ "03": { 1: 2 } }), on({ "03": { 1: 1, 2: 4 }, "04": { 1: 1 } })).activity!["2026-11"];
   assert.deepEqual(m.days, { "03": { 1: 2, 2: 4 }, "04": { 1: 1 } });
 });
+
+test("each type is given for its own kind of month, with its number", () => {
+  const none = recap(emptyState());
+  // Days as [day, episodes, chapters], titles as [id, amount, manga].
+  const month = (o: { days?: [number, number, number][]; titles?: [string, number, boolean?][]; hours?: Record<number, number>; scores?: number[]; minutes?: number; streak?: number }) => {
+    const days = none.days.map((d) => {
+      const [, e = 0, c = 0] = o.days?.find(([day]) => day === d.day) ?? [];
+      return { ...d, e, c, titles: e + c && o.titles ? [{ id: o.titles[0][0], n: e + c }] : [] };
+    });
+    const titles = (o.titles ?? []).map(([id, n, manga = false]) => ({ id, n, manga, title: `Show ${id}`, cover: null }));
+    const of = (manga: boolean) => titles.filter((t) => t.manga === manga).reduce((n, t) => n + t.n, 0);
+    const busiest = days.reduce((a, b) => (b.e + b.c > a.e + a.c ? b : a));
+    return {
+      ...none, days, titles, episodes: of(false), chapters: of(true), minutes: o.minutes ?? 0,
+      hours: none.hours.map((_, h) => o.hours?.[h] ?? 0),
+      finished: (o.scores ?? []).map((score, i) => show(i, { score })),
+      active: days.filter((d) => d.e + d.c).length,
+      busiest: busiest.e + busiest.c ? busiest : null,
+      streak: { days: o.streak ?? 0, from: 1 },
+    };
+  };
+  const kind = (o: Parameters<typeof month>[0], genres?: { name: string; n: number }[]) => viewerKind(month(o), genres);
+  const every = (n: number, step = 1): [number, number, number][] => Array.from({ length: n }, (_, i) => [1 + i * step, 1, 0]);
+
+  assert.equal(kind({ days: [[3, 12, 0]], titles: [["1", 12]] }).why, "12 episodes of Show 1 in a single day.");
+  assert.equal(kind({ days: [[3, 0, 80]], titles: [["1", 80, true]] }).name, "Speed reader");
+  assert.equal(kind({ titles: [["1", 40, true]] }).name, "Page turner");
+  assert.equal(kind({ hours: { 6: 5 } }).name, "Early bird");
+  assert.equal(kind({ hours: { 12: 4, 18: 3 } }).name, "Lunch breaker");
+  assert.equal(kind({ days: every(30), titles: [["1", 15], ["2", 15]] }).name, "Perfect attendance");
+  assert.equal(kind({ minutes: 4000 }).name, "Marathon runner");
+  assert.equal(kind({ days: [[3, 9, 0]], titles: [["1", 5], ["2", 4]] }).name, "Binge watcher");
+  assert.equal(kind({ days: [[7, 4, 0], [8, 3, 0], [14, 3, 0], [18, 1, 0]] }).why, "91% of your month happened on Saturdays and Sundays.");
+  assert.equal(kind({ streak: 8 }).name, "Creature of habit");
+  assert.equal(kind({ scores: [40, 50, 60, 55] }).why, "5.1 out of 10 on average, over 4 titles.");
+  assert.equal(kind({ scores: [90, 100, 95, 90, 0] }).why, "9.4 out of 10 on average, over 4 titles.");
+  assert.equal(kind({ scores: [70, 70, 70, 80, 80] }).name, "Finisher");
+  assert.equal(kind({ titles: Array.from({ length: 8 }, (_, i) => [String(i), 1]) }).name, "Explorer");
+  assert.equal(kind({ titles: [["1", 7], ["2", 3]] }).why, "70% of your month was Show 1.");
+  assert.equal(kind({ titles: [["1", 6]] }).name, "One and only");
+  assert.equal(kind({ titles: [["1", 6], ["2", 6], ["3", 12, true]] }).name, "Double life");
+  assert.equal(kind({ days: [[2, 1, 0], [24, 4, 0], [25, 4, 0]] }).name, "Late bloomer");
+  assert.equal(kind({ days: every(9, 2) }).name, "Slow burner");
+  // A genre needs most of the month, and the more telling one wins over a broad one.
+  const pair: [string, number][] = [["1", 5], ["2", 5]];
+  assert.equal(kind({ titles: pair }, [{ name: "Comedy", n: 10 }, { name: "Romance", n: 8 }]).why, "80% of your month was Romance.");
+  assert.equal(kind({ titles: pair }, [{ name: "Romance", n: 5 }]).name, "Easygoing");
+});

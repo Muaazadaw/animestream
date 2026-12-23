@@ -1096,7 +1096,9 @@ video::cue {
 }
 
 /* The story: a full screen on phones, a tall card with arrows on computers. */
-.wstory { width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: #fff; }
+.wrap__kind dd { transition: opacity 0.3s; }
+.wrap__kind.is-waiting dd { opacity: 0; }
+.wstory { outline: none; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; background: none; color: #fff; }
 .wstory[open] { display: flex; align-items: center; justify-content: center; gap: 20px; }
 .wstory::backdrop { background: rgba(6, 6, 9, 0.88); }
 .wstory b { font-weight: 600; }

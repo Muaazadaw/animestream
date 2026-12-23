@@ -6,6 +6,7 @@
 import {
   emptyState,
   isManga,
+  fixScores,
   mergeState,
   upNext,
   type CustomList,
@@ -222,7 +223,7 @@ export function clearHistory() {
 }
 
 export function getLists(): Record<string, ListEntry> {
-  return read<Record<string, ListEntry>>(LISTS_KEY, {});
+  return fixScores(read<Record<string, ListEntry>>(LISTS_KEY, {}));
 }
 
 /**
@@ -473,6 +474,8 @@ export type Prefs = {
   pauseHistory: boolean;
   /** Show Continue Watching on the home page. */
   homeHistory: boolean;
+  /** Play music under the Wrapped story (its speaker button). */
+  wrappedMusic: boolean;
   /** Move "Watching"/"Re-watching" list progress along as episodes are finished. */
   autoSyncList: boolean;
   /** Share of an episode (0–1) that counts as watched. */
@@ -504,6 +507,7 @@ const DEFAULT_PREFS: Prefs = {
   mangaAutoSwitch: true,
   pauseHistory: false,
   homeHistory: true,
+  wrappedMusic: true,
   autoSyncList: true,
   syncThreshold: 0.8,
   openOn: "info",
