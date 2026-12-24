@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { fromBase64, toBase64, validPictureData } from "@/lib/base64";
-import { dropCache, peekCache, refreshCache } from "@/lib/cache";
+import { dropCache, keepPage, keptPage, peekCache, refreshCache } from "@/lib/cache";
 import { looksLikePicture, pictureKey } from "@/lib/pictures";
 import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
@@ -16,13 +16,15 @@ import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/
 // at once (HTTP/2), the server fetches them side by side, and a cover is kept in Redis
 // for the next reader — the same cache path /api/cover uses for AniList artwork.
 // Chapter pages are passed through as-is and skip Redis: each is read about once, and
-// keeping them for 30 days filled the picture databases. MangaPill's, MangaBuddy's,
+// keeping them for 30 days filled the picture databases. Atsumaru's are kept a week in R2: they
+// may come through the paid proxy (anilist-proxy/), so each should be fetched only once. MangaPill's, MangaBuddy's,
 // MangaFire's and Atsumaru's image servers refuse any Referer but their own, which only
 // a server can send. Only those sites' image URLs are accepted.
 
 const TYPES: Record<string, string> = { jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp", gif: "image/gif" };
 /** Above this, keep the original bytes flowing instead of turning them into base64. */
 const CACHE_BYTES = 1_500_000;
+const SMALL_COVER = 150_000;
 const KEEP = 30 * 86400;
 const CACHE = "public, max-age=86400, s-maxage=2592000, immutable";
 
@@ -69,7 +71,7 @@ async function fetchImage(url: string, referer: string): Promise<Fetched | null>
   const header = res.headers.get("content-type");
   const type = header?.startsWith("image/") ? header : (TYPES[ext] ?? "image/jpeg");
   // A page that declares itself too big for the cache is delivered untouched, byte for byte.
-  if (Number(res.headers.get("content-length") ?? 0) > CACHE_BYTES) return { response: res, type };
+  if (!isAtsumaruImage(url) && Number(res.headers.get("content-length") ?? 0) > CACHE_BYTES) return { response: res, type };
   const bytes = new Uint8Array(await res.arrayBuffer());
   if (!bytes.length || !looksLikePicture(bytes, type)) return null;
   return { response: res, type, bytes };
@@ -93,12 +95,17 @@ export async function GET(req: Request) {
   if (hit && validPictureData(hit.b64)) return cachedResponse(hit);
   if (hit) await dropCache(key);
 
+  const paid = isAtsumaruImage(url);
+  const kept = paid ? await keptPage(await pictureKey(url)) : null;
+  if (kept) return new Response(kept.body, { headers: { "Content-Type": kept.type, "Cache-Control": CACHE, "X-Content-Type-Options": "nosniff" } });
+
   const got = await fetchImage(url, referer);
   if (!got) return NextResponse.json({ error: "Couldn't load this image" }, { status: 502 });
   const headers = { "Content-Type": got.type, "Cache-Control": CACHE, "X-Content-Type-Options": "nosniff" };
   // Chapter pages, big pictures and pictures without a Content-Length stay direct; only covers take
   // the Redis path. Neither path changes a pixel.
   if (!got.bytes) return new Response(got.response.body, { headers });
+  if (paid && (!cover || got.bytes.length > SMALL_COVER)) keepPage(await pictureKey(url), got.bytes, got.type);
   if (!cover || got.bytes.length > CACHE_BYTES) return new Response(got.bytes.buffer as ArrayBuffer, { headers });
 
   const pic = await refreshCache<Stored>(
@@ -106,8 +113,8 @@ export async function GET(req: Request) {
     {
       fresh: KEEP,
       keep: KEEP,
-      // A rare cover over ~150 KB stays in memory only.
-      persist: (p) => p.b64.length < 200_000,
+      // A rare cover over ~150 KB stays in memory only (Atsumaru's are kept like its pages, above).
+      persist: (p) => p.b64.length < (SMALL_COVER * 4) / 3,
     },
     async () => ({ type: got.type, b64: toBase64(got.bytes!) }),
   );

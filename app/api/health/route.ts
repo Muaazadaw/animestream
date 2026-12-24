@@ -82,7 +82,7 @@ export async function GET(req: Request) {
   const relay = relayBase
     ? await timed(async () => {
         const res = await fetch(relayBase, { cache: "no-store", signal: AbortSignal.timeout(30_000) });
-        return { status: res.status, body: (await res.text()).slice(0, 80) };
+        return { status: res.status, body: (await res.text()).slice(0, 400) };
       })
     : null;
 

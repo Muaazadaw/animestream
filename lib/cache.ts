@@ -95,19 +95,32 @@ export function background(work: Promise<unknown>) {
 // Pictures (img:, mimg:) are the bulk of the stored bytes, so they live in the R2 bucket when the Worker
 // has it bound (wrangler.jsonc); without it (next dev, builds) they stay in Redis as before.
 type Bucket = {
-  get(key: string): Promise<{ text(): Promise<string> } | null>;
-  put(key: string, value: string): Promise<unknown>;
+  get(key: string): Promise<{ text(): Promise<string>; body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
+  put(key: string, value: string | Uint8Array, options?: { httpMetadata: { contentType: string } }): Promise<unknown>;
   delete(key: string): Promise<void>;
 };
 
 async function pictureBucket(key: string): Promise<Bucket | null> {
-  if (!key.startsWith("img:") && !key.startsWith("mimg:")) return null;
+  if (!key.startsWith("img:") && !key.startsWith("mimg:") && !key.startsWith("page/")) return null;
   try {
     const { env } = await getCloudflareContext({ async: true });
     return (env as { IMAGES_BUCKET?: Bucket }).IMAGES_BUCKET ?? null;
   } catch {
     return null;
   }
+}
+
+/** A chapter page kept by keepPage, or null. */
+export async function keptPage(name: string): Promise<{ body: ReadableStream; type: string } | null> {
+  const key = `page/${name}`;
+  const o = await (await pictureBucket(key))?.get(key).catch(() => null);
+  return o ? { body: o.body, type: o.httpMetadata?.contentType ?? "image/jpeg" } : null;
+}
+
+/** Keeps a chapter page as it is, in the background. R2 only; the bucket's rule for "page/" deletes it after a week. */
+export function keepPage(name: string, bytes: Uint8Array, type: string) {
+  const key = `page/${name}`;
+  background(pictureBucket(key).then((b) => b?.put(key, bytes, { httpMetadata: { contentType: type } })));
 }
 
 async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {

@@ -1,0 +1,7 @@
+{
+  "name": "mayoi-relay",
+  "private": true,
+  "type": "module",
+  "description": "A second free way out for the relay in anilist-proxy/, so its overflow doesn't use the paid proxy.",
+  "engines": { "node": "22.x" }
+}

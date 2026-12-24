@@ -82,7 +82,13 @@ built with OpenNext.
    npx wrangler secret put ANILIST_PROXY_KEY
    ```
    Redis (Upstash) is required on Workers: there's no disk for the file fallback in `lib/db.ts`.
-   AniList blocks Workers' IPs, so its requests go through `anilist-proxy/` (hosted on Vercel).
+   AniList blocks Workers' IPs, so its requests go through `anilist-proxy/` (hosted on Render).
+   When that server is busy or refused, it uses `vercel-relay/` (free) and then the paid proxy:
+   - Vercel: `vercel deploy --prod` in `vercel-relay/`, then give the project `ANILIST_PROXY_KEY` (the same value as on Render) and deploy again.
+     Its address shows whether AniList, Atsumaru and AnimeHeaven answer it (200 is good).
+   - Render: `VERCEL_RELAY_URL` = that address. Without it Vercel is simply skipped.
+   - Atsumaru's pages are kept in R2 so each is fetched once; this rule deletes them after a week:
+     `npx wrangler r2 bucket lifecycle add mayoi-images atsumaru-pages page/ --expire-days 7`
 3. Deploy: `npm run deploy`. Live logs: `npm run logs`. Check storage and AniList: `/api/health`.
 4. Put the site URL into your storage CORS settings (step 2) and you're done.
 
