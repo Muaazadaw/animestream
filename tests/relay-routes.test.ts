@@ -71,6 +71,14 @@ test("the relay uses the free ways out first, and Vercel keeps room for AniList"
   assert.ok(paid.length > 0 && paid.every((h) => h.startsWith("atsu.moe")));
   assert.deepEqual((await down.health()).refused, ["direct atsu.moe"]);
 
+  // Atsumaru refusing its lists says nothing about its pages, which come from the same address.
+  mode = "up";
+  const lists = await start({ "/api/manga/page": 403 });
+  paid.length = 0;
+  await lists.get(LIST);
+  assert.match(await lists.get("https://atsu.moe/static/pages/a/1.webp"), /direct/);
+  assert.deepEqual([paid, (await lists.health()).refused], [[], ["direct atsu.moe"]]);
+
   // AniList refusing Vercel's addresses never reaches the site as an error: another lane is asked.
   mode = "anilist refused";
   const picky = await start({ "graphql.anilist.co": 429 });

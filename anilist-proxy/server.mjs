@@ -160,7 +160,7 @@ const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
 // Hosts that may refuse datacenter addresses (this server's included), and may then use the other ways out.
 const MAY_REFUSE = /(^|\.)(?:mangafire\.to|mfcdn\d*\.(?:xyz|nl|com|net)|atsu\.moe)$/i;
-// "<way out> <host>" → until when not to try it again, after a refusal.
+// "<way out> <host>", plus "/static" for pictures → until when not to try it again, after a refusal.
 const refusedUntil = new Map();
 
 /** Straight from this server: 5 seconds to start answering, 20 in all (a big page may take a while to arrive). */
@@ -179,7 +179,9 @@ async function direct(url, headers) {
 async function cheapest(target, headers) {
   const init = (ms) => ({ headers, signal: AbortSignal.timeout(ms) });
   if (!MAY_REFUSE.test(target.hostname)) return fetch(target.href, init(20_000));
-  const list = target.hostname === "atsu.moe" && !target.pathname.startsWith("/static/");
+  // Atsumaru's pages and lists share one address, but it may refuse only the lists: each is remembered on its own.
+  const picture = target.pathname.startsWith("/static/");
+  const list = target.hostname === "atsu.moe" && !picture;
   const ways = [
     ["direct", () => direct(target.href, headers)],
     ...(list && vercelLane ? [["vercel", () => viaVercel("atsu.moe", target.href, init(8_000))]] : []),
@@ -187,7 +189,7 @@ async function cheapest(target, headers) {
   ];
   let last = null;
   for (const [name, ask] of ways) {
-    const spot = `${name} ${target.hostname}`;
+    const spot = `${name} ${target.hostname}${picture ? "/static" : ""}`;
     if (name !== "proxy" && refusedUntil.get(spot) > Date.now()) continue;
     const res = await ask().catch(() => null);
     if (res && res.status !== 403 && res.status !== 429 && res.status < 500) return res;
