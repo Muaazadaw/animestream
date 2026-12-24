@@ -1134,9 +1134,9 @@ video::cue {
 .wstory__side:disabled { opacity: 0.3; cursor: default; }
 
 .wstory__slide--open { justify-content: flex-end; padding-bottom: calc(64px + var(--safe-bottom)); }
-.wstory__wall { position: absolute; z-index: -1; inset: -12% -18%; display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; gap: 10px; transform: rotate(-7deg); -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 78%); mask-image: linear-gradient(to bottom, #000 40%, transparent 78%); }
-.wstory__wall img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-3); animation: wstory-drift 16s linear both; }
-.wstory__wall img:nth-child(even) { animation-direction: reverse; }
+.wstory__wall { position: absolute; z-index: -1; inset: -12% -18%; display: grid; grid-template-columns: repeat(4, 1fr); align-content: start; gap: 10px; transform: rotate(-7deg); -webkit-mask-image: linear-gradient(to bottom, #000 40%, transparent 78%); mask-image: linear-gradient(to bottom, #000 40%, transparent 78%); animation: wstory-drift 16s linear both; }
+.wstory__wall img { width: 100%; aspect-ratio: 2 / 3; object-fit: cover; border-radius: 10px; background: var(--bg-3); }
+.wstory__wall img:nth-child(even) { translate: 0 28px; }
 @keyframes wstory-drift { from { translate: 0 36px; } to { translate: 0 -36px; } }
 
 .wstory__guess { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 22px; }
@@ -1145,7 +1145,8 @@ video::cue {
 .wstory__guess img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
 .wstory__guess span { position: absolute; inset: auto 0 0; padding: 40px 12px 12px; background: linear-gradient(transparent, rgba(8, 8, 12, 0.92)); font-size: 14px; font-weight: 500; line-height: 1.25; text-align: left; }
 .wstory__guess span b { display: block; margin-top: 4px; }
-.wstory__guess.is-done button { cursor: default; opacity: 0.45; }
+/* Answered: a tap on a cover is a tap on the card. */
+.wstory__guess.is-done button { pointer-events: none; opacity: 0.45; }
 .wstory__guess.is-done .is-right { opacity: 1; box-shadow: 0 0 0 3px #fff; animation: wstory-pop 0.5s cubic-bezier(0.2, 0.8, 0.2, 1); }
 .wstory__guess.is-done .is-wrong { opacity: 0.7; animation: wstory-no 0.35s; }
 @keyframes wstory-pop { 40% { transform: scale(1.05); } }
@@ -1184,10 +1185,15 @@ video::cue {
   .wstory__top img { width: 44px; }
   .wstory__top li:first-child img { width: 72px; }
 }
-/* A low screen (a phone on its side): cards scroll instead of being cut off. */
-@media (max-height: 640px) { .wstory__slide:not(.wstory__slide--open) { justify-content: flex-start; overflow-y: auto; } .wstory__stage { touch-action: pan-y; } }
+/* A low screen: tighter cards, so small phones need no scrolling; ones that still don't fit (a phone on its side) scroll. */
+@media (max-height: 640px) {
+  /* touch-action has to be on what scrolls: the stage's doesn't reach inside, and a swipe became the browser's Back. */
+  .wstory__slide:not(.wstory__slide--open) { justify-content: flex-start; overflow-y: auto; touch-action: pan-y; }
+  .wstory__guess button { aspect-ratio: 1; }
+  .wstory__top { margin-top: 10px; gap: 6px; }
+}
 @media (prefers-reduced-motion: reduce) {
-  .wrap__art, .wrap__bar, .wrap__day ul, .wrap__from, .wstory__wall img, .wstory__guess.is-done button { animation: none; }
+  .wrap__art, .wrap__bar, .wrap__day ul, .wrap__from, .wstory__wall, .wstory__guess.is-done button { animation: none; }
   .wstory__slide, .wstory__top li, .wstory__cal > * { animation-name: wstory-fade; }
 }
 @keyframes wstory-fade { from { opacity: 0; } }
@@ -2869,6 +2875,10 @@ html[data-perf="low"] *, html[data-perf="low"] *::before, html[data-perf="low"] 
 }
 html[data-perf="low"] .card:hover .card__img img, html[data-perf="low"] .pcard:hover .pcard__img img { transform: none; }
 html[data-perf="low"] .hero__bg { transition: none; }
+/* Except in the Wrapped story: its bar is the clock (cut short, every card ended at once), and the rest is light to move. */
+html[data-perf="low"] .wstory__bars .is-now b { animation-duration: 7s !important; }
+html[data-perf="low"] .wstory .wstory__wall { animation-duration: 16s !important; }
+html[data-perf="low"] .wstory .wstory__slide, html[data-perf="low"] .wstory .wstory__top li, html[data-perf="low"] .wstory .wstory__cal > * { animation-duration: 0.4s !important; }
 html[data-perf="low"] .hero__fill { display: none; }
 html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="low"] .manga-detail .detail__banner[data-blur] { filter: brightness(0.5); transform: none; }
 

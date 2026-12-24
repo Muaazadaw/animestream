@@ -3,7 +3,6 @@ import { cached } from "@/lib/cache";
 import { getChapterPages } from "@/lib/manga/mangadex";
 import { CHAPTER_ID as ASURA_ID, getChapterPages as getAsuraPages } from "@/lib/manga/asura";
 import { CHAPTER_ID as ATSUMARU_ID, getChapterPages as getAtsumaruPages } from "@/lib/manga/atsumaru";
-import { CHAPTER_ID as MANGABUDDY_ID, getChapterPages as getMangaBuddyPages } from "@/lib/manga/mangabuddy";
 import { CHAPTER_ID as MANGABUDDY_UK_ID, getChapterPages as getMangaBuddyUkPages } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as MANGAKATANA_ID, getChapterPages as getMangaKatanaPages } from "@/lib/manga/mangakatana";
 import { CHAPTER_ID as MANGAFIRE_ID, getChapterPages as getMangaFirePages } from "@/lib/manga/mangafire";
@@ -11,12 +10,11 @@ import { CHAPTER_ID as MANGAPILL_ID, getChapterPages as getMangaPillPages } from
 import { CHAPTER_ID as WEEBCENTRAL_ID, getChapterPages as getWeebCentralPages } from "@/lib/manga/weebcentral";
 
 // Scraped sources: where the pages come from, and whether they go through /api/manga/image.
-// MangaKatana's image server is slow per connection and MangaPill's and MangaBuddy's want their
+// MangaKatana's image server is slow per connection and MangaPill's wants its
 // own Referer (see there); Asura's images load fine directly. None has data-saver images.
 const SCRAPED = [
   { id: MANGAKATANA_ID, pages: getMangaKatanaPages, proxy: true, group: null },
   { id: MANGAPILL_ID, pages: getMangaPillPages, proxy: true, group: null },
-  { id: MANGABUDDY_ID, pages: getMangaBuddyPages, proxy: true, group: null },
   // MangaBuddy UK's and WeebCentral's images load directly.
   { id: MANGABUDDY_UK_ID, pages: getMangaBuddyUkPages, proxy: false, group: null },
   { id: WEEBCENTRAL_ID, pages: getWeebCentralPages, proxy: false, group: null },
@@ -28,7 +26,7 @@ const SCRAPED = [
   { id: ATSUMARU_ID, pages: getAtsumaruPages, proxy: true, group: null },
 ];
 
-// GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | bd-… | mf-… | at-…> → { pages, saver }
+// GET /api/manga/pages?chapter=<MangaDex chapter id | mk-… | mp-… | as-… | mf-… | at-…> → { pages, saver }
 export async function GET(req: Request) {
   const chapter = new URL(req.url).searchParams.get("chapter") ?? "";
 

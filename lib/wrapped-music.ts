@@ -2,6 +2,8 @@
 // song to license and no file to download. Eight bars in C, on the "royal road" chords (IV–V–iii–vi) half of all anime
 // openings are built on. Four bars last exactly as long as one card (wstory-clock, 7 s), so the music turns with them.
 
+import { perfTier } from "./device";
+
 export type Part = "keys" | "beat" | "lead";
 const PARTS: Part[] = ["keys", "beat", "lead"];
 /** How much of each part goes into the echo. */
@@ -61,10 +63,12 @@ function note(ctx: BaseAudioContext, to: AudioNode, midi: number, at: number, le
   }
 }
 
-/** Two seconds of noise: the hats and claps, and (dying away) the echo of the room. */
-function noise(fade: number, rate = RATE) {
-  const buffer = new AudioBuffer({ numberOfChannels: 2, length: rate * 2, sampleRate: rate });
-  for (const channel of [0, 1]) {
+const pause = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+/** Two seconds of noise: the hats and claps, and (dying away, in stereo) the echo of the room. */
+function noise(fade: number, channels: number, rate = RATE) {
+  const buffer = new AudioBuffer({ numberOfChannels: channels, length: rate * 2, sampleRate: rate });
+  for (let channel = 0; channel < channels; channel++) {
     const data = buffer.getChannelData(channel);
     for (let i = 0; i < data.length; i++) data[i] = (Math.random() * 2 - 1) * (1 - i / data.length) ** fade;
   }
@@ -101,7 +105,7 @@ function kick(ctx: BaseAudioContext, to: AudioNode, at: number, volume: number) 
 
 /** One bar of one part, with its ring. */
 function recordBar(part: Part, i: number, hiss: AudioBuffer): Promise<AudioBuffer> {
-  const ctx = new OfflineAudioContext(2, (BAR + RING) * RATE, RATE);
+  const ctx = new OfflineAudioContext(1, (BAR + RING) * RATE, RATE);
   const out = ctx.destination;
   const [bass, ...chord] = BARS[i];
   const at = (eighth: number) => eighth * EIGHTH;
@@ -127,25 +131,33 @@ function recordBar(part: Part, i: number, hiss: AudioBuffer): Promise<AudioBuffe
 
 /** A whole part as a loop: every bar laid in its place, the ring of the last one over the start of the first. */
 async function record(part: Part, hiss: AudioBuffer): Promise<AudioBuffer> {
-  const bars = await Promise.all(BARS.map((_, i) => recordBar(part, i, hiss)));
   const step = BAR * RATE;
-  const loop = new AudioBuffer({ numberOfChannels: 2, length: step * bars.length, sampleRate: RATE });
-  for (const channel of [0, 1]) {
-    const data = loop.getChannelData(channel);
-    bars.forEach((bar, i) => {
-      const from = bar.getChannelData(channel);
-      // A plain loop: this is millions of additions, and the page waits for them.
-      for (let k = 0, to = i * step; k < from.length; k++) {
-        data[to] += from[k];
-        if (++to === data.length) to = 0;
-      }
-    });
+  const loop = new AudioBuffer({ numberOfChannels: 1, length: step * BARS.length, sampleRate: RATE });
+  const data = loop.getChannelData(0);
+  for (let i = 0; i < BARS.length; i++) {
+    const from = (await recordBar(part, i, hiss)).getChannelData(0);
+    // A plain loop: this is a hundred thousand additions a bar, and the page waits for them.
+    for (let k = 0, to = i * step; k < from.length; k++) {
+      data[to] += from[k];
+      if (++to === data.length) to = 0;
+    }
   }
   return loop;
 }
 
 /** Recorded once per visit, then played from memory. */
 let recorded: Promise<AudioBuffer>[] | null = null;
+
+/** The parts one after the other, bar by bar, once the first card is up: all 24 bars at once froze phones just as people started tapping. */
+function recordAll() {
+  const hiss = pause(500).then(() => noise(0, 1));
+  let before: Promise<unknown> = hiss;
+  return PARTS.map((part) => {
+    const mine = before.then(async () => record(part, await hiss));
+    before = mine;
+    return mine;
+  });
+}
 
 /** Starts the music, silent until told which parts to play. */
 export function playMusic() {
@@ -154,8 +166,13 @@ export function playMusic() {
   master.gain.value = VOLUME;
   master.connect(ctx.destination);
   const room = ctx.createConvolver();
-  room.buffer = noise(4, ctx.sampleRate); // an echo has to match the device's own rate (often 48,000)
-  room.connect(master);
+  // The echo is worked out the whole time the music plays: weak phones do without. It has to match the device's own rate (often 48,000).
+  if (perfTier() !== "low")
+    void pause(300).then(() => {
+      if (ctx.state === "closed") return;
+      room.buffer = noise(4, 2, ctx.sampleRate);
+      room.connect(master);
+    });
   const volumes = PARTS.map((part) => {
     const volume = ctx.createGain();
     const send = ctx.createGain();
@@ -168,10 +185,7 @@ export function playMusic() {
   });
   const ease = (g: AudioParam, to: number, seconds: number) => g.setTargetAtTime(to, ctx.currentTime, seconds);
 
-  if (!recorded) {
-    const hiss = noise(0);
-    recorded = PARTS.map((p) => record(p, hiss));
-  }
+  recorded ??= recordAll();
   // Each part comes in when it's ready (the keys, which open the story, first), in time with the ones already playing.
   let began: number | null = null;
   recorded.forEach((part, i) =>

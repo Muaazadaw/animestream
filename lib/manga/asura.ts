@@ -5,7 +5,7 @@
 import type { MediaTitle } from "../anilist";
 import type { LatestItem } from "./latest";
 import type { Chapter } from "./mangadex";
-import { norm } from "./text";
+import { norm, pickByName } from "./text";
 
 const API = "https://api.asurascans.com/api";
 const HEADERS = {
@@ -40,7 +40,7 @@ async function findSeries(title: MediaTitle): Promise<string | null> {
   for (const t of [title.english, title.romaji].filter(Boolean) as string[]) {
     // No results come back as `data: null`.
     const data = await get<{ data: AsSeries[] | null }>(`/series?search=${encodeURIComponent(t)}`, 86400);
-    const hit = data?.data?.find((s) => [s.title, ...(s.alt_titles ?? [])].some((n) => wanted.has(norm(n))));
+    const hit = pickByName(data?.data ?? [], wanted, (s) => s.title, (s) => s.alt_titles ?? []);
     if (hit) return slugOf(hit);
   }
   return null;

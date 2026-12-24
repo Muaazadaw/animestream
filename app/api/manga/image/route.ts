@@ -5,7 +5,7 @@ import { looksLikePicture, pictureKey } from "@/lib/pictures";
 import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isMangaCover } from "@/lib/manga/cover-url";
-import { isCoverUrl as isMangaBuddyCover, isImageUrl as isMangaBuddyImage, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
+import { isCoverUrl as isMangaBuddyCover, REFERER as MANGABUDDY_REFERER } from "@/lib/manga/mangabuddy";
 import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } from "@/lib/manga/mangakatana";
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
@@ -34,7 +34,7 @@ type Fetched = { response: Response; type: string; bytes?: Uint8Array };
 function refererFor(url: string): string | null {
   if (isMangaKatanaImage(url) || isMangaKatanaCover(url)) return "https://mangakatana.com/";
   if (isMangaPillImage(url)) return MANGAPILL_REFERER;
-  if (isMangaBuddyImage(url) || isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
+  if (isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
   if (isMangaFireImage(url)) return MANGAFIRE_REFERER;
   // Covers of MangaBuddy UK and WeebCentral, for the browser-side fallback (components/ImageRescue).

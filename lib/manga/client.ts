@@ -8,7 +8,7 @@ import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
 import { findStrips, PAGE_HEIGHT, STRIP_HEIGHT } from "./cut";
 import type { Chapter } from "./mangadex";
-import { ACTIVE_SOURCES, mergeChapters, sourceOf, type MangaSourceId, type SourceChapters } from "./sources";
+import { ACTIVE_SOURCES, bySpeed, mergeChapters, sourceOf, type MangaSourceId, type SourceChapters } from "./sources";
 
 export type { Chapter };
 
@@ -264,13 +264,13 @@ export function recordSourceSpeed(source: MangaSourceId, ms: number) {
   }
 }
 
-/** Other sources' uploads of a chapter number, fastest first (sources not timed yet go in the default order, after timed ones). */
+/** Other sources' uploads of a chapter number, best first (see bySpeed). */
 export function alternatives(sources: SourceChapters, number: string, skip: Set<string>): Chapter[] {
-  const known = speeds();
+  const order = bySpeed(speeds());
   const n = parseFloat(number);
   return ACTIVE_SOURCES.map((s) => ({ s: s.id, c: sources[s.id]?.find((c) => parseFloat(c.number) === n) }))
     .filter((x): x is { s: MangaSourceId; c: Chapter } => !!x.c && !skip.has(x.c.id))
-    .sort((a, b) => (known[a.s] ?? 1e9) - (known[b.s] ?? 1e9))
+    .sort((a, b) => order(a.s, b.s))
     .map((x) => x.c);
 }
 

@@ -1,6 +1,6 @@
 // Chapter discovery for the manga pages: ask every source at once, answer with what is ready.
 //
-// The sources differ wildly in speed: MangaFire, MangaBuddy and MangaPill usually answer in under
+// The sources differ wildly in speed: MangaPill and WeebCentral usually answer in under
 // a second, while MangaDex's id lookup, Asura and a site that has to be searched by name can take
 // several. Waiting for all of them before showing anything made the chapter list feel broken, so a
 // first request is answered as soon as the quick sources are in and says `partial`; the browser then
@@ -14,7 +14,6 @@ import { raceTimeout } from "../timeout";
 import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "./mangadex";
 import { getChapters as getAsuraChapters } from "./asura";
 import { getChapters as getAtsumaruChapters, getNovelChapters as getAtsumaruNovelChapters } from "./atsumaru";
-import { getChapters as getMangaBuddyChapters } from "./mangabuddy";
 import { getChapters as getMangaBuddyUkChapters } from "./mangabuddy1";
 import { getChapters as getWeebCentralChapters } from "./weebcentral";
 import { getChapters as getMangaKatanaChapters } from "./mangakatana";
@@ -75,7 +74,6 @@ const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
   asura: getAsuraChapters,
   mangakatana: getMangaKatanaChapters,
   mangapill: getMangaPillChapters,
-  mangabuddy: getMangaBuddyChapters,
   mangabuddy1: getMangaBuddyUkChapters,
   weebcentral: getWeebCentralChapters,
   atsumaru: (t) => getAtsumaruChapters(t, null),
@@ -132,7 +130,6 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
     ["asura", list("asura", id, () => getAsuraChapters(m.title), budget)],
     ["mangakatana", list("mangakatana", id, () => getMangaKatanaChapters(m.title), budget)],
     ["mangapill", list("mangapill", id, () => getMangaPillChapters(m.title), budget)],
-    ["mangabuddy", list("mangabuddy", id, () => getMangaBuddyChapters(m.title), budget)],
     ["mangabuddy1", list("mangabuddy1", id, () => getMangaBuddyUkChapters(m.title), budget)],
     ["weebcentral", list("weebcentral", id, () => getWeebCentralChapters(m.title), budget)],
     ["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)],
@@ -179,7 +176,8 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
             }),
           );
           const better = tries.reduce<Chapter[] | null>((m, l) => (l && l.length > (m?.length ?? 0) ? l : m), null);
-          if (better && better.length > (found[key]?.length ?? 0)) found[key] = better;
+          // A handful of chapters under another name is another manga ("Romantic Egoist" for Ouran), not a short list of this one.
+          if (better && better.length > (found[key]?.length ?? 0) && better.length >= best * 0.3) found[key] = better;
         }),
     );
   }

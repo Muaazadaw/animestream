@@ -5,7 +5,7 @@
 import type { MediaTitle } from "../anilist";
 import type { LatestItem } from "./latest";
 import type { Chapter } from "./mangadex";
-import { decode, norm } from "./text";
+import { decode, norm, pickByName } from "./text";
 
 const BASE = "https://mangapill.com";
 const HEADERS = {
@@ -32,9 +32,8 @@ async function findManga(title: MediaTitle): Promise<string | null> {
     const hits = html.matchAll(
       /<a href="\/manga\/([^"]+)" class="mb-2">\s*<div[^>]*>([^<]+)<\/div>\s*(?:<div[^>]*>([^<]*)<\/div>)?/g,
     );
-    for (const [, path, name, alt] of hits) {
-      if ([name, alt].some((n) => n && wanted.has(norm(decode(n))))) return path;
-    }
+    const hit = pickByName([...hits], wanted, ([, , name]) => decode(name), ([, , , alt]) => [alt && decode(alt)]);
+    if (hit) return hit[1];
   }
   return null;
 }

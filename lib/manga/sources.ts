@@ -4,28 +4,32 @@ import type { Chapter } from "./mangadex";
 
 /**
  * In default priority order: the first source with a chapter number supplies it, and this is the order of the
- * source picker. MangaFire first, then the others by how complete and how quick they were when timed on a
- * long-running series (each answered in 0.3–1.7 s; MangaDex is the quickest but only hosts the few official
- * chapters, so it comes last; Asura and MangaKatana only carry some series).
+ * source picker. By how complete and how quick they were when timed on a long-running series (each answered in
+ * 0.3–1.7 s; MangaDex is the quickest but only hosts the few official chapters; Asura only carries some series).
+ * Atsumaru has nearly everything but comes last, because its pages can cost paid proxy traffic (anilist-proxy/).
  */
 export const MANGA_SOURCES = [
   { id: "mangafire", name: "MangaFire" },
   { id: "mangabuddy1", name: "MangaBuddy UK" },
   { id: "mangapill", name: "MangaPill" },
   { id: "mangabuddy", name: "MangaBuddy" },
-  { id: "atsumaru", name: "Atsumaru" },
   { id: "weebcentral", name: "WeebCentral" },
   { id: "mangakatana", name: "MangaKatana" },
   { id: "asura", name: "Asura Scans" },
   { id: "mangadex", name: "MangaDex" },
+  { id: "atsumaru", name: "Atsumaru" },
   // Light novels from the novels service (lib/manga/lncrawl.ts); not a source to rank in Settings.
   { id: "lncrawl", name: "Light novels" },
 ] as const;
 
 export type MangaSourceId = (typeof MANGA_SOURCES)[number]["id"];
 
-/** Sources that stopped working stay in the list above so old chapter ids still resolve, but are no longer asked for or offered. MangaFire: its API now needs a token from obfuscated browser code (Dec 2026). */
-const OFF: string[] = ["mangafire"];
+/**
+ * Sources that are off stay in the list above so old chapter ids still resolve, but are no longer asked for chapters or
+ * offered. MangaFire: its API now needs a token from obfuscated browser code (Dec 2026). MangaBuddy: only used for
+ * search, the Trending shelves and the pages of its titles, whose chapters come from the other sources.
+ */
+const OFF: string[] = ["mangafire", "mangabuddy"];
 export const ACTIVE_SOURCES = MANGA_SOURCES.filter((s) => !OFF.includes(s.id));
 
 /** Each source's chapters for one manga, oldest first. Sources without any are left out. */
@@ -53,7 +57,14 @@ export function sourceName(id: string): string {
   return MANGA_SOURCES.find((s) => s.id === id)?.name ?? id;
 }
 
-/** One list from all sources, oldest first: the `preferred` ones first (in the order given), then the fastest of the rest (default order until timed), each filling in numbers the ones before it lack. */
+/** The chapter number in an id that has it ("bd-solo-leveling.chapter-12-5" → "12.5"), for a chapter that is in no list any more. */
+export const numberInId = (id: string) => id.match(/\.chapter-(\d+(?:-\d+)?)$/)?.[1].replace("-", ".") ?? null;
+
+/** Sorts sources by how fast they were on this device, untimed ones after in the default order, and Atsumaru last however fast (see above). */
+export const bySpeed = (speed: Partial<Record<string, number>>) => (a: string, b: string) =>
+  Number(a === "atsumaru") - Number(b === "atsumaru") || (speed[a] ?? 1e9) - (speed[b] ?? 1e9);
+
+/** One list from all sources, oldest first: the `preferred` ones first (in the order given), then the rest (see bySpeed), each filling in numbers the ones before it lack. */
 export function mergeChapters(
   sources: SourceChapters,
   preferred: string | string[] = "",
@@ -61,8 +72,7 @@ export function mergeChapters(
 ): Chapter[] {
   const first = (Array.isArray(preferred) ? preferred : [preferred]).filter(Boolean);
   const all = ACTIVE_SOURCES.map((s) => s.id);
-  // After the chosen ones: sources timed on this device, fastest first, then the untimed in the default order.
-  const rest = all.filter((id) => !first.includes(id)).sort((a, b) => (speed[a] ?? 1e9) - (speed[b] ?? 1e9));
+  const rest = all.filter((id) => !first.includes(id)).sort(bySpeed(speed));
   const order = [...first.filter((id): id is MangaSourceId => (all as string[]).includes(id)), ...rest];
   // Sources number their half chapters differently ("20.5" on one site is "21.5" on another), so the
   // first source with chapters supplies every number, decimals included; the rest only fill in whole

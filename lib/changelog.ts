@@ -5,6 +5,16 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-24",
     items: [
+      "Your Wrapped story works on phones again. A tap could also press a button on the card it opened, so the guess answered itself and the last card closed at once. With data saver on or an older phone it raced to the end by itself. Taps no longer get lost, and it doesn't freeze when you press play.",
+      "When a manga source doesn't load, the reader tries the next one. It used to skip over sources that work.",
+      "Manga that opened another series with a similar name now open the right one.",
+      "Titles on the manga page's Trending shelf that opened without any chapters now get them from the other sources.",
+      "A manga source that had stopped working is gone from the source list.",
+    ],
+  },
+  {
+    date: "2026-12-24",
+    items: [
       "Manga pages are whole again. In many chapters the bottom of each page came as a separate thin strip, blown up to the width of the screen, and the chapter counted twice as many pages as it has.",
       "Long strip with Fit height no longer squashes pages on phones.",
     ],

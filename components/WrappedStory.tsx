@@ -83,7 +83,8 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
   const [paused, setPaused] = useState(false);
   const [held, setHeld] = useState(false);
   const [guess, setGuess] = useState<string | null>(null);
-  const press = useRef<{ x: number; y: number; t: number } | null>(null);
+  const press = useRef<{ x: number; y: number; t: number; button: boolean } | null>(null);
+  const tapped = useRef(0);
   const [sound, setSound] = useState(() => getPrefs().wrappedMusic);
   const music = useRef<ReturnType<typeof playMusic> | null>(null);
   const toggleSound = () => (setSound(!sound), setPrefs({ wrappedMusic: !sound }));
@@ -317,6 +318,22 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
     return () => clearTimeout(t);
   }, [paused, held, sound]);
 
+  useEffect(() => {
+    // A card that fits needs no scrolling. Left to the browser, a thumb that slides a little on a low screen counts as a
+    // scroll and the tap is lost, and after a quick swipe Chrome ignores the next tap on a button.
+    const el = dialog.current;
+    const still = (e: TouchEvent) => {
+      // Stopping a move also stops the click, and a finger pressing a button always moves a little.
+      const p = press.current;
+      if (p?.button && Math.hypot(e.touches[0].clientX - p.x, e.touches[0].clientY - p.y) < 10) return;
+      const card = el?.querySelector(".wstory__slide");
+      const scrolls = card && card.scrollHeight > card.clientHeight && getComputedStyle(card).overflowY === "auto";
+      if (!scrolls && e.cancelable) e.preventDefault();
+    };
+    el?.addEventListener("touchmove", still, { passive: false });
+    return () => el?.removeEventListener("touchmove", still);
+  }, []);
+
   const onUp = (e: PointerEvent<HTMLDivElement>) => {
     const p = press.current;
     press.current = null;
@@ -326,7 +343,9 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
     const dy = e.clientY - p.y;
     if (dy > 90 && dy > Math.abs(dx)) dialog.current?.close();
     else if (Math.abs(dx) > 50) move(dx < 0 ? 1 : -1);
-    else if (e.timeStamp - p.t < 350 && Math.abs(dy) < 12) {
+    // A thumb rolls a little as it taps.
+    else if (!p.button && e.timeStamp - p.t < 350 && Math.abs(dy) < 40) {
+      tapped.current = e.timeStamp;
       const box = e.currentTarget.getBoundingClientRect();
       move(e.clientX - box.left < box.width * 0.3 ? -1 : 1);
     }
@@ -355,13 +374,20 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
       <div
         className={`wstory__stage ${slide.flood ? "is-flood" : ""} ${paused || held ? "is-paused" : ""}`}
         onPointerDown={(e) => {
-          if (e.button !== 0 || (e.target as HTMLElement).closest("button, a")) return;
-          press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp };
+          // A finger may start its swipe on a button (the covers to guess from fill the card); a tap there is the button's own.
+          const button = !!(e.target as HTMLElement).closest("button, a");
+          tapped.current = 0;
+          if (e.button !== 0 || (button && e.pointerType === "mouse")) return;
+          press.current = { x: e.clientX, y: e.clientY, t: e.timeStamp, button };
+          if (button) return;
           e.currentTarget.setPointerCapture(e.pointerId);
           setHeld(true);
         }}
         onPointerUp={onUp}
         onPointerCancel={() => ((press.current = null), setHeld(false))}
+        // The browser's click comes after the tap has changed the card, so it would press a button of the new one:
+        // guess by itself, or close the story on the last card.
+        onClickCapture={(e) => e.timeStamp - tapped.current < 500 && e.stopPropagation()}
         onContextMenu={(e) => e.preventDefault()}
       >
         <div className="wstory__bars" aria-hidden>

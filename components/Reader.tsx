@@ -17,7 +17,7 @@ import {
   type ReaderPrefs,
 } from "@/lib/manga/client";
 import { placeAfterJoin } from "@/lib/manga/cut";
-import { ACTIVE_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
+import { ACTIVE_SOURCES, numberInId, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
 import { getLists, getPrefs, markChapterRead, readTo, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
@@ -130,6 +130,9 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const open = (id: string) => {
     setOpening(null);
     setChapterId(id);
+    // Together with the chapter: left for an effect to clear, the last one's failure also skipped the source just opened.
+    setFailed(false);
+    setBadImages(0);
     window.history.replaceState(window.history.state, "", `/manga/${manga.id}/read/${id}`);
   };
   const { chapters, sources } = useChapters(manga.id);
@@ -207,9 +210,10 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const own = sources?.[source];
   const list = !chapters?.some((c) => c.id === chapterId) && own?.some((c) => c.id === chapterId) ? own : (chapters ?? []);
   let index = list.findIndex((c) => c.id === chapterId);
-  if (index < 0 && data?.number) index = list.findIndex((c) => c.number === data.number);
+  const knownNumber = data?.number || numberInId(chapterId);
+  if (index < 0 && knownNumber) index = list.findIndex((c) => c.number === knownNumber);
   const current = index >= 0 ? list[index] : null;
-  const number = current?.number ?? data?.number ?? "?";
+  const number = current?.number ?? knownNumber ?? "?";
   const prev = index > 0 ? list[index - 1] : null;
   const next = index >= 0 && index < list.length - 1 ? list[index + 1] : null;
   // Chapter to chapter replaces the history entry, so Back leaves the reader instead of
@@ -248,7 +252,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
 
   // Failed (no page list, or its images won't load), or still nothing on screen after SLOW_MS:
   // open this chapter number from the fastest other source that has it (if one is left to try).
-  const numberForSwitch = current?.number ?? data?.number ?? null;
+  const numberForSwitch = current?.number ?? knownNumber;
   const broken = failed || badImages >= 2;
   useEffect(() => {
     if (shown || !sources || !numberForSwitch || !getPrefs().mangaAutoSwitch) return;

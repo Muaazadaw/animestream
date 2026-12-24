@@ -1,7 +1,8 @@
 // node --test tests/   (Node 22.6+ strips the types itself)
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { mergeChapters } from "../lib/manga/sources.ts";
+import { ACTIVE_SOURCES, mergeChapters, numberInId } from "../lib/manga/sources.ts";
+import { norm, pickByName } from "../lib/manga/text.ts";
 
 const ch = (id: string, number: string) => ({ id, number, title: null, pages: 0, group: null, publishedAt: null });
 const nums = (l: { number: string }[]) => l.map((c) => c.number);
@@ -20,6 +21,30 @@ test("half chapters come from one source only, so two numberings never mix", () 
 test("a source later in the order still fills in whole chapters the first lacks", () => {
   const merged = mergeChapters({ mangapill: [ch("a", "1"), ch("b", "3")], mangakatana: [ch("c", "2")] }, "mangapill");
   assert.deepEqual(nums(merged), ["1", "2", "3"]);
+});
+
+test("Atsumaru only fills in what the others lack, however fast it was, unless it is the chosen source", () => {
+  const sources = { atsumaru: [ch("at-1", "1"), ch("at-2", "2")], weebcentral: [ch("wc-1", "1")], mangabuddy: [ch("bd-3", "3")] };
+  assert.deepEqual(mergeChapters(sources, "", { atsumaru: 50, weebcentral: 900 }).map((c) => c.id), ["wc-1", "at-2"]);
+  assert.deepEqual(mergeChapters(sources, "atsumaru").map((c) => c.id), ["at-1", "at-2"]);
+  assert.ok(!ACTIVE_SOURCES.some((s) => s.id === "mangabuddy")); // only for search and Trending
+});
+
+test("a series' own name beats another series that lists it as one of its names", () => {
+  const wanted = new Set([norm("The Heavenly Demon Wants a Quiet Life"), norm("천마는 조용히 살고싶다")]);
+  const list = [
+    { title: "The Heavenly Demon Can't Live a Normal Life", alt: ["천마는 조용히 살고싶다"] },
+    { title: "The Heavenly Demon Wants a Quiet Life", alt: null },
+  ];
+  assert.equal(pickByName(list, wanted, (s) => s.title, (s) => s.alt ?? []), list[1]);
+  assert.equal(pickByName(list.slice(0, 1), wanted, (s) => s.title, (s) => s.alt ?? []), list[0]);
+  assert.equal(pickByName(list, new Set(["x"]), (s) => s.title, () => [null]), undefined);
+});
+
+test("an old chapter link still says which chapter it was", () => {
+  assert.equal(numberInId("bd-hunter-x-hunter.chapter-390"), "390");
+  assert.equal(numberInId("bd-solo-leveling.chapter-12-5"), "12.5");
+  assert.equal(numberInId("mp-3374-10001000"), null);
 });
 
 test("chapters without a number are kept (not merged into one) and sort last", () => {
