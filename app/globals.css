@@ -2105,16 +2105,16 @@ html:has(.pask[open]) { overflow: hidden; }
 /* .reader.zoomed outranks the fit / stretch rules further down. */
 .reader.zoomed .reader__pages { overflow-x: auto; align-items: safe center; }
 .reader.zoomed .reader__strip { align-items: safe center; }
-.reader.zoomed .reader__strip img { width: calc(min(100vw, 760px) * var(--zoom)); max-width: none; }
-.reader.zoomed.fit-w .reader__strip img { width: calc(100vw * var(--zoom)); }
-.reader.zoomed.fit-w.limit-w .reader__strip img { width: calc(min(100vw, 1000px) * var(--zoom)); }
+.reader.zoomed .reader__strip > :is(img, figure) { width: calc(min(100vw, 760px) * var(--zoom)); max-width: none; }
+.reader.zoomed.fit-w .reader__strip > :is(img, figure) { width: calc(100vw * var(--zoom)); }
+.reader.zoomed.fit-w.limit-w .reader__strip > :is(img, figure) { width: calc(min(100vw, 1000px) * var(--zoom)); }
 .reader.zoomed .reader__page { overflow: auto; justify-content: safe center; }
-.reader.zoomed .reader__page img:not(.reader__preload) { max-width: none; max-height: none; height: calc((100dvh - 140px) * var(--zoom)); width: auto; }
+.reader.zoomed .reader__page > :is(img, figure):not(.reader__preload) { max-width: none; max-height: none; height: calc((100dvh - 140px) * var(--zoom)); width: auto; }
 .reader__pages > img { width: 100%; max-width: 760px; height: auto; min-height: 300px; background: #0d0d12; }
 .reader--width .reader__pages > img { max-width: 1200px; }
 .reader--gap .reader__pages > img { margin-bottom: 10px; }
 .reader__page { position: relative; display: flex; justify-content: center; width: 100%; height: calc(100vh - 140px); height: calc(100dvh - 140px); touch-action: pan-y pinch-zoom; cursor: pointer; user-select: none; }
-.reader__page img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.reader__page > :is(img, figure) { max-width: 100%; max-height: 100%; object-fit: contain; }
 .reader__preload { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .reader__msg { display: grid; place-items: center; gap: 14px; min-height: 60vh; text-align: center; }
 .reader__end { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 40px 16px 0; text-align: center; }
@@ -2236,9 +2236,9 @@ html:has(.reader)::-webkit-scrollbar, body:has(.reader)::-webkit-scrollbar { dis
 
 /* Reader: pages, sizing, colour */
 .reader__strip { display: flex; flex-direction: column; align-items: center; width: 100%; gap: var(--page-gap, 0px); touch-action: manipulation; }
-.reader__strip img { display: block; max-width: min(100%, 760px); height: auto; min-height: 300px; background: #0d0d12; }
+.reader__strip > :is(img, figure) { display: block; max-width: min(100%, 760px); height: auto; min-height: 300px; object-fit: contain; background: #0d0d12; }
 /* A page still on its way shimmers instead of sitting there as a black box. */
-.reader__strip img:not(.is-loaded) {
+.reader__strip > :is(img, figure):not(.is-loaded) {
   width: min(100%, 760px);
   min-height: 70vh;
   background-image: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.06) 50%, transparent 70%);
@@ -2246,28 +2246,33 @@ html:has(.reader)::-webkit-scrollbar, body:has(.reader)::-webkit-scrollbar { dis
   animation: reader-shimmer 1.4s linear infinite;
 }
 @keyframes reader-shimmer { from { background-position: 150% 0; } to { background-position: -50% 0; } }
-@media (prefers-reduced-motion: reduce) { .reader__strip img:not(.is-loaded) { animation: none; } }
-.fit-w .reader__strip img { max-width: 100%; }
-.fit-w.limit-w .reader__strip img { max-width: min(100%, 1000px); }
-.stretch .reader__strip img { width: min(100%, 760px); }
-.stretch.fit-w .reader__strip img { width: 100%; }
-.stretch.fit-w.limit-w .reader__strip img { width: min(100%, 1000px); }
-.fit-h .reader__strip img { max-height: 100vh; max-height: 100dvh; width: auto; min-height: 0; }
-.fit-h.limit-h .reader__strip img { max-height: calc(100dvh - 120px); }
-.stretch.fit-h .reader__strip img { height: 100dvh; }
-.stretch.fit-h.limit-h .reader__strip img { height: calc(100dvh - 120px); }
+@media (prefers-reduced-motion: reduce) { .reader__strip > :is(img, figure):not(.is-loaded) { animation: none; } }
+.fit-w .reader__strip > :is(img, figure) { max-width: 100%; }
+.fit-w.limit-w .reader__strip > :is(img, figure) { max-width: min(100%, 1000px); }
+.stretch .reader__strip > :is(img, figure) { width: min(100%, 760px); }
+.stretch.fit-w .reader__strip > :is(img, figure) { width: 100%; }
+.stretch.fit-w.limit-w .reader__strip > :is(img, figure) { width: min(100%, 1000px); }
+.fit-h .reader__strip > :is(img, figure) { max-height: 100vh; max-height: 100dvh; width: auto; min-height: 0; }
+.fit-h.limit-h .reader__strip > :is(img, figure) { max-height: calc(100dvh - 120px); }
+.stretch.fit-h .reader__strip > :is(img, figure) { height: 100dvh; }
+.stretch.fit-h.limit-h .reader__strip > :is(img, figure) { height: calc(100dvh - 120px); }
+/* A page its source cut in two (cut.ts): one box in the page's own shape, with the pieces stacked in it. */
+figure.reader__cut { margin: 0; }
+.reader__pages figure.reader__cut { flex: none; display: flex; flex-direction: column; justify-content: center; align-items: center; container-type: size; }
+/* Like object-fit: contain, for the two of them together. */
+.reader__cut img { flex: none; display: block; width: min(100cqw, 100cqh * var(--ratio)); height: auto; }
 .reader__page { gap: var(--page-gap, 0px); align-items: center; }
-.reader--double .reader__page img:not(.reader__preload) { max-width: calc(50% - var(--page-gap, 0px) / 2); }
-.stretch .reader__page img:not(.reader__preload) { height: 100%; width: auto; }
+.reader--double .reader__page > :is(img, figure):not(.reader__preload) { max-width: calc(50% - var(--page-gap, 0px) / 2); }
+.stretch .reader__page > :is(img, figure):not(.reader__preload) { height: 100%; width: auto; }
 .fit-w:not(.fit-h) .reader__page { height: auto; }
-.fit-w:not(.fit-h) .reader__page img:not(.reader__preload) { max-height: none; width: 100%; }
-.reader--double.fit-w:not(.fit-h) .reader__page img:not(.reader__preload) { width: calc(50% - var(--page-gap, 0px) / 2); }
-.gray .reader__strip img, .gray .reader__page img { filter: grayscale(1); }
+.fit-w:not(.fit-h) .reader__page > :is(img, figure):not(.reader__preload) { max-height: none; width: 100%; }
+.reader--double.fit-w:not(.fit-h) .reader__page > :is(img, figure):not(.reader__preload) { width: calc(50% - var(--page-gap, 0px) / 2); }
+.gray .reader__strip > :is(img, figure), .gray .reader__page > :is(img, figure) { filter: grayscale(1); }
 /* Single / double page: a webtoon-style page (marked .is-tall when it loads) fills the width
    and scrolls down, instead of being squeezed to the screen height. */
-.reader__page:has(img.is-tall) { height: auto; align-items: flex-start; }
-.reader .reader__page img.is-tall { max-height: none; height: auto; width: min(100%, 760px); }
-.reader--double .reader__page img.is-tall { width: min(calc(50% - var(--page-gap, 0px) / 2), 760px); }
+.reader__page:has(> :is(img, figure).is-tall) { height: auto; align-items: flex-start; }
+.reader .reader__page > :is(img, figure).is-tall { max-height: none; height: auto; width: min(100%, 760px); }
+.reader--double .reader__page > :is(img, figure).is-tall { width: min(calc(50% - var(--page-gap, 0px) / 2), 760px); }
 /* Single / double page: the page fills the screen and nothing scrolls; chapters change from
    the pill or by turning past the last page. A tall webtoon page, fit-width or zoom scrolls
    inside the page area only. */
@@ -2276,16 +2281,16 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .reader--single, .reader--double { height: 100vh; height: 100dvh; min-height: 0; overflow: hidden; }
 .reader--single .reader__pages, .reader--double .reader__pages { height: 100%; padding: 0; overflow: hidden; }
 .reader--single .reader__page, .reader--double .reader__page { height: 100vh; height: 100dvh; }
-.reader--single .reader__page:has(img.is-tall), .reader--double .reader__page:has(img.is-tall),
+.reader--single .reader__page:has(> :is(img, figure).is-tall), .reader--double .reader__page:has(> :is(img, figure).is-tall),
 .reader--single.fit-w:not(.fit-h) .reader__page, .reader--double.fit-w:not(.fit-h) .reader__page {
   height: 100dvh; overflow-y: auto; align-items: flex-start;
 }
 /* Fit width: a page shorter than the screen sits in the middle (auto margins, which drop to 0
    when it's taller, so a long page still starts at its top and scrolls). */
-.reader--single.fit-w:not(.fit-h) .reader__page img:not(.reader__preload),
-.reader--double.fit-w:not(.fit-h) .reader__page img:not(.reader__preload) { margin-block: auto; }
-.reader--single.zoomed .reader__page img:not(.reader__preload),
-.reader--double.zoomed .reader__page img:not(.reader__preload) { height: calc(100dvh * var(--zoom)); }
+.reader--single.fit-w:not(.fit-h) .reader__page > :is(img, figure):not(.reader__preload),
+.reader--double.fit-w:not(.fit-h) .reader__page > :is(img, figure):not(.reader__preload) { margin-block: auto; }
+.reader--single.zoomed .reader__page > :is(img, figure):not(.reader__preload),
+.reader--double.zoomed .reader__page > :is(img, figure):not(.reader__preload) { height: calc(100dvh * var(--zoom)); }
 .reader__dim { position: fixed; inset: 0; z-index: 35; background: #000; pointer-events: none; }
 
 /* Reader: page bar */
@@ -3578,7 +3583,7 @@ html[data-search-pending] .search-page__bar::after {
 .reader__endlinks button:hover, .reader__endlinks button:active { color: var(--text); background: var(--bg-2); }
 
 /* Skeleton handoff: a page that was shimmering fades in when it arrives, instead of popping. */
-.reader__strip img.is-loaded { animation: page-in 0.3s var(--ease); }
+.reader__strip > :is(img, figure).is-loaded { animation: page-in 0.3s var(--ease); }
 @keyframes page-in { from { opacity: 0; } }
 
 /* ───────── Reader on phones: one bottom bar ─────────
@@ -3748,7 +3753,7 @@ html[data-search-pending] .search-page__bar::after {
 @media (prefers-reduced-motion: reduce) {
   .glide[data-glide]::before, .switch span::after, .hold, .hold::before, .lheart__level, .magnetic > *, .topbar .search, .reader__dock::before,
   .reader__progress, .reader__rail button { transition: none !important; }
-  .reader__strip img.is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
+  .reader__strip > :is(img, figure).is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
   .lsync__btn.is-busy svg, .reader__scrub { animation: none !important; }
   .switch input:active + span::after, .rcheck:active .switch span::after, .whist__row:active .switch span::after { scale: none; }
 }

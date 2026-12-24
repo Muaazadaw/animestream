@@ -6,8 +6,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
+import { findStrips, PAGE_HEIGHT, STRIP_HEIGHT } from "./cut";
 import type { Chapter } from "./mangadex";
-import { ACTIVE_SOURCES, mergeChapters, type MangaSourceId, type SourceChapters } from "./sources";
+import { ACTIVE_SOURCES, mergeChapters, sourceOf, type MangaSourceId, type SourceChapters } from "./sources";
 
 export type { Chapter };
 
@@ -152,7 +153,44 @@ export function useChapters(id: MediaId) {
 }
 
 /** A chapter's page images, as the reader needs them. */
-export type ChapterPages = { pages: string[]; saver?: string[]; number: string | null; group?: string | null };
+export type ChapterPages = {
+  pages: string[];
+  saver?: string[];
+  number: string | null;
+  group?: string | null;
+  /** The strip a source cut off a page (by the page's address), and the whole page's width / height. */
+  strips?: Record<string, { src: string; ratio: number }>;
+  /** These pages with the strips joined, when finding them took longer than opening the chapter should wait. */
+  later?: Promise<ChapterPages>;
+};
+
+/** MangaBuddy UK's pages, whole again: each cut-off strip goes with its page instead of being a page itself (see cut.ts). */
+function joinCutPages(d: ChapterPages): Promise<ChapterPages> {
+  const ratios = new Map<number, number>();
+  const isStrip = (i: number) =>
+    new Promise<boolean>((done) => {
+      const img = new Image();
+      let rescued = false;
+      img.referrerPolicy = "no-referrer";
+      img.onload = () => {
+        ratios.set(i, img.naturalWidth / PAGE_HEIGHT);
+        done(img.naturalHeight === STRIP_HEIGHT && img.naturalWidth > STRIP_HEIGHT * 4);
+      };
+      // Some networks refuse this site's image server: go through ours then, as ImageRescue does for the pages themselves.
+      img.onerror = () => {
+        if (rescued) return done(false);
+        rescued = true;
+        img.src = `/api/manga/image?u=${encodeURIComponent(d.pages[i])}`;
+      };
+      img.src = d.pages[i];
+    });
+  const joined = findStrips(d.pages.length, isStrip).then((found) => {
+    const pages = d.pages.filter((_, i) => !found.has(i));
+    const strips = Object.fromEntries([...found].map((i) => [d.pages[i - 1], { src: d.pages[i], ratio: ratios.get(i)! }]));
+    return { ...d, pages, saver: pages, strips };
+  });
+  return Promise.race([joined, new Promise<ChapterPages>((r) => setTimeout(r, 1500, { ...d, later: joined }))]);
+}
 
 // Page lists by chapter id, so a chapter fetched ahead of time opens straight away.
 // MangaDex image links expire after ~15 minutes, so entries are kept for 10.
@@ -163,7 +201,7 @@ export function fetchPages(chapterId: string): Promise<ChapterPages> {
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.data;
   const data = fetch(`/api/manga/pages?chapter=${encodeURIComponent(chapterId)}`).then((r) =>
     r.ok ? (r.json() as Promise<ChapterPages>) : Promise.reject(new Error(String(r.status))),
-  );
+  ).then((d) => (sourceOf(chapterId) === "mangabuddy1" ? joinCutPages(d) : d));
   data.catch(() => pages.delete(chapterId));
   pages.set(chapterId, { at: Date.now(), data });
   return data;

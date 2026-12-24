@@ -16,6 +16,7 @@ import {
   type ChapterPages as Pages,
   type ReaderPrefs,
 } from "@/lib/manga/client";
+import { placeAfterJoin } from "@/lib/manga/cut";
 import { ACTIVE_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
 import { perfTier } from "@/lib/device";
 import { getLists, getPrefs, markChapterRead, readTo, type MediaId, type SavedAnime } from "@/lib/storage";
@@ -55,9 +56,9 @@ const DOUBLE_TAP_PX = 40;
 /**
  * Your place in a chapter, kept in this tab's session storage (which survives the phone reloading
  * the tab): page `i` of the strip and the fraction `f` of it scrolled past, or `page` when reading
- * a page at a time. Only the latest chapter's place is kept, for a few hours.
+ * a page at a time, out of `n` pages. Only the latest chapter's place is kept, for a few hours.
  */
-type SavedPlace = { id: string; i: number; f: number; page: number; at?: number };
+type SavedPlace = { id: string; i: number; f: number; page: number; n?: number; at?: number };
 const PLACE_KEY = "mayoi:reader-place";
 const PLACE_FOR_MS = 3 * 3600_000;
 
@@ -74,6 +75,36 @@ function savePlace(p: SavedPlace) {
   try {
     sessionStorage.setItem(PLACE_KEY, JSON.stringify({ ...p, at: Date.now() }));
   } catch {}
+}
+
+/** The page of the strip at the top of the screen, and how much of it is scrolled past. */
+function topOfStrip(strip: HTMLElement | null): { i: number; f: number } | null {
+  for (const [i, el] of [...(strip?.children ?? [])].entries()) {
+    const r = el.getBoundingClientRect();
+    if (r.bottom > 0) return { i, f: r.height ? Math.max(0, -r.top / r.height) : 0 };
+  }
+  return null;
+}
+
+/** One page: its picture, or both pieces of a page its source cut in two, which are sized and moved as one. */
+function PageImage({
+  strip,
+  onShown,
+  ...img
+}: Omit<React.ImgHTMLAttributes<HTMLImageElement>, "onLoad"> & {
+  strip?: { src: string; ratio: number };
+  onShown: (page: HTMLElement, img: HTMLImageElement) => void;
+}) {
+  // eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text
+  if (!strip) return <img {...img} referrerPolicy="no-referrer" draggable={false} onLoad={(e) => onShown(e.currentTarget, e.currentTarget)} />;
+  return (
+    <figure className="reader__cut" style={{ aspectRatio: strip.ratio, "--ratio": strip.ratio } as React.CSSProperties}>
+      {/* eslint-disable-next-line @next/next/no-img-element, jsx-a11y/alt-text */}
+      <img {...img} referrerPolicy="no-referrer" draggable={false} onLoad={(e) => onShown(e.currentTarget.parentElement!, e.currentTarget)} />
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={img.src && strip.src} alt="" referrerPolicy="no-referrer" draggable={false} />
+    </figure>
+  );
 }
 
 function ago(iso: string | null) {
@@ -130,7 +161,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   };
 
   // Where you were in this chapter, saved for this tab (see savePlace below), to go back to.
-  const restore = useRef<SavedPlace | null>(null);
+  // `of`: the page list a place belongs to, when that list isn't on screen yet.
+  const restore = useRef<{ i: number; f: number; of?: string[] } | null>(null);
   const [restoreTo, setRestoreTo] = useState(0);
 
   // Page images for this chapter.
@@ -147,8 +179,21 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     fetchPages(chapterId)
       .then((d) => {
         if (!live) return;
+        if (saved?.n && saved.n !== d.pages.length) {
+          // Saved while the pages were in pieces and whole now, or the other way round.
+          saved.i = Math.floor((saved.i * d.pages.length) / saved.n);
+          saved.page = Math.floor((saved.page * d.pages.length) / saved.n);
+          setRestoreTo(saved.i);
+        }
         setData(d);
         if (saved?.page) setPage(Math.min(saved.page, Math.max(0, d.pages.length - 1)));
+        void d.later?.then((j) => {
+          if (!live || j.pages.length === d.pages.length) return;
+          const here = restore.current ?? topOfStrip(stripRef.current);
+          if (here && (here.i || here.f)) restore.current = { ...placeAfterJoin(d.pages, j.pages, here.i, here.f), of: j.pages };
+          setData(j);
+          setPage((p) => placeAfterJoin(d.pages, j.pages, p, 0).i);
+        });
       })
       .catch(() => live && setFailed(true));
     return () => {
@@ -235,6 +280,10 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   useEffect(() => setDone(0), [data, prefs.saver]);
   const strip = prefs.mode === "vertical";
   const step = prefs.mode === "double" ? 2 : 1;
+  // Two at a time always starts on the left page of a pair, also after switching to it or when cut pages join.
+  useEffect(() => {
+    if (step === 2) setPage((p) => p - (p % 2));
+  }, [step, data]);
   const lastPage = Math.max(0, images.length - 1);
   // A page at a time: turning past the last page shows the end-of-chapter card; turning again opens the next chapter.
   const [atEnd, setAtEnd] = useState(false);
@@ -250,7 +299,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     let frame = 0;
     const measure = () => {
       frame = 0;
-      const imgs = stripRef.current?.querySelectorAll("img");
+      const imgs = stripRef.current?.children;
       if (!imgs?.length) return;
       let i = 0;
       for (let n = 0; n < imgs.length; n++) {
@@ -282,13 +331,10 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     if (!data) return;
     const save = () => {
       if (restore.current) return; // still going back to the saved place
-      if (!strip) return savePlace({ id: chapterId, i: 0, f: 0, page });
-      const imgs = stripRef.current?.querySelectorAll("img");
-      if (!imgs?.length) return;
-      for (let i = 0; i < imgs.length; i++) {
-        const r = imgs[i].getBoundingClientRect();
-        if (r.bottom > 0) return savePlace({ id: chapterId, i, f: r.height ? Math.max(0, -r.top / r.height) : 0, page: 0 });
-      }
+      const n = data.pages.length;
+      if (!strip) return savePlace({ id: chapterId, i: 0, f: 0, page, n });
+      const top = topOfStrip(stripRef.current);
+      if (top) savePlace({ id: chapterId, ...top, page: 0, n });
     };
     let timer = 0;
     const onScroll = () => {
@@ -313,15 +359,15 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   useEffect(() => {
     if (!data) return;
     const place = restore.current;
-    if (!place) return;
+    if (!place || (place.of && place.of !== data.pages)) return;
     if (!strip) return void (restore.current = null);
     const stop = () => (restore.current = null);
-    const imgs = stripRef.current?.querySelectorAll("img");
+    const imgs = stripRef.current?.children;
     const target = imgs?.[Math.min(place.i, imgs.length - 1)];
     if (target) {
       const r = target.getBoundingClientRect();
       window.scrollTo(0, window.scrollY + r.top + place.f * r.height);
-      if (imgs && [...imgs].slice(0, place.i + 1).every((img) => img.classList.contains("is-loaded") || (img.complete && img.naturalHeight)))
+      if (imgs && [...imgs].slice(0, place.i + 1).every((img) => img.classList.contains("is-loaded")))
         stop();
     }
     const t = setTimeout(stop, 20_000);
@@ -337,7 +383,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   }, [data, strip, done]);
 
   // As soon as this chapter's pages are in, fetch the page lists of the chapters either side
-  // (small JSON), so moving to them doesn't wait on the source.
+  // (small JSON, plus the strips to join where a source cuts its pages), so moving to them doesn't wait on the source.
   useEffect(() => {
     if (!data) return;
     for (const c of [next, prev]) if (c) fetchPages(c.id).catch(() => {});
@@ -413,7 +459,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
     else if (page > 0) setPage(Math.max(0, page - step)); // the first page doesn't go back a chapter: Previous does that
   };
   const jumpTo = (i: number) => {
-    if (strip) return stripRef.current?.querySelectorAll("img")[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
+    if (strip) return stripRef.current?.children[i]?.scrollIntoView({ behavior: "smooth", block: "start" });
     setAtEnd(false);
     setPage(prefs.mode === "double" ? i - (i % 2) : i);
   };
@@ -652,15 +698,13 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
         ) : strip ? (
           <div className="reader__strip" ref={stripRef}>
             {images.map((src, i) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <PageImage
                 key={src}
                 src={i < limit ? src : undefined}
+                strip={data.strips?.[src]}
                 alt={`Page ${i + 1}`}
                 decoding="async"
-                referrerPolicy="no-referrer"
-                draggable={false}
-                onLoad={(e) => (e.currentTarget.classList.add("is-loaded"), setDone((n) => n + 1), onPageShown())}
+                onShown={(page) => (page.classList.add("is-loaded"), setDone((n) => n + 1), onPageShown())}
                 onError={(e) => fallBackToDirect(e.currentTarget, src) || (setDone((n) => n + 1), onImageError())}
               />
             ))}
@@ -697,18 +741,15 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           >
             {atEnd ? endCard : null}
             {(atEnd ? [] : images.slice(page, page + step)).map((src) => (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
+              <PageImage
                 key={src}
                 src={src}
+                strip={data.strips?.[src]}
                 alt={`Page ${page + 1}`}
-                referrerPolicy="no-referrer"
-                draggable={false}
-                onLoad={(e) => {
+                onShown={(el, img) => {
                   // Webtoon-style pages (far taller than wide) fill the width and scroll,
                   // instead of shrinking to a sliver to fit the screen height.
-                  const img = e.currentTarget;
-                  img.classList.toggle("is-tall", img.naturalHeight > img.naturalWidth * 2.5);
+                  el.classList.toggle("is-tall", img.naturalHeight > img.naturalWidth * 2.5);
                   onPageShown();
                 }}
                 // A single page failing twice over (both on screen in double mode) counts as broken.

@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-24",
+    items: [
+      "Manga pages are whole again. In many chapters the bottom of each page came as a separate thin strip, blown up to the width of the screen, and the chapter counted twice as many pages as it has.",
+      "Long strip with Fit height no longer squashes pages on phones.",
+    ],
+  },
+  {
     date: "2026-12-23",
     items: [
       "Your Wrapped story has its own music, made for Mayoi. It grows with the cards and goes quiet when you pause or hold. The speaker button (or M) turns it off, and that's remembered.",
