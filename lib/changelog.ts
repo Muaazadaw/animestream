@@ -4,6 +4,10 @@
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-25",
+    items: ["Double page in the manga reader goes from right to left, like the printed book, so art across two pages joins up. Manhwa and manhua still go from left to right."],
+  },
+  {
+    date: "2026-12-25",
     items: [
       "Your top titles in Wrapped are fair now. Time and rating count the same, so a manga no longer wins just because chapters are short. You can look at anime and manga apart.",
       "Wrapped has a ratings section: your best rated titles, how your scores spread from 1 to 10, and where you and everyone else disagree.",

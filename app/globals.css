@@ -2312,6 +2312,10 @@ figure.reader__cut { margin: 0; }
 .reader__cut img { flex: none; display: block; width: min(100cqw, 100cqh * var(--ratio)); height: auto; }
 .reader__page { gap: var(--page-gap, 0px); align-items: center; }
 .reader--double .reader__page > :is(img, figure):not(.reader__preload) { max-width: calc(50% - var(--page-gap, 0px) / 2); }
+.reader--rtl .reader__page { flex-direction: row-reverse; }
+/* Wider than the screen, it starts at the first page: the right edge. */
+.reader--rtl.zoomed .reader__page { flex-direction: row; direction: rtl; }
+.reader--rtl.zoomed .reader__page > * { direction: ltr; }
 .stretch .reader__page > :is(img, figure):not(.reader__preload) { height: 100%; width: auto; }
 .fit-w:not(.fit-h) .reader__page { height: auto; }
 .fit-w:not(.fit-h) .reader__page > :is(img, figure):not(.reader__preload) { max-height: none; width: 100%; }

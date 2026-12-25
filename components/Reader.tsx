@@ -284,7 +284,7 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   useEffect(() => setDone(0), [data, prefs.saver]);
   const strip = prefs.mode === "vertical";
   const step = prefs.mode === "double" ? 2 : 1;
-  // Two at a time always starts on the left page of a pair, also after switching to it or when cut pages join.
+  // Two at a time always starts on the first page of a pair, also after switching to it or when cut pages join.
   useEffect(() => {
     if (step === 2) setPage((p) => p - (p % 2));
   }, [step, data]);
@@ -609,6 +609,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
   const classes = [
     "reader",
     `reader--${prefs.mode}`,
+    // Side by side, manga goes from right to left; manhwa and manhua don't.
+    prefs.mode === "double" && kind === "manga" ? "reader--rtl" : "",
     prefs.fitWidth ? "fit-w" : "",
     prefs.fitHeight ? "fit-h" : "",
     "stretch", // small pages always scale up to fill the screen (no black bars around a low-resolution page)
