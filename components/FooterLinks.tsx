@@ -35,7 +35,8 @@ export default function FooterLinks({ latest }: { latest: { date: string; items:
         <button type="button" onClick={() => dialog.current?.showModal()}>
           What&apos;s new
         </button>
-        <Link href="/status">Status</Link>
+        {/* Loading it ahead of time would run every one of its checks. */}
+        <Link href="/status" prefetch={false}>Status</Link>
         <NextCheck />
       </nav>
       {/* Clicking the dimmed backdrop (the dialog itself, outside its box) closes it. */}

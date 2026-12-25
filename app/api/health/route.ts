@@ -4,7 +4,7 @@ import { overLimit, tooMany } from "@/lib/rate-limit";
 import { anilistEndpoint } from "@/lib/anilist-endpoint";
 import { timeLookups } from "@/lib/sources/animeheaven";
 import { animeRef } from "@/lib/sources";
-import { relayConfigured, relayed } from "@/lib/relay";
+import { relayConfigured } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
 
 // GET /api/health → { storage, redis, anilist, relay }
@@ -32,7 +32,7 @@ function isAdmin(req: Request): boolean {
   return timingSafeEqual(Buffer.from(given), Buffer.from(expected));
 }
 
-// This page is open to everyone and each run makes real requests (AniList, the relay, MangaFire, Atsumaru), so a
+// This page is open to everyone and each run makes real requests (AniList, the relay), so a
 // run is shared for 15 seconds and one address may ask 30 times a minute.
 let shared: { at: number; body: unknown } | null = null;
 
@@ -85,14 +85,6 @@ export async function GET(req: Request) {
       })
     : null;
 
-  // Atsumaru turns Cloudflare away, so it's reached through that relay: one small search says whether it works.
-  const atsumaru = relayBase
-    ? await timed(async () => {
-        const res = await relayed("https://atsu.moe/collections/manga/documents/search?q=solo&query_by=title&per_page=1", "https://atsu.moe/", 30_000);
-        return { status: res.status, body: (await res.text()).slice(0, 60) };
-      })
-    : null;
-
   // AnimeHeaven: how long finding one episode takes the new way (one call to Render) and the old way (step by step from the Worker).
   // (Only for the owner: it asks the Render service for real lookups.)
   const heaven = heavy
@@ -112,7 +104,6 @@ export async function GET(req: Request) {
     storage: configured ? "redis" : "file",
     redis,
     anilist: { viaProxy: url !== "https://graphql.anilist.co", ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
-    atsumaru: atsumaru ? { ms: atsumaru.ms, ...("value" in atsumaru ? atsumaru.value : { error: atsumaru.error }) } : null,
     relay: relay && relayBase
       ? { configured: true, ms: relay.ms, ...("value" in relay ? relay.value : { error: relay.error }) }
       : { configured: relayConfigured() },

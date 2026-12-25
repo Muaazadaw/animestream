@@ -1,12 +1,10 @@
 import type { Metadata } from "next";
-import { proxied } from "@/lib/sources/util";
 
 export const metadata: Metadata = { title: "Status" };
 // Checked fresh at most once a minute.
 export const revalidate = 60;
 
-/** `proxy`: checked the way Mayoi reaches it, through the site's own HLS route (the site refuses Cloudflare). */
-type Service = { name: string; url: string; proxy?: boolean };
+type Service = { name: string; url: string };
 
 const env = (v: string | undefined) => (v ?? "").replace(/\/$/, "");
 
@@ -32,7 +30,8 @@ const GROUPS: { title: string; services: Service[] }[] = [
     title: "Manga sources",
     services: [
       { name: "MangaDex", url: "https://api.mangadex.org/ping" },
-      { name: "Atsumaru", url: "https://atsu.moe/api/manga/page?id=eXk1", proxy: true },
+      // It refuses this server (403), which still says it's running. Asking it through the relay would cost money each time.
+      { name: "Atsumaru", url: "https://atsu.moe" },
       { name: "MangaPill", url: "https://mangapill.com" },
       { name: "MangaBuddy", url: "https://api.mangak.io/titles/search?page=1&limit=1&q=a" },
       { name: "MangaBuddy UK", url: "https://mangabuddy1.co.uk/home" },
@@ -53,7 +52,7 @@ async function check(s: Service): Promise<Result> {
   if (!s.url) return { ...s, up: false, ms: null, code: null };
   const once = async (timeout: number) => {
     const start = Date.now();
-    const res = await fetch(s.proxy ? await proxied(s.url) : s.url, {
+    const res = await fetch(s.url, {
       method: "GET",
       cache: "no-store",
       redirect: "follow",

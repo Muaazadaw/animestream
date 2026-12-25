@@ -60,7 +60,8 @@ async function list(
       keep: 3 * 86400,
       // An empty answer is often a passing block or timeout: only keep it briefly, and never share it.
       freshFor: (c) => (c.length ? 600 : alt ? 6 * 3600 : 120),
-      persist: (c) => c.length > 0 && JSON.stringify(c).length < 150_000,
+      // Atsumaru's are kept by its own file already (lib/manga/atsumaru).
+      persist: (c) => c.length > 0 && !name.startsWith("atsumaru") && JSON.stringify(c).length < 150_000,
     },
     load,
   );
@@ -69,14 +70,13 @@ async function list(
 
 type Loader = (title: MediaTitle) => Promise<Chapter[]>;
 
-/** The sources that can be asked under a different one of the manga's names. */
+/** The sources that can be asked under a different one of the manga's names. (Atsumaru's search knows a manga's other names itself, and each question costs money.) */
 const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
   asura: getAsuraChapters,
   mangakatana: getMangaKatanaChapters,
   mangapill: getMangaPillChapters,
   mangabuddy1: getMangaBuddyUkChapters,
   weebcentral: getWeebCentralChapters,
-  atsumaru: (t) => getAtsumaruChapters(t, null),
 };
 
 /** The novels service's key for an AniList novel, looked up once a day (and a miss again after 10 minutes). */
@@ -96,9 +96,10 @@ export async function externalChapters(raw: string): Promise<SourceChapters> {
 /**
  * Every readable English chapter of a manga, by source (oldest first; sources with none are left
  * out). `null` when the manga itself isn't known. With `full`, slower sources are given longer and
- * sources that came back short are asked again under the manga's other names.
+ * sources that came back short are asked again under the manga's other names. `newest` is for the lists that
+ * look up dozens of titles for their newest chapter: Atsumaru is then only asked when nobody else has the manga.
  */
-export async function discoverChapters(id: number, full = false): Promise<ChaptersPage | null> {
+export async function discoverChapters(id: number, full = false, newest = false): Promise<ChaptersPage | null> {
   const m = await getManga(id).catch(() => null);
   if (!m) return null;
   const budget = full ? FULL_MS : FAST_MS;
@@ -132,7 +133,7 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
     ["mangapill", list("mangapill", id, () => getMangaPillChapters(m.title), budget)],
     ["mangabuddy1", list("mangabuddy1", id, () => getMangaBuddyUkChapters(m.title), budget)],
     ["weebcentral", list("weebcentral", id, () => getWeebCentralChapters(m.title), budget)],
-    ["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)],
+    ...(newest ? [] : [["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)] as [MangaSourceId, Promise<Chapter[] | null>]]),
   ];
   const titlesJob = mdIdJob.then((mdId) =>
     mdId ? raceTimeout(getChapterTitles(mdId), budget, "mangadex titles").then((t) => t ?? new Map<string, string>()) : new Map<string, string>(),
@@ -156,6 +157,10 @@ export async function discoverChapters(id: number, full = false): Promise<Chapte
 
   const found: SourceChapters = {};
   for (const [key, chapters] of answers) if (chapters?.length) found[key] = chapters;
+  if (newest && !partial && !Object.keys(found).length) {
+    const chapters = await list("atsumaru", id, () => atsumaru(m.title), budget);
+    if (chapters?.length) found.atsumaru = chapters;
+  }
 
   // A source that came back empty, or with far fewer chapters than the best one, usually just
   // didn't recognise the title (sites list a manga under another of its names). Ask it again under

@@ -4,6 +4,7 @@
 // the 2018 manhwa and an older entry). Server only.
 
 import type { MediaTitle } from "../anilist";
+import { cached } from "../cache";
 import type { LatestItem } from "./latest";
 import type { Chapter } from "./mangadex";
 import { relayConfigured, relayed } from "../relay";
@@ -30,26 +31,45 @@ export const CHAPTER_ID = /^at-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
 
 // Atsumaru refuses Cloudflare's servers (403). Direct is tried first (it works from a home
 // connection); after one refusal this Worker isolate asks through the relay on Render instead
-// (lib/relay). As of 2026-12-08 Atsumaru's firewall refuses Render's Singapore address too, so
-// until that changes (or the relay moves) Atsumaru returns nothing.
+// (lib/relay). Atsumaru refuses that too, so its lists come through a proxy that is paid by the
+// megabyte: ask only for the fields that are used, and keep every answer (see `kept`).
 let directBlocked = false;
-// If the relay's address is refused too, leave Atsumaru alone for a while instead of asking every time.
+// If the relay is refused too (or its paid allowance for the day is used up), leave Atsumaru alone for a while.
 let relayBlockedUntil = 0;
 
-async function get<T>(path: string, revalidate: number, referer?: string): Promise<T | null> {
+/** Atsumaru's answer, or null when it doesn't have what was asked for. Throws when it couldn't be asked: that is not a "no". */
+async function get<T>(path: string, referer?: string): Promise<T | null> {
   const headers = referer ? { ...HEADERS, Referer: referer } : HEADERS;
-  const json = async (res: Response | null) =>
-    res?.ok && res.headers.get("content-type")?.includes("json") ? ((await res.json().catch(() => null)) as T | null) : null;
+  const json = async (res: Response | null) => {
+    if (res?.status === 404) return null;
+    if (!res?.ok || !res.headers.get("content-type")?.includes("json")) throw new Error(`Atsumaru: ${res?.status ?? "no answer"}`);
+    return (await res.json()) as T;
+  };
   if (!directBlocked || !relayConfigured()) {
-    const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
+    const res = await fetch(`${BASE}${path}`, { headers, next: { revalidate: 600 }, signal: AbortSignal.timeout(12_000) }).catch(() => null);
     if (res?.status !== 403 || !relayConfigured()) return json(res);
     directBlocked = true;
   }
-  if (Date.now() < relayBlockedUntil) return null;
+  if (Date.now() < relayBlockedUntil) throw new Error("Atsumaru: refused a moment ago");
   const res = await relayed(`${BASE}${path}`, referer ?? `${BASE}/`, 15_000);
   if (res.status === 403) relayBlockedUntil = Date.now() + 10 * 60_000;
   return json(res);
 }
+
+const DAY = 86400;
+/**
+ * `load()`'s answer, kept for `fresh` seconds (an empty one for a day at most) and as a stand-in for a month after.
+ * When Atsumaru can't be asked nothing is kept, and the last answer is used, or else `none`.
+ */
+export function kept<T>(key: string, fresh: number, load: () => Promise<T>, none: T): Promise<T> {
+  const empty = (v: T) => v === null || (Array.isArray(v) && !v.length);
+  return cached(`manga:at:${key}`, { fresh, keep: 30 * DAY, freshFor: (v) => (empty(v) ? Math.min(fresh, DAY) : fresh) }, load).catch(() => none);
+}
+
+/** The catalogue's search, with only the fields named. */
+const search = async <T>(query: string, fields: string): Promise<T[]> =>
+  ((await get<{ hits?: { document?: T }[] }>(`/collections/manga/documents/search?${query}&highlight_fields=none&include_fields=${fields}`))?.hits ?? []).flatMap((h) => h.document ?? []);
+const BY_NAME = "query_by=title%2CenglishTitle%2CotherNames";
 
 type AtDoc = {
   id: string;
@@ -81,17 +101,18 @@ export const NOVEL_CHAPTER_ID = /^an-([A-Za-z0-9_-]+)\.([A-Za-z0-9_-]+)$/;
  * and novels share one catalogue (told apart by `medium`); several novel entries can share a
  * title (volumes, re-uploads), so for novels the one with the most chapters wins.
  */
-async function findManga(title: MediaTitle, year: number | null, novel = false): Promise<string | null> {
+function findManga(title: MediaTitle, year: number | null, novel = false): Promise<string | null> {
+  const names = [title.english, title.romaji, title.native].map((t) => norm(t ?? ""));
+  return kept(`id:${novel ? "an" : "at"}:${year}:${names.join("|").slice(0, 300)}`, 30 * DAY, () => lookUp(title, year, novel), null);
+}
+
+async function lookUp(title: MediaTitle, year: number | null, novel: boolean): Promise<string | null> {
   const wanted = new Set([title.english, title.romaji, title.native].filter(Boolean).map((t) => norm(t!)));
-  for (const t of [title.english, title.romaji].filter(Boolean) as string[]) {
-    const data = await get<{ hits?: { document?: AtDoc }[] }>(
-      `/collections/manga/documents/search?q=${encodeURIComponent(t)}&query_by=title%2CenglishTitle%2CotherNames&per_page=20`,
-      86400,
-    );
+  for (const t of new Set([title.english, title.romaji].filter(Boolean) as string[])) {
+    const found = await search<AtDoc>(`q=${encodeURIComponent(t)}&${BY_NAME}&per_page=20`, "id,title,englishTitle,otherNames,type,medium,chapterCount,releaseYear,year");
     // "Other" entries are fan works (doujinshi).
-    const hits = (data?.hits ?? [])
-      .map((h) => h.document)
-      .filter((d): d is AtDoc => !!d?.id && d.type !== "Other" && (d.medium === "Novel") === novel)
+    const hits = found
+      .filter((d) => !!d.id && d.type !== "Other" && (d.medium === "Novel") === novel)
       .filter((d) => [d.title, d.englishTitle, ...(d.otherNames ?? [])].some((n) => n && wanted.has(norm(n))));
     const sameYear = hits.filter((d) => year && (d.releaseYear ?? d.year) === year);
     const pool = sameYear.length ? sameYear : hits;
@@ -121,17 +142,20 @@ export async function getNovelChapter(chapterId: string): Promise<{ title: strin
   if (!m) return null;
   const data = await get<{ readNovelChapter?: { title?: string | null; number?: number | string; paragraphs?: unknown[] } }>(
     `/api/read/novelChapter?mangaId=${m[1]}&chapterId=${m[2]}`,
-    3600,
     `${BASE}/novel/${m[1]}`,
-  );
+  ).catch(() => null);
   const ch = data?.readNovelChapter;
   const paragraphs = (ch?.paragraphs ?? []).filter((p): p is string => typeof p === "string" && !!p.trim());
   return paragraphs.length ? { title: ch?.title?.trim() || null, number: String(ch?.number ?? ""), paragraphs } : null;
 }
 
 /** A title's chapters by its Atsumaru id, oldest first: comic ("at") or novel text ("an") chapter ids. */
-export async function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
-  const data = await get<{ chapters?: AtChapter[] }>(`/api/manga/allChapters?mangaId=${encodeURIComponent(id)}`, 600);
+export function chapterList(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
+  return kept(`chapters:${prefix}:${id}`, 6 * 3600, () => loadChapters(id, prefix), []);
+}
+
+async function loadChapters(id: string, prefix: "at" | "an"): Promise<Chapter[]> {
+  const data = await get<{ chapters?: AtChapter[] }>(`/api/manga/allChapters?mangaId=${encodeURIComponent(id)}`);
   // A title usually has several uploads of every chapter (the official one plus fan groups) in no fixed order.
   // Taking whichever comes first mixed groups from one chapter to the next, with different pages and formats, so
   // one group is chosen for the whole title: the official release, else the group with the most chapters.
@@ -181,9 +205,8 @@ export async function getChapterPages(chapterId: string): Promise<{ pages: strin
   if (!m) return null;
   const data = await get<{ readChapter?: { number?: number | string; pages?: { image?: string }[] } }>(
     `/api/read/chapter?mangaId=${m[1]}&chapterId=${m[2]}`,
-    300,
     `${BASE}/read/${m[1]}/${m[2]}`,
-  );
+  ).catch(() => null);
   const pages = (data?.readChapter?.pages ?? [])
     .map((p) => (p.image ? (p.image.startsWith("http") ? p.image : `${CDN}${p.image}`) : ""))
     .filter(Boolean);
@@ -216,6 +239,11 @@ export type AtTitle = {
   chapterCount?: number | null;
 };
 
+const TITLE_FIELDS = [
+  "id", "title", "englishTitle", "otherNames", "type", "medium", "status", "synopsis", "isAdult", "poster", "releaseYear", "year", "released",
+  "genres", "tags", "anilistId", "mangaBakaId", "mangaUpdatesId", "malId", "chapterCount",
+] as const satisfies (keyof AtTitle)[];
+
 /**
  * The poster's URL. Atsumaru's image server refuses many browsers loading it from another site
  * (and refuses Cloudflare), so posters go through our image route, which fetches them with
@@ -229,33 +257,48 @@ export async function posterUrl(t: AtTitle): Promise<string | null> {
 }
 
 /** Catalogue search (comics and novels; "Other" entries are fan works). */
-export async function searchTitles(q: string): Promise<AtTitle[]> {
-  const data = await get<{ hits?: { document?: AtTitle }[] }>(
-    `/collections/manga/documents/search?q=${encodeURIComponent(q)}&query_by=title%2CenglishTitle%2CotherNames&per_page=12`,
-    3600,
+export function searchTitles(q: string): Promise<AtTitle[]> {
+  return kept(
+    `search:${norm(q).slice(0, 120)}`,
+    3 * DAY,
+    async () =>
+      (await search<AtTitle>(`q=${encodeURIComponent(q)}&${BY_NAME}&per_page=12`, "id,title,englishTitle,otherNames,type,medium,isAdult,poster,releaseYear,year")).filter(
+        (d) => !!d.id && /^[A-Za-z0-9_-]+$/.test(d.id) && d.type !== "Other",
+      ),
+    [],
   );
-  return (data?.hits ?? []).map((h) => h.document).filter((d): d is AtTitle => !!d?.id && /^[A-Za-z0-9_-]+$/.test(d.id) && d.type !== "Other");
 }
 
 /** One title's details, with its AniList id when Atsumaru knows it. */
 export async function getTitle(id: string): Promise<AtTitle | null> {
   if (!/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
-  const data = await get<{ mangaPage?: AtTitle }>(`/api/manga/page?id=${encodeURIComponent(id)}`, 86400);
-  return data?.mangaPage ?? null;
+  return kept(
+    `title:${id}`,
+    14 * DAY,
+    async () => {
+      const t = (await get<{ mangaPage?: AtTitle }>(`/api/manga/page?id=${encodeURIComponent(id)}`))?.mangaPage;
+      // The page also carries every chapter and a shelf of similar titles: only what AtTitle names is kept.
+      return t ? (Object.fromEntries(TITLE_FIELDS.map((f) => [f, t[f]])) as AtTitle) : null;
+    },
+    null,
+  );
 }
 
 /**
  * Comics Atsumaru added most recently (with at least one chapter), as Latest Updates items: a new
- * title rather than a new chapter, so the number is empty. Adult titles and fan works are left out.
+ * title rather than a new chapter, so the number is empty. Adult titles and fan works are left out. The feed is
+ * rebuilt every 15 minutes, day and night, but this list is only asked for every 6 hours.
  */
-export async function recentlyAdded(): Promise<LatestItem[]> {
-  const data = await get<{ hits?: { document?: AtTitle & { dateAdded?: number } }[] }>(
-    `/collections/manga/documents/search?q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Comic && chapterCount:>0")}&per_page=30`,
-    600,
+export const recentlyAdded = () => kept("recent", 6 * 3600, loadRecent, []);
+
+async function loadRecent(): Promise<LatestItem[]> {
+  const found = await search<AtTitle & { dateAdded?: number }>(
+    `q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Comic && chapterCount:>0")}&per_page=30`,
+    "id,title,englishTitle,otherNames,type,poster,dateAdded",
   );
   const items: LatestItem[] = [];
-  for (const d of (data?.hits ?? []).map((h) => h.document)) {
-    if (!d?.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || d.type === "Other" || !d.dateAdded) continue;
+  for (const d of found) {
+    if (!d.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || d.type === "Other" || !d.dateAdded) continue;
     const type = /manhwa|manwha/i.test(d.type ?? "") ? "Manhwa" : /manhua/i.test(d.type ?? "") ? "Manhua" : "Manga";
     items.push({
       names: [d.englishTitle || d.title, d.title, ...(d.otherNames ?? [])].filter((n): n is string => !!n),
@@ -274,15 +317,17 @@ export async function recentlyAdded(): Promise<LatestItem[]> {
  * Light novels Atsumaru added most recently, as Latest Updates cards that open the novel's own page here ("an-…").
  * The catalogue has one entry per volume, so only the newest entry of each series is kept. Adult titles and fan works are left out.
  */
-export async function recentNovels(): Promise<{ key: string; title: string; cover: string | null; at: string; chapters: number }[]> {
-  const data = await get<{ hits?: { document?: AtTitle & { dateAdded?: number; chapterCount?: number } }[] }>(
-    `/collections/manga/documents/search?q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Novel && chapterCount:>0 && type:!=Other")}&per_page=60`,
-    600,
+export const recentNovels = () => kept("novels", 6 * 3600, loadNovels, []);
+
+async function loadNovels(): Promise<{ key: string; title: string; cover: string | null; at: string; chapters: number }[]> {
+  const found = await search<AtTitle & { dateAdded?: number; chapterCount?: number }>(
+    `q=*&query_by=title&sort_by=dateAdded%3Adesc&filter_by=${encodeURIComponent("isAdult:false && medium:Novel && chapterCount:>0 && type:!=Other")}&per_page=60`,
+    "id,title,englishTitle,poster,dateAdded,chapterCount",
   );
   const seen = new Set<string>();
   const out: { key: string; title: string; cover: string | null; at: string; chapters: number }[] = [];
-  for (const d of (data?.hits ?? []).map((h) => h.document)) {
-    if (!d?.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || !d.dateAdded) continue;
+  for (const d of found) {
+    if (!d.id || !/^[A-Za-z0-9_-]+$/.test(d.id) || !d.dateAdded) continue;
     const title = (d.englishTitle || d.title).replace(/\s*\((?:volume|vol\.?\s*\d+)\)\s*$/i, "").trim();
     const series = title.split(":")[0].trim().toLowerCase();
     if (seen.has(series)) continue;

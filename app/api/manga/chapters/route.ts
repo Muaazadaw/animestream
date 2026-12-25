@@ -1,14 +1,15 @@
 import { NextResponse } from "next/server";
 import { externalChapters, discoverChapters, isExternalKey } from "@/lib/manga/discover";
 
-// GET /api/manga/chapters?id=<anilistId | key of a title not on AniList>[&full=1]
+// GET /api/manga/chapters?id=<anilistId | key of a title not on AniList>[&full=1 | &newest=1]
 //   → { sources, partial? } (each source's readable English chapters, oldest first; sources without
 //     any are left out). The browser merges them (see mergeChapters), so the reader's preferred
 //     source can go first.
 //
 // The first answer comes back as soon as the quick sources are in (about a second) and is marked
 // `partial` when a slower one is still loading; `full=1` asks again for the complete list, which
-// by then is nearly free because every source that answered was cached. See lib/manga/discover.ts.
+// by then is nearly free because every source that answered was cached. `newest=1` is for looking up
+// many titles' newest chapter. See lib/manga/discover.ts.
 export async function GET(req: Request) {
   const params = new URL(req.url).searchParams;
   const raw = params.get("id") ?? "";
@@ -18,7 +19,7 @@ export async function GET(req: Request) {
   const id = Number(raw);
   if (!Number.isInteger(id) || id < 1) return NextResponse.json({ error: "Invalid id" }, { status: 400 });
 
-  const page = await discoverChapters(id, full);
+  const page = await discoverChapters(id, full, params.get("newest") === "1");
   if (!page) return NextResponse.json({ error: "Manga not found" }, { status: 404 });
   return json(page);
 }

@@ -411,11 +411,11 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   const hits: ExternalHit[] = [];
   // Adult (18+) titles stay hidden, as AniList's are, unless this is an adult search: then they are all
   // that is listed (the sites that don't carry adult titles add nothing). MangaBuddy's and Atsumaru's searches don't
-  // include their AniList links: look at the details of the ones left.
+  // include their AniList links: look at the details of the ones left (fewer of Atsumaru's: each costs money).
   const bdLeft = bd.filter((t) => !!t.is_adult === adult && !known([t.name, ...names(t.alt_names)])).slice(0, 8);
   const atLeft = at
     .filter((t) => (t.medium === "Novel") === novel && !!t.isAdult === adult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]))
-    .slice(0, 8);
+    .slice(0, 4);
   const [bdFull, atFull] = await Promise.all([
     Promise.all(bdLeft.map((t) => mangabuddy.getTitle(t.id).catch(() => null))),
     Promise.all(atLeft.map((t) => atsumaru.getTitle(t.id).catch(() => null))),

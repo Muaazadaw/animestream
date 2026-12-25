@@ -216,7 +216,7 @@ export default function LibraryPage() {
     const worker = async () => {
       for (let id = todo.shift(); id !== undefined && !cancelled; id = todo.shift()) {
         try {
-          const res = await fetch(`/api/manga/chapters?id=${id}`);
+          const res = await fetch(`/api/manga/chapters?id=${id}&newest=1`);
           const { sources } = (await res.json()) as { sources?: Record<string, { number: string }[]> };
           const top = Math.max(0, ...Object.values(sources ?? {}).flat().map((c) => Math.floor(parseFloat(c.number)) || 0));
           if (!top || cancelled) continue;

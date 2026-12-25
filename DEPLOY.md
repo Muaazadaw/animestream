@@ -83,10 +83,14 @@ built with OpenNext.
    ```
    Redis (Upstash) is required on Workers: there's no disk for the file fallback in `lib/db.ts`.
    AniList blocks Workers' IPs, so its requests go through `anilist-proxy/` (hosted on Render).
-   When that server is busy or refused, it uses `vercel-relay/` (free) and then the paid proxy:
+   When AniList or AnimeHeaven is busy or refuses that server, it uses `vercel-relay/` (free). The paid proxy is only
+   for Atsumaru, which refuses Render and Vercel both:
    - Vercel: `vercel deploy --prod` in `vercel-relay/`, then give the project `ANILIST_PROXY_KEY` (the same value as on Render) and deploy again.
-     Its address shows whether AniList, Atsumaru and AnimeHeaven answer it (200 is good).
-   - Render: `VERCEL_RELAY_URL` = that address. Without it Vercel is simply skipped.
+     Its address shows whether AniList, Atsumaru and AnimeHeaven answer it (200 is good; Atsumaru answers 403).
+   - Render: `VERCEL_RELAY_URL` = that address. Without it Vercel is simply skipped, and AniList has one free
+     address (30 requests a minute) for the whole site.
+   - Render: `PAID_MB_PER_DAY` (15 when not set) is the most the paid proxy may use in a day; pages stop at half of it.
+     `/api/health` shows today's use under `relay.paid`. A restart of the server starts the count again.
    - Atsumaru's pages are kept in R2 so each is fetched once; this rule deletes them after a week:
      `npx wrangler r2 bucket lifecycle add mayoi-images atsumaru-pages page/ --expire-days 7`
 3. Deploy: `npm run deploy`. Live logs: `npm run logs`. Check storage and AniList: `/api/health`.

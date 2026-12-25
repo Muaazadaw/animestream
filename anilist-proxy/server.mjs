@@ -18,12 +18,14 @@
 //   Worker hands the bytes back unchanged. This is also what lets AniPM's beta.cno.to
 //   and KickAssAnime's master playlists load at all.
 //
-// Two optional other ways out, used in this order when this server's own address is full or refused:
-// 1. VERCEL_RELAY_URL: the free Vercel project in vercel-relay/. AniList comes first there, then Atsumaru's
-//    lists, then AnimeHeaven (see VERCEL_SHARE). Never pictures: they would use up its free traffic.
-// 2. UPSTREAM_PROXY="host:port:user:pass": a paid proxy, by the megabyte (an ordinary HTTP one, e.g. residential).
+// Two optional other ways out, for when this server's own address is full or refused:
+// - VERCEL_RELAY_URL: the free Vercel project in vercel-relay/, for AniList first and AnimeHeaven second.
+//   Never pictures: they would use up its free traffic.
+// - UPSTREAM_PROXY="host:port:user:pass": a paid proxy, by the megabyte (an ordinary HTTP one, e.g. residential).
+//   Atsumaru only, because it refuses both of the others; nothing else may use it. PAID_MB_PER_DAY is where it
+//   stops for the day, and GET / says how much went through it.
 //
-// AniList rate-limits per IP (90 requests/minute) and answers 429 when a burst
+// AniList rate-limits per IP (30 to 90 requests/minute) and answers 429 when a burst
 // exceeds it. Every Worker request shares this proxy's IP, so a short burst is
 // retried here with backoff instead of being handed to the user.
 
@@ -33,32 +35,52 @@ import { makeAnimeHeaven } from "./aheaven.mjs";
 
 // The optional upstream proxy (see above). `undici` is loaded only if it's installed, so a missing package or a
 // bad value just leaves the proxy off instead of stopping the server.
-let proxyAgent = null;
-let proxyFetch = null;
-// More ways out for AniList only: UPSTREAM_PROXY_EXTRA="host:port:user:pass,host:port:user:pass". Each address has
-// its own rate-limit allowance and becomes one more lane below.
-const extraAgents = [];
-if (process.env.UPSTREAM_PROXY || process.env.UPSTREAM_PROXY_EXTRA) {
+let paidFetch = null;
+// What went through it today, measured on its connections: that is what gets billed (compressed, with the TLS handshakes).
+const PAID_LIMIT = (Number(process.env.PAID_MB_PER_DAY) || 15) * 1e6;
+const paid = { day: "", lists: 0, pictures: 0, requests: 0 };
+const paidSockets = new Map(); // connection → { kind, seen: its bytes already counted }
+/** Bytes used today. shortcut: kept in memory, so a restart of this server starts the day again; store it if that ever matters. */
+function paidToday() {
+  const day = new Date().toISOString().slice(0, 10);
+  for (const [socket, s] of paidSockets) {
+    const now = socket.bytesRead + socket.bytesWritten;
+    paid[s.kind] += now - s.seen;
+    s.seen = now;
+    if (socket.destroyed) paidSockets.delete(socket);
+  }
+  if (paid.day !== day) Object.assign(paid, { day, lists: 0, pictures: 0, requests: 0 });
+  return paid.lists + paid.pictures;
+}
+/** Whether today's allowance has room. A chapter's pictures are far bigger than its lists, so they stop at half and the lists still work. */
+const canPay = (kind) => !!paidFetch && paidToday() < PAID_LIMIT * (kind === "pictures" ? 0.5 : 1);
+if (process.env.UPSTREAM_PROXY) {
   try {
     const undici = await import("undici");
-    const agentOf = (spec) => {
-      const [host, port, user, ...rest] = spec.trim().split(":");
-      return new undici.ProxyAgent({
+    const [host, port, user, ...rest] = process.env.UPSTREAM_PROXY.trim().split(":");
+    // One each for lists and pictures, so their bytes can be told apart.
+    const agentFor = (kind) =>
+      new undici.ProxyAgent({
         uri: `http://${host}:${port}`,
         token: "Basic " + Buffer.from(`${user}:${rest.join(":")}`).toString("base64"),
+        // A lookup is several requests in a row: a connection that stays open saves a 5 KB handshake each time.
+        keepAliveTimeout: 60_000,
+        clientFactory: (origin, opts) =>
+          new undici.Pool(origin, {
+            ...opts,
+            connect: (o, done) =>
+              opts.connect(o, (err, socket) => {
+                if (socket) paidSockets.set(socket, { kind, seen: 0 });
+                done(err, socket);
+              }),
+          }),
       });
+    const agents = { lists: agentFor("lists"), pictures: agentFor("pictures") };
+    paidFetch = (kind, url, init) => {
+      paid.requests++;
+      return undici.fetch(url, { ...init, dispatcher: agents[kind] });
     };
-    proxyFetch = undici.fetch;
-    if (process.env.UPSTREAM_PROXY) proxyAgent = agentOf(process.env.UPSTREAM_PROXY);
-    // A bad entry is skipped on its own, so it can't switch off the proxies that are fine.
-    for (const spec of (process.env.UPSTREAM_PROXY_EXTRA ?? "").split(",").filter((s) => s.trim())) {
-      try {
-        extraAgents.push(agentOf(spec));
-      } catch {
-        console.log("[anilist-proxy] skipped a bad UPSTREAM_PROXY_EXTRA entry");
-      }
-    }
-    console.log(`[anilist-proxy] upstream proxy on (${(proxyAgent ? 1 : 0) + extraAgents.length})`);
+    console.log("[anilist-proxy] upstream proxy on");
   } catch (e) {
     console.log("[anilist-proxy] upstream proxy unavailable:", String(e).slice(0, 100));
   }
@@ -78,9 +100,9 @@ const POST_CACHE_TTL_MS = 5 * 60_000;
 const POST_CACHE_MAX_CHARS = 500_000;
 const postCache = new Map();
 const postInflight = new Map();
-// Each way out (this server's own address, and the proxy's if there is one) is a "lane" with its own gate.
-// The direct lane is the fast one (the proxy adds a few seconds), so it takes every request until it has used
-// up its share of AniList's per-minute allowance; the proxy's own allowance takes the overflow.
+// Each way out (this server's own address, and Vercel's if that is set up) is a "lane" with its own gate.
+// The direct lane is the fast one, so it takes every request until it has used up its share of AniList's
+// per-minute allowance; Vercel's own allowance takes the overflow. The paid proxy never does.
 const lanes = [{ name: "direct", busyUntil: 0, hits: [], fetch: (u, i) => fetch(u, i) }];
 const VERCEL = (process.env.VERCEL_RELAY_URL ?? "").trim();
 /** One request made by the Vercel project. Throws when Vercel itself answers (project disabled, wrong key), not the site. */
@@ -97,13 +119,10 @@ async function vercelFetch(url, { method, headers, body, signal } = {}) {
 }
 const vercelLane = VERCEL ? { name: "vercel", busyUntil: 0, hits: [], fetch: vercelFetch } : null;
 if (vercelLane) lanes.push(vercelLane);
-const paidFetch = proxyAgent ? (u, i) => proxyFetch(u, { ...i, dispatcher: proxyAgent }) : null;
-if (paidFetch) lanes.push({ name: "proxy", busyUntil: 0, hits: [], fetch: paidFetch });
-extraAgents.forEach((agent, n) => lanes.push({ name: `proxy${n + 2}`, busyUntil: 0, hits: [], fetch: (u, i) => proxyFetch(u, { ...i, dispatcher: agent }) }));
-// How many AniList requests one lane sends per minute before the next lane takes over: AniList's normal limit is
-// 90 a minute per address. If AniList is enforcing less (it has dropped to 30 for days), the first 429 pulls a lane's
+// How many AniList requests one lane sends per minute before the next lane takes over: AniList says 30 a minute per
+// address now (90 in better times: set ANILIST_LANE_BUDGET then). If it allows less, the first 429 pulls a lane's
 // budget down to what it had managed, and it creeps back up by 10 each quiet minute.
-const LANE_BUDGET = Number(process.env.ANILIST_LANE_BUDGET) || 90;
+const LANE_BUDGET = Number(process.env.ANILIST_LANE_BUDGET) || 30;
 for (const l of lanes) Object.assign(l, { budget: LANE_BUDGET, raisedAt: 0, limitedAt: 0 });
 
 const used = (lane) => {
@@ -112,18 +131,17 @@ const used = (lane) => {
   return lane.hits.length;
 };
 
-// Vercel requests a minute, AniList's included, beyond which these stay away from it, so AniList always has room.
-const VERCEL_SHARE = { "atsu.moe": 60, "animeheaven.me": 30 };
+// Vercel requests a minute, AniList's included, beyond which AnimeHeaven stays away from it, so AniList always has room.
+const VERCEL_SHARE = 30;
 const vercelOther = { hits: [] };
 
-/** `url` through Vercel, or null when that's off, down, or being kept free for something more important. */
-async function viaVercel(who, url, init) {
-  const spot = `vercel ${who}`;
-  if (!vercelLane || vercelLane.busyUntil > Date.now() || refusedUntil.get(spot) > Date.now() || used(vercelLane) + used(vercelOther) >= VERCEL_SHARE[who]) return null;
+/** An AnimeHeaven address through Vercel, or null when that's off, down, or being kept free for AniList. */
+async function viaVercel(url, init) {
+  if (!vercelLane || vercelLane.busyUntil > Date.now() || refusedUntil.get("vercel animeheaven.me") > Date.now() || used(vercelLane) + used(vercelOther) >= VERCEL_SHARE) return null;
   vercelOther.hits.push(Date.now());
   return vercelFetch(url, init).catch((e) => {
-    // A slow site only loses Vercel for itself; AniList is kept off it only when Vercel itself is down.
-    if (e?.name === "TimeoutError") refusedUntil.set(spot, Date.now() + 60_000);
+    // A slow AnimeHeaven only loses Vercel for itself; AniList is kept off it only when Vercel itself is down.
+    if (e?.name === "TimeoutError") refusedUntil.set("vercel animeheaven.me", Date.now() + 60_000);
     else vercelLane.busyUntil = Date.now() + 60_000;
     return null;
   });
@@ -158,8 +176,8 @@ const RELAY_BUDDY_COVER = /^rx\.[a-z0-9-]+\.[a-z]{2,6}$/i;
 const RELAY_KICKASS = /(^|\.)krussdomi\.com$/i;
 const RELAY_KICKASS_SEGMENTS = /^bl1[^.]*\./i;
 const RELAY_MAX_BYTES = 4 * 1024 * 1024;
-// Hosts that may refuse datacenter addresses (this server's included), and may then use the other ways out.
-const MAY_REFUSE = /(^|\.)(?:mangafire\.to|mfcdn\d*\.(?:xyz|nl|com|net)|atsu\.moe)$/i;
+// The one site that may use the paid proxy: it refuses datacenter addresses (this server's and Vercel's).
+const MAY_PAY = /(^|\.)atsu\.moe$/i;
 // "<way out> <host>", plus "/static" for pictures → until when not to try it again, after a refusal.
 const refusedUntil = new Map();
 
@@ -175,30 +193,29 @@ async function direct(url, headers) {
   }
 }
 
-/** The site's answer by the cheapest way out it accepts: this server, then Vercel (Atsumaru's lists only), then the paid proxy. */
+/** The site's answer straight from this server; for Atsumaru, through the paid proxy when it refuses this one. → [answer, whether it was paid for] */
 async function cheapest(target, headers) {
   const init = (ms) => ({ headers, signal: AbortSignal.timeout(ms) });
-  if (!MAY_REFUSE.test(target.hostname)) return fetch(target.href, init(20_000));
+  if (!MAY_PAY.test(target.hostname)) return [await fetch(target.href, init(20_000)), false];
   // Atsumaru's pages and lists share one address, but it may refuse only the lists: each is remembered on its own.
   const picture = target.pathname.startsWith("/static/");
-  const list = target.hostname === "atsu.moe" && !picture;
-  const ways = [
-    ["direct", () => direct(target.href, headers)],
-    ...(list && vercelLane ? [["vercel", () => viaVercel("atsu.moe", target.href, init(8_000))]] : []),
-    ...(paidFetch ? [["proxy", () => paidFetch(target.href, init(25_000))]] : []),
-  ];
-  let last = null;
-  for (const [name, ask] of ways) {
-    const spot = `${name} ${target.hostname}${picture ? "/static" : ""}`;
-    if (name !== "proxy" && refusedUntil.get(spot) > Date.now()) continue;
-    const res = await ask().catch(() => null);
-    if (res && res.status !== 403 && res.status !== 429 && res.status < 500) return res;
-    // Only a refusal is remembered: one slow or broken page must not send the next ones through the paid proxy.
-    if (res?.status === 403 || res?.status === 429) refusedUntil.set(spot, Date.now() + (res.status === 403 ? 10 : 1) * 60_000);
-    last = res ?? last;
+  const spot = (way) => `${way} ${target.hostname}${picture ? "/static" : ""}`;
+  const refuses = (way) => refusedUntil.get(spot(way)) > Date.now();
+  const noted = (way, res, minutes) => {
+    // A picture asked for too fast (429) is asked for again in a moment instead of being bought.
+    if (res.status === 403 || (res.status === 429 && !picture)) refusedUntil.set(spot(way), Date.now() + (res.status === 403 ? minutes : 1) * 60_000);
+    return res;
+  };
+  if (!refuses("direct")) {
+    const res = noted("direct", await direct(target.href, headers), 10);
+    // Only a refusal is paid for, never a slow or broken answer.
+    if (!refuses("direct")) return [res, false];
+    await res.body?.cancel();
   }
-  if (last) return last;
-  throw new Error("no way out worked");
+  const kind = picture ? "pictures" : "lists";
+  if (refuses("proxy") || !canPay(kind)) return [new Response(null, { status: 403 }), false];
+  const bought = await paidFetch(kind, target.href, init(25_000)).catch(() => new Response(null, { status: 502 }));
+  return [noted("proxy", bought, 2), true];
 }
 const RELAY_UA =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
@@ -214,12 +231,7 @@ try {
 } catch {
   // undici isn't installed: the built-in fetch is used
 }
-const heavenBackup = async (u, i) => {
-  // Its own shorter limit, so the paid proxy still has time after it.
-  const res = await viaVercel("animeheaven.me", u, { ...i, signal: AbortSignal.timeout(6_000) });
-  return paidFetch && (!res || res.status === 403 || res.status === 400) ? paidFetch(u, i) : res;
-};
-const animeHeaven = makeAnimeHeaven({ direct: heavenFetch, viaProxy: vercelLane || paidFetch ? heavenBackup : null });
+const animeHeaven = makeAnimeHeaven({ direct: heavenFetch, viaProxy: vercelLane ? viaVercel : null });
 
 // strm.cx's availability answers ("which versions does episode N have"), asked here for a whole show in one go over the
 // warm pool above and kept 15 minutes, so the Worker makes one call instead of one subrequest per episode.
@@ -489,8 +501,10 @@ async function relay(url, referer, range) {
   };
   let failure = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
+    let paidFor = false; // then it isn't asked for (and paid for) again
     try {
-      const upstream = await cheapest(target, headers);
+      const [upstream, wasPaid] = await cheapest(target, headers);
+      paidFor = wasPaid;
       const bytes = Buffer.from(await upstream.arrayBuffer());
       if (bytes.length > RELAY_MAX_BYTES) return { status: 502, body: { error: "Response too large" } };
       const out = {
@@ -506,14 +520,14 @@ async function relay(url, referer, range) {
         coverCache.set(target.href, { bytes, headers: out, until: Date.now() + 3600_000 });
       }
       if (upstream.ok || upstream.status === 206) return { status: upstream.status, body: bytes, headers: out };
-      if ((upstream.status === 429 || upstream.status >= 500) && attempt < 3) {
+      if ((upstream.status === 429 || upstream.status >= 500) && attempt < 3 && !paidFor) {
         await sleep(500 * attempt);
         continue;
       }
       return { status: upstream.status, body: bytes.length ? bytes : { error: `Upstream ${upstream.status}` } };
     } catch (e) {
       failure = e;
-      if (attempt === 3) break;
+      if (attempt === 3 || paidFor) break;
       await sleep(500 * attempt);
     }
   }
@@ -535,7 +549,7 @@ createServer(async (req, res) => {
         }
         return send(res, out.status, out.body);
       }
-      return send(res, 200, { ok: true, service: "anilist-proxy", upstreamProxy: !!proxyAgent, vercel: !!vercelLane, refused: [...refusedUntil].filter(([, until]) => until > Date.now()).map(([way]) => way) });
+      return send(res, 200, { ok: true, service: "anilist-proxy", upstreamProxy: !!paidFetch, paidMb: Math.round(paidToday() / 1e4) / 100, paid: { ...paid, limitMb: PAID_LIMIT / 1e6 }, vercel: !!vercelLane, refused: [...refusedUntil].filter(([, until]) => until > Date.now()).map(([way]) => way) });
     }
     if (req.method !== "POST") return send(res, 405, { error: "POST only" });
 
