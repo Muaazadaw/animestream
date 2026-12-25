@@ -169,6 +169,8 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
   const pages = Math.max(1, Math.ceil(shown.length / PER_PAGE));
   const current = Math.min(page, pages - 1);
   const visible = shown.slice(current * PER_PAGE, current * PER_PAGE + PER_PAGE);
+  // Chapters without a name are called "Chapter 12"; when a page has only those, a number beside it says nothing more.
+  const numbered = visible.some((c) => c.title);
 
   // Open on the page with your next chapter (the lowest number above your progress). Picking
   // another sort starts from the top of the new order instead.
@@ -216,7 +218,7 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
         <div className="clist__bar">
           <label className="clist__search">
             <Icon name="search" size={14} />
-            <input placeholder="Search chapter number…" inputMode="decimal" value={q} onChange={(e) => setQ(e.target.value)} />
+            <input placeholder="Chapter number or name" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
           <span className="clist__pill">
             <em>Lang</em> English
@@ -276,9 +278,8 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
                   onMouseEnter={() => prefetchPages(c.id)}
                   onFocus={() => prefetchPages(c.id)}
                   onTouchStart={() => prefetchPages(c.id)}>
-                  <span className="crow__lang">EN</span>
-                  <span className="crow__num">Ch. {c.number}</span>
-                  <span className="crow__title">{c.title ?? ""}</span>
+                  {numbered ? <span className="crow__num">{c.number}</span> : null}
+                  <span className={`crow__title ${c.title ? "" : "is-plain"}`}>{c.title ?? `Chapter ${c.number}`}</span>
                   {tagged ? <span className="crow__src">{sourceName(sourceOf(c.id))}</span> : null}
                   <span className="crow__when" title={c.group ? `Scanlated by ${c.group}` : undefined}>
                     {ago(c.publishedAt)}

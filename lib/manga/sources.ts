@@ -64,6 +64,21 @@ export const numberInId = (id: string) => id.match(/\.chapter-(\d+(?:-\d+)?)$/)?
 export const bySpeed = (speed: Partial<Record<string, number>>) => (a: string, b: string) =>
   Number(a === "atsumaru") - Number(b === "atsumaru") || (speed[a] ?? 1e9) - (speed[b] ?? 1e9);
 
+/**
+ * Two answers for the same manga as one: a source's longer list wins (the newer on a tie), so an answer never shrinks
+ * the list, and chapters it has no name for keep the one the other list has.
+ */
+export function joinAnswers(before: SourceChapters | null, now: SourceChapters): SourceChapters {
+  const out: SourceChapters = { ...before };
+  for (const [id, list] of Object.entries(now) as [MangaSourceId, Chapter[]][]) {
+    const old = out[id] ?? [];
+    const [keep, other] = old.length > list.length ? [old, list] : [list, old];
+    const names = new Map(other.map((c) => [c.id, c.title]));
+    out[id] = keep.map((c) => (c.title ? c : { ...c, title: names.get(c.id) ?? null }));
+  }
+  return out;
+}
+
 /** One list from all sources, oldest first: the `preferred` ones first (in the order given), then the rest (see bySpeed), each filling in numbers the ones before it lack. */
 export function mergeChapters(
   sources: SourceChapters,

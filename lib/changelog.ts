@@ -4,6 +4,14 @@
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-25",
+    items: [
+      "Manga chapters have their names now, like \"Romance Dawn\" for One Piece chapter 1. Most of the big manga have nearly all of them. Many manhwa chapters never got a name, so those just say their number.",
+      "The chapter list is easier to read, on the manga page and in the reader: the name comes first and the number sits beside it. You can search a chapter by its name on phones too.",
+      "At the end of a chapter you see the name of the next one.",
+    ],
+  },
+  {
+    date: "2026-12-25",
     items: ["Double page in the manga reader goes from right to left, like the printed book, so art across two pages joins up. Manhwa and manhua still go from left to right."],
   },
   {

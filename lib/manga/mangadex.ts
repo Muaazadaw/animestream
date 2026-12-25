@@ -4,6 +4,7 @@
 // just point to another site are left out. Server only.
 
 import type { MediaTitle } from "../anilist";
+import { cleanName, nameKey, type ChapterNames } from "./names";
 
 const API = "https://api.mangadex.org";
 // MangaDex asks API clients to identify themselves.
@@ -46,9 +47,10 @@ export async function getRatings(ids: string[]): Promise<Map<string, number>> {
 
 type MdManga = { id: string; attributes: { links?: Record<string, string> | null } };
 
-/** The MangaDex id for an AniList manga, or null if MangaDex doesn't have it. */
+/** The MangaDex id for an AniList manga, or null if MangaDex doesn't have it. Throws when it didn't answer, which isn't the same. */
 export async function findMangaDexId(anilistId: number, title: MediaTitle): Promise<string | null> {
   const titles = [...new Set([title.romaji, title.english, title.native].filter(Boolean) as string[])];
+  let answered = true;
   for (const t of titles) {
     const data = await get<{ data: MdManga[] }>(
       "/manga",
@@ -60,9 +62,11 @@ export async function findMangaDexId(anilistId: number, title: MediaTitle): Prom
       ],
       86400,
     );
+    if (!data) answered = false;
     const hit = data?.data.find((m) => String(m.attributes.links?.al ?? "") === String(anilistId));
     if (hit) return hit.id;
   }
+  if (!answered) throw new Error("MangaDex didn't answer");
   return null;
 }
 
@@ -113,11 +117,10 @@ export async function getChapters(mangaDexId: string): Promise<Chapter[]> {
 
 /**
  * English chapter names MangaDex knows, by chapter number ("12", "12.5"), including
- * chapters it only links to elsewhere. Used to name chapters from other sources.
- * Reuses getChapters' requests, which Next has already cached.
+ * chapters it only links to elsewhere. Used to name chapters from other sources. Throws when it didn't answer.
  */
-export async function getChapterTitles(mangaDexId: string): Promise<Map<string, string>> {
-  const titles = new Map<string, string>();
+export async function getChapterTitles(mangaDexId: string): Promise<ChapterNames> {
+  const titles: ChapterNames = {};
   for (let offset = 0; offset < 5000; offset += 500) {
     const data = await get<{ data: MdChapter[]; total: number }>(
       `/manga/${mangaDexId}/feed`,
@@ -131,11 +134,11 @@ export async function getChapterTitles(mangaDexId: string): Promise<Map<string, 
       ],
       600,
     );
-    if (!data) break;
+    if (!data) throw new Error("MangaDex didn't answer");
     for (const c of data.data) {
       const n = c.attributes.chapter;
-      const t = c.attributes.title?.trim();
-      if (n && t && !titles.has(String(parseFloat(n)))) titles.set(String(parseFloat(n)), t);
+      const t = cleanName(c.attributes.title);
+      if (n && t) titles[nameKey(n)] ??= t;
     }
     if (offset + 500 >= data.total) break;
   }

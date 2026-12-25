@@ -629,8 +629,8 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
       {next ? (
         <button type="button" className={`reader__next ${opening ? "is-opening" : ""}`} onClick={goNext} aria-busy={!!opening}>
           <span className="reader__nexttext">
-            <strong>{opening ? "Opening…" : "Next chapter"}</strong>
-            <span>{[`Ch. ${next.number}`, next.title, ago(next.publishedAt)].filter(Boolean).join(" · ")}</span>
+            <span>{[opening ? "Opening…" : "Next chapter", next.title && `Ch. ${next.number}`, ago(next.publishedAt)].filter(Boolean).join(" · ")}</span>
+            <strong>{next.title ?? `Chapter ${next.number}`}</strong>
           </span>
           <span className="reader__nextgo">
             <Icon name="next" size={20} />
@@ -984,6 +984,7 @@ function ChapterPanel({
   }, [sort, q]);
   const cur = Math.min(page, pages - 1);
   const visible = shown.slice(cur * CHAPTERS_PER_PAGE, (cur + 1) * CHAPTERS_PER_PAGE);
+  const numbered = visible.some((c) => c.title); // as in the manga page's list
 
   // Page numbers around the current one, like « ‹ 9 10 11 12 13 › ».
   const nums = Array.from({ length: pages }, (_, i) => i).filter((i) => Math.abs(i - cur) <= 2 || (cur < 2 && i < 5) || (cur > pages - 3 && i >= pages - 5));
@@ -1027,13 +1028,13 @@ function ChapterPanel({
               }}
               ref={active ? (el) => el?.scrollIntoView({ block: "center" }) : undefined}
             >
-              <span className="rchap__num">Ch. {c.number}</span>
+              {numbered ? <span className="rchap__num">{c.number}</span> : null}
+              <span className={`rchap__title ${c.title ? "" : "is-plain"}`}>{c.title ?? `Chapter ${c.number}`}</span>
               {read ? (
                 <span className="rchap__read" title="Read">
                   <Icon name="check" size={12} />
                 </span>
               ) : null}
-              <span className="rchap__title">{c.title ?? ""}</span>
               <span className="rchap__when">{ago(c.publishedAt)}</span>
             </Link>
           );

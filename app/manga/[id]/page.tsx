@@ -48,6 +48,7 @@ const mangaSites = cache(async (m: MediaDetail) => {
     raceTimeout(getMangaSiteIds(m.idMal), EXTRA_WAIT_MS, "manga site ids"),
     raceTimeout(
       findMangaDexId(m.id, m.title)
+        .catch(() => null)
         .then((md) => catalogInfo(names, { mangadex: md, mal: m.idMal ?? null }, m.id)),
       EXTRA_WAIT_MS,
       "manga catalog",

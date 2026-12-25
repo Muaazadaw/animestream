@@ -2524,10 +2524,10 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .rchap { display: flex; align-items: center; gap: 8px; min-height: 36px; padding: 0 12px; border-radius: 8px; font-size: 14px; }
 .rchap:hover { background: var(--bg-3); color: var(--text); }
 .rchap.is-active { background: color-mix(in srgb, var(--accent-2) 24%, transparent); color: #fff; }
-.rchap__num { font-weight: 600; white-space: nowrap; }
-.rchap.is-active .rchap__num { color: #d9ccff; }
+.rchap__num { min-width: 5ch; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rchap.is-active .rchap__num { color: inherit; }
 .rchap__read { display: grid; place-items: center; width: 18px; height: 18px; flex-shrink: 0; border-radius: 50%; background: rgba(74, 222, 128, 0.15); color: #4ade80; }
-.rchap__title { flex: 1; min-width: 0; font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rchap__title { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .rchap__when { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .rpanel__pages { display: flex; justify-content: center; gap: 4px; flex-wrap: wrap; }
 .rpanel__pages button { min-width: 32px; height: 32px; padding: 0 6px; border-radius: 8px; border: 0; background: none; color: var(--muted); font-weight: 600; font-size: 14px; cursor: pointer; }
@@ -2741,17 +2741,20 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
 .crow { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 0 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.04); font-size: 14px; }
 .crow:last-child { border-bottom: 0; }
 .crow:hover { background: rgba(255, 255, 255, 0.03); color: var(--text); }
-.crow__lang { font-size: 11px; font-weight: 600; color: var(--muted); width: 20px; }
-.crow__num { font-weight: 600; white-space: nowrap; }
-.crow__title { flex: 1; min-width: 0; color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* The name leads; the number is a quiet column beside it. */
+.crow__num { min-width: 5ch; color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.crow__title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.crow__title.is-plain, .rchap__title.is-plain { font-weight: 500; }
+.crow__num + .is-plain, .rchap__num + .is-plain { color: #b9b9c6; }
 .crow__when { font-size: 12px; color: var(--muted); white-space: nowrap; }
 .crow__src { flex-shrink: 0; padding: 2px 7px; border-radius: 6px; background: var(--bg-3); font-size: 11px; font-weight: 600; color: var(--muted); white-space: nowrap; }
 @media (max-width: 560px) { .crow__src { display: none; } }
 .crow__mark { display: grid; place-items: center; width: 22px; color: rgba(255, 255, 255, 0.25); }
-.crow.is-read .crow__num { color: var(--muted); }
+.crow.is-read .crow__title { color: var(--muted); font-weight: 500; }
 .crow.is-read .crow__mark { color: color-mix(in srgb, var(--accent-2) 55%, transparent); }
 .crow.is-here { background: color-mix(in srgb, var(--accent-2) 10%, transparent); }
-.crow.is-here .crow__num { color: var(--text); }
+.crow.is-here .crow__title { color: var(--text); font-weight: 600; }
+.crow.is-here .crow__num { color: var(--accent); }
 .crow.is-here .crow__mark { color: var(--accent); }
 .crow.is-here .crow__mark svg { fill: currentColor; }
 .crow--skeleton { min-height: 44px; background: linear-gradient(90deg, var(--bg-2), var(--bg-3), var(--bg-2)); background-size: 200% 100%; animation: shimmer 1.2s infinite; }
@@ -2761,8 +2764,9 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
 .cpages button.is-active { background: var(--accent); color: #fff; }
 .cpages__gap { color: var(--muted); padding: 0 2px; }
 @media (max-width: 640px) {
-  .crow { gap: 10px; padding: 0 12px; }
-  .crow__lang { display: none; }
+  /* A long name gets a second line here instead of being cut off. */
+  .crow { gap: 10px; min-height: 48px; padding: 8px 12px; }
+  .crow__title { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; white-space: normal; line-height: 1.35; }
   .clist__pill { display: none; }
 }
 

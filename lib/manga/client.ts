@@ -8,7 +8,7 @@ import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
 import { findStrips, PAGE_HEIGHT, STRIP_HEIGHT } from "./cut";
 import type { Chapter } from "./mangadex";
-import { ACTIVE_SOURCES, bySpeed, mergeChapters, sourceOf, type MangaSourceId, type SourceChapters } from "./sources";
+import { ACTIVE_SOURCES, bySpeed, joinAnswers, mergeChapters, sourceOf, type MangaSourceId, type SourceChapters } from "./sources";
 
 export type { Chapter };
 
@@ -81,16 +81,6 @@ function store(id: MediaId, sources: SourceChapters, complete: boolean) {
   }
 }
 
-/** The union of two answers: a source's longer list wins, so an answer never shrinks the list. */
-function merge(a: SourceChapters | null, b: SourceChapters): SourceChapters {
-  if (!a) return b;
-  const out: SourceChapters = { ...a };
-  for (const [key, list] of Object.entries(b) as [MangaSourceId, Chapter[]][]) {
-    if (!out[key] || list.length > out[key]!.length) out[key] = list;
-  }
-  return out;
-}
-
 /**
  * Chapters Mayoi can show for a manga, oldest first (all sources merged, the preferred one
  * first), and each source's own list. `null` while loading.
@@ -121,7 +111,7 @@ export function useChapters(id: MediaId) {
 
     (async () => {
       const take = (answer: ChapterAnswer) => {
-        seen = merge(seen, answer.sources);
+        seen = joinAnswers(seen, answer.sources);
         if (live) setSources(seen);
       };
       try {

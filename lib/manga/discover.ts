@@ -8,8 +8,8 @@
 // that was still loading keeps loading in the background, so the follow-up is cheap and a source is
 // only ever slow once.
 
-import { getManga, type MediaTitle } from "../anilist";
-import { cached } from "../cache";
+import { getManga, type MediaDetail, type MediaTitle } from "../anilist";
+import { cached, peekCache } from "../cache";
 import { raceTimeout } from "../timeout";
 import { findMangaDexId, getChapters, getChapterTitles, type Chapter } from "./mangadex";
 import { getChapters as getAsuraChapters } from "./asura";
@@ -20,6 +20,8 @@ import { getChapters as getMangaKatanaChapters } from "./mangakatana";
 import { getChapters as getMangaPillChapters } from "./mangapill";
 import { getExternalChapters, isExternalKey } from "./external";
 import * as lncrawl from "./lncrawl";
+import { fillNames, type ChapterNames } from "./names";
+import { chapterNames } from "./wikipedia";
 import type { MangaSourceId, SourceChapters } from "./sources";
 
 /** How long the first answer waits for one source; a slower one keeps loading in the background. */
@@ -84,12 +86,41 @@ export function novelKey(id: number, title: MediaTitle): Promise<string | null> 
   return cached(`manga:lnkey:${id}`, { fresh: 86400, keep: 7 * 86400, freshFor: (k) => (k ? 86400 : 600), persist: (k) => !!k }, () => lncrawl.keyForTitle(title));
 }
 
+const NAMES_KEEP = 60 * 86400;
+/** One-Punch Man: the sites number the online chapters, Wikipedia the ones in the books. The other 40 popular manga compared agree. */
+const OTHER_NUMBERS = 74347;
+
+/**
+ * The chapter names the free databases know for a manga: Wikipedia's official English ones first, then MangaDex's. Looked
+ * up twice a day, weekly once it has ended. Names found before are kept, since MangaDex drops old chapters it only links to.
+ */
+async function knownNames(m: MediaDetail, mangaDexId: Promise<string | null>): Promise<ChapterNames> {
+  const key = `manga:names:${m.id}`;
+  const fresh = m.status === "FINISHED" ? 7 * 86400 : 43200;
+  const found = await cached<{ names: ChapterNames; whole: boolean }>(
+    key,
+    // An answer one of the two is missing from is asked for again in ten minutes.
+    { fresh, keep: NAMES_KEEP, freshFor: (d) => (d.whole ? fresh : 600) },
+    async () => {
+      const failed = (e: unknown) => (console.warn("[manga/names]", m.id, String(e).slice(0, 120)), null);
+      const [before, wikipedia, mangadex] = await Promise.all([
+        peekCache<{ names: ChapterNames }>(key, NAMES_KEEP),
+        // A one-shot often has the name of the series made from it.
+        m.format === "ONE_SHOT" || m.id === OTHER_NUMBERS ? {} : chapterNames(m.title).catch(failed),
+        mangaDexId.then((id) => (id ? getChapterTitles(id) : {})).catch(failed),
+      ]);
+      return { names: { ...before?.names, ...mangadex, ...wikipedia }, whole: !!wikipedia && !!mangadex };
+    },
+  );
+  return found.names;
+}
+
 /** A title that isn't on AniList: its one source's chapters (see lib/manga/external). */
 export async function externalChapters(raw: string): Promise<SourceChapters> {
   return cached(
     `manga:chapters:external:${raw}`,
     { fresh: 600, keep: 3 * 86400, freshFor: (s) => (Object.keys(s).length ? 600 : 120) },
-    () => getExternalChapters(raw).catch((e) => (console.error("[manga/chapters]", raw, e), {} as SourceChapters)),
+    () => getExternalChapters(raw).then((s): SourceChapters => fillNames(s)).catch((e) => (console.error("[manga/chapters]", raw, e), {} as SourceChapters)),
   );
 }
 
@@ -123,7 +154,8 @@ export async function discoverChapters(id: number, full = false, newest = false)
   }
 
   // MangaDex's id lookup runs alongside the other sources instead of in front of them.
-  const mdIdJob = raceTimeout(findMangaDexId(m.id, m.title), budget, "mangadex id");
+  const mdId = findMangaDexId(m.id, m.title);
+  const mdIdJob = raceTimeout(mdId, budget, "mangadex id");
   const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null);
 
   const jobs: [MangaSourceId, Promise<Chapter[] | null>][] = [
@@ -135,9 +167,7 @@ export async function discoverChapters(id: number, full = false, newest = false)
     ["weebcentral", list("weebcentral", id, () => getWeebCentralChapters(m.title), budget)],
     ...(newest ? [] : [["atsumaru", list("atsumaru", id, () => atsumaru(m.title), budget)] as [MangaSourceId, Promise<Chapter[] | null>]]),
   ];
-  const titlesJob = mdIdJob.then((mdId) =>
-    mdId ? raceTimeout(getChapterTitles(mdId), budget, "mangadex titles").then((t) => t ?? new Map<string, string>()) : new Map<string, string>(),
-  );
+  const namesJob = newest ? null : raceTimeout(knownNames(m, mdId), FULL_MS, "chapter names");
 
   const answers = new Map<MangaSourceId, Chapter[] | null>();
   // The first answer doesn't wait for the slowest source: once one has chapters, the quick ones
@@ -187,14 +217,9 @@ export async function discoverChapters(id: number, full = false, newest = false)
     );
   }
 
-  // Chapters without a name get the one MangaDex lists for that number, if any.
-  const titles = await Promise.race([titlesJob, sleep(full ? 1500 : 150)]).then(
-    (t) => (t ?? undefined) as Map<string, string> | undefined,
-  );
-  const sources: SourceChapters = {};
-  for (const [key, chapters] of Object.entries(found) as [MangaSourceId, Chapter[]][]) {
-    sources[key] = chapters.map((c) => (c.title ? c : { ...c, title: titles?.get(String(parseFloat(c.number))) ?? null }));
-  }
+  // The first answer hardly waits for the names; the follow-up brings them.
+  const names = await Promise.race([namesJob, sleep(full ? 3000 : 150)]);
+  const sources: SourceChapters = fillNames(found, names ?? undefined);
 
   return partial ? { sources, partial: true } : { sources };
 }
