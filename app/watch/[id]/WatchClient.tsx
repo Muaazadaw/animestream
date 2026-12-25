@@ -235,6 +235,22 @@ export default function WatchClient({ anime, related, recommendations, providers
     if (idx >= 0) setChunk(Math.floor(idx / CHUNK));
   }, [idx]);
 
+  // The sidebar's episode list is as tall as the player (--player-h on the page). The column around the player is
+  // watched, not the player: that one is swapped as it loads, and the old one measures 0. Measured once right away,
+  // before the list scrolls to the current episode below.
+  useEffect(() => {
+    const main = document.querySelector<HTMLElement>(".watch__main");
+    if (!main) return;
+    const fit = () => {
+      const height = main.querySelector<HTMLElement>(".player")?.offsetHeight;
+      if (height) main.parentElement?.style.setProperty("--player-h", `${height}px`);
+    };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(main);
+    return () => ro.disconnect();
+  }, []);
+
   // Scroll the sidebar to the current episode.
   useEffect(() => {
     // Scroll the list itself, never the page (scrollIntoView also moves the page when the list is part of it, as on a phone held sideways).
@@ -245,16 +261,6 @@ export default function WatchClient({ anime, related, recommendations, providers
       box.scrollTop += el.getBoundingClientRect().top - box.getBoundingClientRect().top - (box.clientHeight - el.clientHeight) / 2;
     }
   }, [ep, mounted, view]);
-
-  // The sidebar's episode list is as tall as the player (--player-h on the page).
-  useEffect(() => {
-    const el = document.querySelector<HTMLElement>(".watch__main .player");
-    const layout = el?.closest<HTMLElement>(".watch__layout");
-    if (!el || !layout) return;
-    const ro = new ResizeObserver(() => layout.style.setProperty("--player-h", `${el.offsetHeight}px`));
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [stream, playerKind, loading]);
 
   // Phones: the episode list opens as a sheet from the bottom (the Episodes button), and
   // closes on picking an episode, tapping outside, Esc or swiping the handle down.

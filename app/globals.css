@@ -3319,7 +3319,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   body { min-height: 100dvh; }
   .hero { height: min(78dvh, 680px); }
   .episodes { max-height: calc(100dvh - 120px); }
-  .side .episodes { max-height: var(--player-h, calc(100dvh - 110px)); }
+  @media (min-width: 1101px) { .side .episodes { max-height: var(--player-h, calc(100dvh - 110px)); } }
   .settings-page .sset { min-height: calc(100dvh - var(--topbar)); }
 }
 @media (max-width: 760px) {
