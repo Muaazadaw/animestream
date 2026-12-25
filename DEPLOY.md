@@ -89,8 +89,9 @@ built with OpenNext.
      Its address shows whether AniList, Atsumaru and AnimeHeaven answer it (200 is good; Atsumaru answers 403).
    - Render: `VERCEL_RELAY_URL` = that address. Without it Vercel is simply skipped, and AniList has one free
      address (30 requests a minute) for the whole site.
-   - Render: `PAID_MB_PER_DAY` (15 when not set) is the most the paid proxy may use in a day; pages stop at half of it.
-     `/api/health` shows today's use under `relay.paid`. A restart of the server starts the count again.
+   - Render: `PAID_MB_PER_DAY` (30 when not set, and never over 30) is the most the paid proxy may use in a day, so a month
+     stays under 1 GB; pages stop 5 MB earlier, at 25. `/api/health` shows today's use under `relay.paid`. The site keeps the
+     count (`/api/relay-paid`, same key), so a restart doesn't start it again; without the site's answer nothing is bought.
    - Atsumaru's pages are kept in R2 so each is fetched once; this rule deletes them after a week:
      `npx wrangler r2 bucket lifecycle add mayoi-images atsumaru-pages page/ --expire-days 7`
 3. Deploy: `npm run deploy`. Live logs: `npm run logs`. Check storage and AniList: `/api/health`.

@@ -23,7 +23,8 @@
 //   Never pictures: they would use up its free traffic.
 // - UPSTREAM_PROXY="host:port:user:pass": a paid proxy, by the megabyte (an ordinary HTTP one, e.g. residential).
 //   Atsumaru only, because it refuses both of the others; nothing else may use it. PAID_MB_PER_DAY is where it
-//   stops for the day, and GET / says how much went through it.
+//   stops for the day, and GET / says how much went through it. The count is kept by the site (SITE_URL), so a
+//   restart of this server doesn't start the day again.
 //
 // AniList rate-limits per IP (30 to 90 requests/minute) and answers 429 when a burst
 // exceeds it. Every Worker request shares this proxy's IP, so a short burst is
@@ -37,10 +38,12 @@ import { makeAnimeHeaven } from "./aheaven.mjs";
 // bad value just leaves the proxy off instead of stopping the server.
 let paidFetch = null;
 // What went through it today, measured on its connections: that is what gets billed (compressed, with the TLS handshakes).
-const PAID_LIMIT = (Number(process.env.PAID_MB_PER_DAY) || 15) * 1e6;
+// 30 a day at most, whatever is set: even a 31-day month stays under 1 GB.
+const PAID_LIMIT = Math.min(Number(process.env.PAID_MB_PER_DAY) || 30, 30) * 1e6;
+const KEPT_FOR_LISTS = 5e6;
 const paid = { day: "", lists: 0, pictures: 0, requests: 0 };
 const paidSockets = new Map(); // connection → { kind, seen: its bytes already counted }
-/** Bytes used today. shortcut: kept in memory, so a restart of this server starts the day again; store it if that ever matters. */
+/** Bytes used today. */
 function paidToday() {
   const day = new Date().toISOString().slice(0, 10);
   for (const [socket, s] of paidSockets) {
@@ -52,8 +55,29 @@ function paidToday() {
   if (paid.day !== day) Object.assign(paid, { day, lists: 0, pictures: 0, requests: 0 });
   return paid.lists + paid.pictures;
 }
-/** Whether today's allowance has room. A chapter's pictures are far bigger than its lists, so they stop at half and the lists still work. */
-const canPay = (kind) => !!paidFetch && paidToday() < PAID_LIMIT * (kind === "pictures" ? 0.5 : 1);
+/** The count the site has. Until it has said what today's is, nothing may be bought. */
+let saved = null;
+/** Adds what was used since the last time to the site's count, and takes over the whole of it (after a restart: what was used before). */
+async function savePaid() {
+  if (!paidFetch) return;
+  paidToday();
+  const { day, lists, pictures } = paid;
+  const had = saved?.day === day ? saved : { lists: 0, pictures: 0 };
+  if (saved && lists === had.lists && pictures === had.pictures) return;
+  const res = await fetch(`${process.env.SITE_URL || "https://mayoi.co"}/api/relay-paid`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-proxy-key": process.env.ANILIST_PROXY_KEY ?? "" },
+    body: JSON.stringify({ day, lists: lists - had.lists, pictures: pictures - had.pictures }),
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (!res.ok) throw new Error(`the site answered ${res.status}`);
+  const all = await res.json();
+  if (paid.day === day) Object.assign(paid, { lists: paid.lists + all.lists - lists, pictures: paid.pictures + all.pictures - pictures });
+  saved = all;
+}
+const trySave = () => savePaid().catch((e) => console.log("[anilist-proxy] paid count not saved:", String(e).slice(0, 100)));
+/** Whether today's allowance has room. A chapter's pictures are far bigger than its lists, so they stop 5 MB earlier and the lists still work. */
+const canPay = (kind) => !!paidFetch && !!saved && paidToday() < PAID_LIMIT - (kind === "pictures" ? KEPT_FOR_LISTS : 0);
 if (process.env.UPSTREAM_PROXY) {
   try {
     const undici = await import("undici");
@@ -85,6 +109,11 @@ if (process.env.UPSTREAM_PROXY) {
     console.log("[anilist-proxy] upstream proxy unavailable:", String(e).slice(0, 100));
   }
 }
+
+await trySave();
+setInterval(trySave, 10_000).unref();
+// Render stops a server this way, for a new version too.
+process.on("SIGTERM", () => trySave().then(() => process.exit(0)));
 
 const ENDPOINT = "https://graphql.anilist.co";
 const MAX_ATTEMPTS = 4;
@@ -549,7 +578,7 @@ createServer(async (req, res) => {
         }
         return send(res, out.status, out.body);
       }
-      return send(res, 200, { ok: true, service: "anilist-proxy", upstreamProxy: !!paidFetch, paidMb: Math.round(paidToday() / 1e4) / 100, paid: { ...paid, limitMb: PAID_LIMIT / 1e6 }, vercel: !!vercelLane, refused: [...refusedUntil].filter(([, until]) => until > Date.now()).map(([way]) => way) });
+      return send(res, 200, { ok: true, service: "anilist-proxy", upstreamProxy: !!paidFetch, paidMb: Math.round(paidToday() / 1e4) / 100, paid: { ...paid, limitMb: PAID_LIMIT / 1e6, saved: !!saved }, vercel: !!vercelLane, refused: [...refusedUntil].filter(([, until]) => until > Date.now()).map(([way]) => way) });
     }
     if (req.method !== "POST") return send(res, 405, { error: "POST only" });
 
