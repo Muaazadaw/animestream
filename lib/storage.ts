@@ -476,6 +476,8 @@ export type Prefs = {
   homeHistory: boolean;
   /** Play music under the Wrapped story (its speaker button). */
   wrappedMusic: boolean;
+  /** The last month ("2026-12") whose Wrapped story was played: a new one starts by itself, once. */
+  wrappedPlayed: string;
   /** Move "Watching"/"Re-watching" list progress along as episodes are finished. */
   autoSyncList: boolean;
   /** Share of an episode (0–1) that counts as watched. */
@@ -508,6 +510,7 @@ const DEFAULT_PREFS: Prefs = {
   pauseHistory: false,
   homeHistory: true,
   wrappedMusic: true,
+  wrappedPlayed: "",
   autoSyncList: true,
   syncThreshold: 0.8,
   openOn: "info",

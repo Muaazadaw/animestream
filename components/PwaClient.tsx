@@ -37,8 +37,8 @@ export default function PwaClient() {
 
   // Not on the sign-in screens, and only once someone's in.
   const inside = !/^\/(gate|admin|settings\/anilist)/.test(pathname);
-  // Nobody is asked in the middle of an episode or a chapter.
-  const asking = inside && !/^\/(watch\/|manga\/[^/]+\/read)/.test(pathname);
+  // Nobody is asked in the middle of an episode, a chapter or their Wrapped story.
+  const asking = inside && !/^\/(watch\/|wrapped|manga\/[^/]+\/read)/.test(pathname);
 
   useEffect(() => {
     if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {

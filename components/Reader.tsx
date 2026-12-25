@@ -912,11 +912,12 @@ export default function Reader({ manga, chapterId: openedId }: { manga: SavedAni
           setPrefs={setPrefs}
           onClose={() => setPanel(null)}
           number={number}
+          // The ones that have this chapter first, each part A to Z.
           choices={ACTIVE_SOURCES.map((s) => ({
             id: s.id,
             name: s.name,
             chapter: sources?.[s.id]?.find((c) => parseFloat(c.number) === parseFloat(number)) ?? null,
-          }))}
+          })).sort((a, b) => +!!b.chapter - +!!a.chapter || a.name.localeCompare(b.name))}
           currentId={chapterId}
           onPickSource={(c) => {
             setPanel(null);

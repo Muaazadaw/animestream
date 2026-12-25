@@ -6,14 +6,21 @@ import { isManga, type LibraryState, type ListEntry } from "./state";
 // - list entries completed that month, for titles followed elsewhere and synced from AniList.
 // Where two of them know about the same thing the larger number counts, never the sum.
 
-export type RecapTitle = { id: string; n: number; title: string; cover: string | null; manga: boolean };
-export type RecapDay = { day: number; e: number; c: number; titles: { id: string; n: number }[]; finished: string[] };
+/** About how long a chapter takes to read. Chapters and episodes are compared by time, or a manga would always beat a show. */
+export const CHAPTER_MINUTES = 5;
+
+/** `minutes`: the time it took. `score`: your own rating, 0–100 (0: none). */
+export type RecapTitle = { id: string; n: number; title: string; cover: string | null; manga: boolean; minutes: number; score: number };
+export type RecapDay = { day: number; e: number; c: number; minutes: number; titles: { id: string; n: number }[]; finished: string[] };
 export type Recap = {
   month: string;
   episodes: number;
   chapters: number;
+  /** Of the episodes. */
   minutes: number;
-  /** Everything watched or read, most first. */
+  /** Minutes of everything, reading too. */
+  time: number;
+  /** Everything watched or read, most time first. */
   titles: RecapTitle[];
   finished: ListEntry[];
   /** One per day of the month. */
@@ -74,11 +81,12 @@ export function monthRecap(s: LibraryState, month: string, plays: Record<string,
   const elsewhere = finished.filter((l) => !(String(l.id) in (counted?.top ?? {})));
   for (const l of elsewhere) atLeast(String(l.id), l.progress || (isManga(l) ? 0 : l.episodes || 0));
 
+  const length = (id: string) => (playedOf[id] ? sum(playedOf[id].map((p) => p.minutes)) / playedOf[id].length : lengths[id] || 24);
+  const timeOf = (id: string, n: number) => n * (known[id]?.manga ? CHAPTER_MINUTES : length(id));
   const titles = Object.entries(amount)
     .filter(([id, n]) => n > 0 && known[id])
-    .map(([id, n]) => ({ id, n, ...known[id] }))
-    .sort((a, b) => b.n - a.n);
-  const length = (id: string) => (playedOf[id] ? sum(playedOf[id].map((p) => p.minutes)) / playedOf[id].length : lengths[id] || 24);
+    .map(([id, n]) => ({ id, n, ...known[id], minutes: timeOf(id, n), score: s.lists[id]?.score ?? 0 }))
+    .sort((a, b) => b.minutes - a.minutes || b.n - a.n);
   const extra = new Set(elsewhere.map((l) => String(l.id)));
   // The counted totals also hold titles past the 30 that are kept by name, so they can be the larger ones.
   const total = (manga: boolean, base: number, value: (t: RecapTitle) => number) => {
@@ -101,12 +109,13 @@ export function monthRecap(s: LibraryState, month: string, plays: Record<string,
   }
   const days = perDay.map((of, i): RecapDay => {
     for (const [id, n] of Object.entries(fromPlays[i])) of[id] = Math.max(of[id] ?? 0, n);
-    const list = Object.entries(of).map(([id, n]) => ({ id, n })).sort((a, b) => b.n - a.n);
+    const list = Object.entries(of).map(([id, n]) => ({ id, n })).sort((a, b) => timeOf(b.id, b.n) - timeOf(a.id, a.n));
     const count = (manga: boolean) => sum(list.filter((t) => !!known[t.id]?.manga === manga).map((t) => t.n));
     return {
       day: i + 1,
       e: count(false),
       c: count(true),
+      minutes: sum(list.map((t) => timeOf(t.id, t.n))),
       titles: list.filter((t) => known[t.id]),
       finished: finished.filter((l) => l.completedAt === `${month}-${two(i + 1)}`).map((l) => String(l.id)),
     };
@@ -118,13 +127,16 @@ export function monthRecap(s: LibraryState, month: string, plays: Record<string,
     run = d.e + d.c ? run + 1 : 0;
     if (run > streak.days) streak = { days: run, from: d.day - run + 1 };
   }
-  const busiest = days.reduce((a, b) => (b.e + b.c > a.e + a.c ? b : a));
+  const busiest = days.reduce((a, b) => (b.minutes > a.minutes ? b : a));
+  const chapters = total(true, counted?.c ?? 0, (t) => t.n);
+  const minutes = Math.round(total(false, counted?.m ?? 0, (t) => t.minutes));
 
   return {
     month,
     episodes: total(false, counted?.e ?? 0, (t) => t.n),
-    chapters: total(true, counted?.c ?? 0, (t) => t.n),
-    minutes: Math.round(total(false, counted?.m ?? 0, (t) => t.n * length(t.id))),
+    chapters,
+    minutes,
+    time: minutes + chapters * CHAPTER_MINUTES,
     titles,
     finished,
     days,
@@ -141,13 +153,57 @@ export function amountText(e: number, c: number): string {
   return [...part(e, "episode"), ...part(c, "chapter")].join(" and ") || "nothing";
 }
 
-/** The month's genres by how many episodes and chapters were of each, most first. */
+type Average = (id: string) => number | null | undefined;
+
+/**
+ * The month's titles, best first. How much time one had and how good it was count the same: the time as a square root,
+ * so a hundred chapters aren't ten times the points of ten; the good is your rating, or everyone's when you gave none
+ * (6.5 when nobody did). `points` is 0–100.
+ */
+export function rankTitles(titles: RecapTitle[], average: Average): (RecapTitle & { points: number })[] {
+  const most = Math.max(1, ...titles.map((t) => t.minutes));
+  return titles
+    .map((t) => ({ ...t, points: 50 * Math.sqrt(t.minutes / most) + (t.score || average(t.id) || 65) / 2 }))
+    .sort((a, b) => b.points - a.points || b.minutes - a.minutes);
+}
+
+/** The month's ratings: yours, and how they compare with everyone's average (both 0–100). */
+export function recapRatings(r: Recap, average: Average) {
+  const all = new Map(r.titles.map((t) => [t.id, t]));
+  // A title finished on the list without any progress is only in `finished`.
+  for (const l of r.finished) {
+    const id = String(l.id);
+    if (!all.has(id)) all.set(id, { id, n: 0, title: l.title, cover: l.cover, manga: isManga(l), minutes: 0, score: l.score });
+  }
+  const list = [...all.values()];
+  const rated = list.filter((t) => t.score).sort((a, b) => b.score - a.score || b.minutes - a.minutes);
+  const known = list.flatMap((title) => {
+    const avg = average(title.id);
+    return avg ? [{ title, avg, by: title.score - avg }] : [];
+  });
+  const both = known.filter((k) => k.title.score);
+  return {
+    /** Best first. */
+    rated,
+    mean: rated.length ? sum(rated.map((t) => t.score)) / rated.length : 0,
+    /** How many titles you gave a 1, a 2 … a 10. */
+    spread: Array.from({ length: 10 }, (_, i) => rated.filter((t) => Math.max(1, Math.round(t.score / 10)) === i + 1).length),
+    /** How far above everyone else you rate, once there are a few titles to say so. */
+    above: both.length >= 3 ? sum(both.map((k) => k.by)) / both.length : null,
+    /** The title you and everyone else disagree on most, by a point or more. */
+    boldest: both.filter((k) => Math.abs(k.by) >= 10).sort((a, b) => Math.abs(b.by) - Math.abs(a.by))[0] ?? null,
+    /** What everyone else rates highest of what you had on. */
+    acclaimed: known.sort((a, b) => b.avg - a.avg)[0] ?? null,
+  };
+}
+
+/** The month's genres by the time each had, most first (`n`: minutes). */
 export function recapGenres(titles: RecapTitle[], genres: (id: string) => string[] | null | undefined) {
   const out: Record<string, { name: string; n: number; titles: RecapTitle[] }> = {};
   for (const t of titles) {
     for (const name of genres(t.id) ?? []) {
       const g = (out[name] ??= { name, n: 0, titles: [] });
-      g.n += t.n;
+      g.n += t.minutes;
       g.titles.push(t);
     }
   }
@@ -179,22 +235,26 @@ export function viewerKind(r: Recap, genres: { name: string; n: number }[] = [])
   const plays = sum(r.hours);
   const late = sum([22, 23, 0, 1, 2, 3].map((h) => r.hours[h]));
   const early = sum([5, 6, 7, 8, 9].map((h) => r.hours[h]));
-  const all = sum(r.titles.map((t) => t.n));
+  const all = sum(r.titles.map((t) => t.minutes));
+  const count = sum(r.titles.map((t) => t.n));
   const top = r.titles[0];
   const share = (n: number, of: number) => `${Math.round((n / of) * 100)}%`;
   const amount = (d: RecapDay) => d.e + d.c;
   const [y, m] = r.month.split("-").map(Number);
+  // How many had a day, and how the time was spread over them.
   const dated = sum(r.days.map(amount));
-  const weekend = sum(r.days.filter((d) => new Date(y, m - 1, d.day).getDay() % 6 === 0).map(amount));
-  const ending = sum(r.days.slice(-10).map(amount));
+  const time = (days: RecapDay[]) => sum(days.map((d) => d.minutes));
+  const spent = time(r.days);
+  const weekend = time(r.days.filter((d) => new Date(y, m - 1, d.day).getDay() % 6 === 0));
+  const ending = time(r.days.slice(-10));
   const rated = r.finished.filter((l) => l.score);
   const rating = sum(rated.map((l) => l.score)) / rated.length / 10;
   const mostly = Object.keys(GENRE_KINDS).flatMap((g) => genres.filter((x) => x.name === g && x.n / all >= 0.6))[0];
 
-  // One season in one day: the busiest day's biggest title.
-  const sitting = r.busiest?.titles[0];
+  // One season in one day.
+  const sitting = r.busiest?.titles.find((d) => d.n >= 11 && r.titles.some((t) => t.id === d.id && !t.manga));
   const sat = sitting && r.titles.find((t) => t.id === sitting.id);
-  if (sat && !sat.manga && sitting.n >= 11) return { name: "Season slayer", why: `${amountText(sitting.n, 0)} of ${sat.title} in a single day.`, icon: "flame" };
+  if (sat) return { name: "Season slayer", why: `${amountText(sitting.n, 0)} of ${sat.title} in a single day.`, icon: "flame" };
   const pages = Math.max(...r.days.map((d) => d.c));
   if (pages >= 60) return { name: "Speed reader", why: `${amountText(0, pages)} in a single day.`, icon: "bolt" };
   if (r.chapters >= 30 && r.chapters > r.episodes * 3) return { name: "Page turner", why: `${amountText(0, r.chapters)} read${r.episodes ? `, and only ${amountText(r.episodes, 0)} watched` : ""}.`, icon: "book" };
@@ -205,17 +265,17 @@ export function viewerKind(r: Recap, genres: { name: string; n: number }[] = [])
   if (r.active === r.days.length) return { name: "Perfect attendance", why: `Something every single day, all ${r.days.length} of them.`, icon: "calendar" };
   if (r.minutes >= 60 * 60) return { name: "Marathon runner", why: `${Math.round(r.minutes / 60)} hours of anime in one month.`, icon: "monitor" };
   if (r.busiest && r.busiest.e >= 8) return { name: "Binge watcher", why: `${amountText(r.busiest.e, 0)} in a single day.`, icon: "bolt" };
-  if (dated >= 8 && r.active >= 3 && weekend / dated >= 0.75) return { name: "Weekend warrior", why: `${share(weekend, dated)} of your month happened on Saturdays and Sundays.`, icon: "sun" };
+  if (dated >= 8 && r.active >= 3 && weekend / spent >= 0.75) return { name: "Weekend warrior", why: `${share(weekend, spent)} of your month happened on Saturdays and Sundays.`, icon: "sun" };
   if (r.streak.days >= 7) return { name: "Creature of habit", why: `Something every day, ${r.streak.days} days in a row.`, icon: "calendar" };
   if (rated.length >= 4 && rating <= 6) return { name: "Tough critic", why: `${rating.toFixed(1)} out of 10 on average, over ${rated.length} titles.`, icon: "eye" };
   if (rated.length >= 4 && rating >= 9) return { name: "Big softie", why: `${rating.toFixed(1)} out of 10 on average, over ${rated.length} titles.`, icon: "heart" };
   if (r.finished.length >= 5) return { name: "Finisher", why: `You saw ${r.finished.length} titles through to the end.`, icon: "check" };
-  if (mostly && all >= 5) return { name: GENRE_KINDS[mostly.name][0], why: `${share(mostly.n, all)} of your month was ${mostly.name}.`, icon: GENRE_KINDS[mostly.name][1] };
+  if (mostly && count >= 5) return { name: GENRE_KINDS[mostly.name][0], why: `${share(mostly.n, all)} of your month was ${mostly.name}.`, icon: GENRE_KINDS[mostly.name][1] };
   if (r.titles.length >= 8) return { name: "Explorer", why: `Your month was spread over ${r.titles.length} titles.`, icon: "compass" };
-  if (top && r.titles.length > 1 && top.n / all >= 0.6) return { name: "Loyal fan", why: `${share(top.n, all)} of your month was ${top.title}.`, icon: "heart" };
+  if (top && r.titles.length > 1 && top.minutes / all >= 0.6) return { name: "Loyal fan", why: `${share(top.minutes, all)} of your month was ${top.title}.`, icon: "heart" };
   if (top && r.titles.length === 1 && top.n >= 5) return { name: "One and only", why: `${top.title}, and nothing else.`, icon: "single" };
   if (r.episodes >= 10 && r.chapters >= 10) return { name: "Double life", why: `${amountText(r.episodes, r.chapters)}.`, icon: "layers" };
-  if (dated >= 8 && ending / dated >= 0.75) return { name: "Late bloomer", why: `${share(ending, dated)} of it came in the last ten days.`, icon: "sparkle" };
-  if (r.active >= 8 && r.busiest && amount(r.busiest) <= 2) return { name: "Slow burner", why: `Never more than two in a day, over ${r.active} days.`, icon: "flame" };
+  if (dated >= 8 && ending / spent >= 0.75) return { name: "Late bloomer", why: `${share(ending, spent)} of it came in the last ten days.`, icon: "sparkle" };
+  if (r.active >= 8 && Math.max(...r.days.map(amount)) <= 2) return { name: "Slow burner", why: `Never more than two in a day, over ${r.active} days.`, icon: "flame" };
   return { name: "Easygoing", why: "You took the month at your own pace.", icon: "cloud" };
 }

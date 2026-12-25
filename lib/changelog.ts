@@ -3,6 +3,16 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-25",
+    items: [
+      "Your top titles in Wrapped are fair now. Time and rating count the same, so a manga no longer wins just because chapters are short. You can look at anime and manga apart.",
+      "Wrapped has a ratings section: your best rated titles, how your scores spread from 1 to 10, and where you and everyone else disagree.",
+      "New cards in the Wrapped story: anime and manga of the month, your highest rated, your boldest rating, your genres, and where the month began and ended.",
+      "When a new month starts, opening Wrapped plays the story of the month that just ended, once.",
+      "In the manga reader, sources that have the chapter are at the top of the list and the others at the bottom, both from A to Z.",
+    ],
+  },
+  {
     date: "2026-12-24",
     items: [
       "Your Wrapped story works on phones again. A tap could also press a button on the card it opened, so the guess answered itself and the last card closed at once. With data saver on or an older phone it raced to the end by itself. Taps no longer get lost, and it doesn't freeze when you press play.",

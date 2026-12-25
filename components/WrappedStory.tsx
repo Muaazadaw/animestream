@@ -5,7 +5,7 @@ import type { AnimeInfo } from "@/app/api/anime-info/route";
 import { Icon } from "@/components/Menu";
 import { getPrefs, setPrefs } from "@/lib/storage";
 import { playMusic, type Part } from "@/lib/wrapped-music";
-import { amountText, type Recap, type RecapDay, type RecapTitle, type recapGenres, type viewerKind } from "@/lib/wrapped";
+import { amountText, type rankTitles, type Recap, type RecapDay, type recapGenres, type recapRatings, type RecapTitle, type viewerKind } from "@/lib/wrapped";
 
 export const monthName = (key: string, year = true) => {
   const [y, m] = key.split("-").map(Number);
@@ -20,7 +20,10 @@ export const timeText = (minutes: number) => {
   return h === 1 ? "1 hour" : `${h.toLocaleString("en-US")} hours`;
 };
 /** 0–4: how much of the month's busiest day this one was (a month of single episodes stays at the low end). */
-export const heat = (d: RecapDay, r: Recap) => (r.busiest ? Math.ceil(((d.e + d.c) / Math.max(4, r.busiest.e + r.busiest.c)) * 4) : 0);
+export const heat = (d: RecapDay, r: Recap) => (r.busiest ? Math.ceil((d.minutes / Math.max(96, r.busiest.minutes)) * 4) : 0);
+/** "8.5", from 0–100. */
+export const outOf10 = (score: number) => String(Math.round(score) / 10);
+export const unit = (t: RecapTitle, n = t.n) => (t.manga ? amountText(0, n) : amountText(n, 0));
 
 const still = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -30,8 +33,13 @@ const MUSIC: Record<string, Part[]> = {
   time: ["keys", "beat"],
   guess: ["keys"],
   guessed: ["keys", "beat", "lead"],
+  best: ["keys", "beat", "lead"],
   top: ["keys", "beat", "lead"],
+  rated: ["keys", "beat", "lead"],
+  bold: ["keys"],
+  genres: ["keys", "beat"],
   days: ["keys", "beat"],
+  ends: ["keys"],
   kind: ["keys", "beat", "lead"],
   sum: ["keys", "lead"],
 };
@@ -54,17 +62,36 @@ function CountUp({ to }: { to: number }) {
   return <>{n.toLocaleString("en-US")}</>;
 }
 
-/** The top title among three others of its kind, in an order that isn't the ranking. Null when there's nothing to guess. */
+/** The most watched (or read) title among three others of its kind, in an order that isn't the ranking. Null when there's nothing to guess. */
 function guessFrom(titles: RecapTitle[]) {
-  const top = titles[0];
-  const options = titles.filter((t) => t.manga === top?.manga).slice(0, 4);
-  if (options.length < 3 || options[1].n === top.n) return null;
-  return options.sort((a, b) => a.title.localeCompare(b.title));
+  const options = titles.filter((t) => t.manga === titles[0].manga).sort((a, b) => b.n - a.n).slice(0, 4);
+  if (options.length < 3 || options[1].n === options[0].n) return null;
+  return { most: options[0], options: options.sort((a, b) => a.title.localeCompare(b.title)) };
+}
+
+/** Two covers side by side, each with a word above it and a line below. */
+function Two({ of }: { of: { label: string; t: RecapTitle; says: string }[] }) {
+  return (
+    <div className="wstory__two">
+      {of.map(({ label, t, says }) => (
+        <div key={label}>
+          <span>{label}</span>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {t.cover ? <img src={t.cover} alt="" /> : null}
+          <strong>{t.title}</strong>
+          <span>{says}</span>
+        </div>
+      ))}
+    </div>
+  );
 }
 
 type Props = {
   r: Recap;
   media: Record<string, AnimeInfo>;
+  /** The month's titles by time and rating together, best first. */
+  ranked: ReturnType<typeof rankTitles>;
+  ratings: ReturnType<typeof recapRatings>;
   genres: ReturnType<typeof recapGenres>;
   kind: ReturnType<typeof viewerKind>;
   versus: string | null;
@@ -77,7 +104,9 @@ type Props = {
  * still plays, with fades instead of movement: Windows reports that whenever its animation effects are off.
  * Music plays along; the speaker button or M turns it off, which is remembered.
  */
-export default function WrappedStory({ r, media, genres, kind, versus, onClose }: Props) {
+export default function WrappedStory({ onClose, ...props }: Props) {
+  // What it opened with: genres and averages that come in late would add cards and move the one being looked at.
+  const [{ r, media, ranked, ratings, genres, kind, versus }] = useState(props);
   const dialog = useRef<HTMLDialogElement>(null);
   const [at, setAt] = useState(0);
   const [paused, setPaused] = useState(false);
@@ -99,8 +128,16 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
   }, []);
 
   const name = monthName(r.month, false);
-  const top = r.titles[0];
-  const options = guessFrom(r.titles);
+  const top = ranked[0];
+  const { most, options } = guessFrom(r.titles) ?? {};
+  const bestOf = [false, true].map((manga) => ranked.find((t) => t.manga === manga));
+  const says = (t: RecapTitle) => `${unit(t)}${t.score ? `, rated ${outOf10(t.score)}` : ""}`;
+  const { boldest, acclaimed } = ratings;
+  const rated = ratings.rated.slice(0, 5);
+  const spent = r.titles.reduce((n, t) => n + t.minutes, 0);
+  // The first and the last day with something on, by the title that had most of it.
+  const ends = r.days.filter((d) => d.titles.length).map((d) => ({ day: d.day, t: r.titles.find((t) => t.id === d.titles[0].id) }));
+  const [first, latest] = [ends[0], ends[ends.length - 1]];
   const count = r.titles.length || r.finished.length;
   const covers = r.titles.flatMap((t) => (t.cover ? [t.cover] : []));
   const hours = r.minutes >= 60;
@@ -152,22 +189,22 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
           },
         ]
       : []),
-    ...(options
+    ...(options && most
       ? [
           {
             key: "guess",
             wait: !guess,
             body: (
               <>
-                <h2>{guess ? (guess === top.id ? "You know yourself." : "Not quite.") : `Which one did you ${top.manga ? "read" : "watch"} the most?`}</h2>
+                <h2>{guess ? (guess === most.id ? "You know yourself." : "Not quite.") : `Which one did you ${most.manga ? "read" : "watch"} the most?`}</h2>
                 <div className={`wstory__guess ${guess ? "is-done" : ""}`}>
                   {options.map((t) => (
-                    <button key={t.id} disabled={!!guess} onClick={() => setGuess(t.id)} className={guess ? (t.id === top.id ? "is-right" : t.id === guess ? "is-wrong" : "") : ""}>
+                    <button key={t.id} disabled={!!guess} onClick={() => setGuess(t.id)} className={guess ? (t.id === most.id ? "is-right" : t.id === guess ? "is-wrong" : "") : ""}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {t.cover ? <img src={t.cover} alt="" /> : null}
                       <span>
                         {t.title}
-                        {guess ? <b>{t.manga ? amountText(0, t.n) : amountText(t.n, 0)}</b> : null}
+                        {guess ? <b>{unit(t)}</b> : null}
                       </span>
                     </button>
                   ))}
@@ -177,26 +214,124 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
           },
         ]
       : []),
-    ...(r.titles.length > 1
+    ...(bestOf[0] && bestOf[1]
+      ? [
+          {
+            key: "best",
+            flood: true,
+            body: (
+              <>
+                <h2>The best of both</h2>
+                <Two of={[{ label: "Anime of the month", t: bestOf[0], says: says(bestOf[0]) }, { label: "Manga of the month", t: bestOf[1], says: says(bestOf[1]) }]} />
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(ranked.length > 1
       ? [
           {
             key: "top",
             body: (
               <>
-                <h2>Your top {Math.min(5, r.titles.length)}</h2>
+                <h2>Your top {Math.min(5, ranked.length)}</h2>
                 <ol className="wstory__top">
-                  {r.titles.slice(0, 5).map((t, i, list) => (
+                  {ranked.slice(0, 5).map((t, i, list) => (
                     // Revealed from the last to the first.
                     <li key={t.id} style={{ animationDelay: `${(list.length - 1 - i) * 0.45}s` }}>
                       {/* eslint-disable-next-line @next/next/no-img-element */}
                       {t.cover ? <img src={t.cover} alt="" /> : null}
                       <span>
                         <strong>{t.title}</strong>
-                        {t.manga ? amountText(0, t.n) : amountText(t.n, 0)}
+                        {says(t)}
                       </span>
                     </li>
                   ))}
                 </ol>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(rated.length || acclaimed
+      ? [
+          {
+            key: "rated",
+            body: rated.length ? (
+              <>
+                <h2>{rated.length > 1 ? "You rated these highest" : "You rated this one"}</h2>
+                <ol className="wstory__top">
+                  {rated.map((t, i) => (
+                    <li key={t.id} style={{ animationDelay: `${(rated.length - 1 - i) * 0.45}s` }}>
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      {t.cover ? <img src={t.cover} alt="" /> : null}
+                      <span>
+                        <strong>{t.title}</strong>
+                      </span>
+                      <b>{outOf10(t.score)}</b>
+                    </li>
+                  ))}
+                </ol>
+                {ratings.rated.length > 2 ? <p>{outOf10(ratings.mean)} on average, over {ratings.rated.length} titles.</p> : null}
+              </>
+            ) : (
+              <>
+                <h2>Everyone&apos;s favourite of yours</h2>
+                <div className="wstory__one">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {acclaimed!.title.cover ? <img src={acclaimed!.title.cover} alt="" /> : null}
+                  <strong>{acclaimed!.title.title}</strong>
+                </div>
+                <p>People give it {outOf10(acclaimed!.avg)} out of 10. You haven&apos;t rated anything from {name} yet.</p>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(boldest
+      ? [
+          {
+            key: "bold",
+            body: (
+              <>
+                <h2>{boldest.by > 0 ? "You saw what others didn't" : "You weren't convinced"}</h2>
+                <div className="wstory__one">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  {boldest.title.cover ? <img src={boldest.title.cover} alt="" /> : null}
+                  <strong>{boldest.title.title}</strong>
+                </div>
+                <dl className="wstory__versus">
+                  <div>
+                    <dt>You</dt>
+                    <dd>{outOf10(boldest.title.score)}</dd>
+                  </div>
+                  <div>
+                    <dt>Everyone else</dt>
+                    <dd>{outOf10(boldest.avg)}</dd>
+                  </div>
+                </dl>
+              </>
+            ),
+          },
+        ]
+      : []),
+    ...(genres.length > 2
+      ? [
+          {
+            key: "genres",
+            body: (
+              <>
+                <h2>A month of {genres[0].name}</h2>
+                <ul className="wstory__genres">
+                  {genres.slice(0, 5).map((g, i) => (
+                    <li key={g.name}>
+                      <span>{g.name}</span>
+                      <b>{Math.round((g.n / spent) * 100)}%</b>
+                      <i style={{ width: `${(g.n / spent) * 100}%`, animationDelay: `${0.2 + i * 0.15}s` }} />
+                    </li>
+                  ))}
+                </ul>
+                <p>Of your time. Most titles count for more than one.</p>
               </>
             ),
           },
@@ -229,6 +364,19 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
           },
         ]
       : []),
+    ...(first?.t && latest?.t && first.t.id !== latest.t.id
+      ? [
+          {
+            key: "ends",
+            body: (
+              <>
+                <h2>Where it began, and where you got to</h2>
+                <Two of={[{ label: `${name} ${first.day}`, t: first.t, says: says(first.t) }, { label: `${name} ${latest.day}`, t: latest.t, says: says(latest.t) }]} />
+              </>
+            ),
+          },
+        ]
+      : []),
     {
       key: "kind",
       flood: true,
@@ -240,7 +388,6 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
           <p>Your type</p>
           <h2 className="wstory__name">{kind.name}</h2>
           <p>{kind.why}</p>
-          {genres[0] ? <p>Mostly in the mood for {genres.slice(0, 2).map((g) => g.name).join(" and ")}.</p> : null}
         </>
       ),
     },
@@ -260,6 +407,7 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
                   r.episodes ? ["Episodes", r.episodes.toLocaleString("en-US")] : null,
                   r.chapters ? ["Chapters", r.chapters.toLocaleString("en-US")] : null,
                   r.finished.length ? ["Finished", String(r.finished.length)] : null,
+                  ratings.rated.length > 2 ? ["Your average", outOf10(ratings.mean)] : null,
                   r.streak.days > 1 ? ["Streak", `${r.streak.days} days`] : null,
                   ["Type", kind.name],
                 ].filter(Boolean) as [string, string][]
@@ -272,7 +420,7 @@ export default function WrappedStory({ r, media, genres, kind, versus, onClose }
             </dl>
             {top ? (
               <p>
-                Mostly <b>{top.title}</b>
+                Title of the month: <b>{top.title}</b>
               </p>
             ) : null}
             <small>mayoi.co</small>
