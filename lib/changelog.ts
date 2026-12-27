@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-27",
+    items: [
+      "Move along the timeline and you see a small picture of that moment. One hard-sub server has them for now, for every episode.",
+      "Manga pages show tags, like Character Growth or Full Color. You see two rows, and Show all opens the rest in a small box.",
+      "Manga search has a new genre picker with genres and themes. Click once to include one, again to leave it out, and choose if a title needs all of them (And) or just one (Or).",
+      "Female Harem and Male Harem are one genre now: Harem.",
+      "Loading cards fill the whole row, so there are no more holes while you scroll.",
+      "The status page shows how much of today's paid proxy is left.",
+    ],
+  },
+  {
     date: "2026-12-25",
     items: [
       "Manga chapters have their names now, like \"Romance Dawn\" for One Piece chapter 1. Most of the big manga have nearly all of them. Many manhwa chapters never got a name, so those just say their number.",

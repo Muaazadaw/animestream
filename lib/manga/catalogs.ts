@@ -3,6 +3,7 @@
 // MangaDex. Used for titles that aren't on AniList (their details) and for the link icons on
 // every manga page. Server only.
 
+import { oneHarem } from "../search-genres";
 import { norm } from "./text";
 
 const HEADERS = { "User-Agent": "Mayoi/1.0 (+https://mayoi.co)", Accept: "application/json" };
@@ -27,6 +28,8 @@ type Baka = {
   description?: string | null;
   cover?: { x350?: { x1?: string } | null; raw?: { url?: string } | null } | null;
   genres?: string[] | null;
+  tags?: string[] | null;
+  tags_v2?: { name: string; is_genre?: boolean; is_spoiler?: boolean; weight?: string | null; content_rating?: string | null }[] | null;
   year?: number | null;
   status?: string | null;
   type?: string | null;
@@ -100,7 +103,7 @@ export async function searchBaka(q: string, limit = 20, adult = false): Promise<
 }
 
 /** Filters MangaBaka's search understands (the site's own filters are mapped to these in external.ts). */
-export type BakaFilter = { types?: string[]; status?: string; genres?: string[]; tags?: string[]; sort?: string; page?: number };
+export type BakaFilter = { types?: string[]; status?: string; genres?: string[]; tags?: string[]; genresNot?: string[]; tagsNot?: string[]; sort?: string; page?: number };
 
 /**
  * MangaBaka's search with filters, as one page: with no name it simply browses its catalogue by those
@@ -113,12 +116,15 @@ export async function browseBaka(q: string, adult: boolean, f: BakaFilter = {}):
   if (f.status) qs.set("status", f.status);
   for (const g of f.genres ?? []) qs.append("genre", g);
   for (const t of f.tags ?? []) qs.append("tag", t);
+  for (const g of f.genresNot ?? []) qs.append("genre_not", g);
   if (f.sort) qs.set("sort_by", f.sort);
   for (const r of adult ? ["erotica", "pornographic"] : ["safe", "suggestive"]) qs.append("content_rating", r);
   const res = await json<{ data?: Baka[]; pagination?: { next?: string | null; count?: number } }>(`https://api.mangabaka.org/v1/series/search?${qs}`);
   const ok = adult ? ADULT_RATINGS : SAFE_RATINGS;
+  // It leaves tags out by number only, so those titles are dropped here.
+  const unwanted = (b: Baka) => f.tagsNot?.some((t) => b.tags?.includes(t));
   return {
-    titles: (res?.data ?? []).filter((b) => !b.merged_with && (b.state ?? "active") === "active" && ok.has(b.content_rating ?? "safe")).map(toBakaTitle),
+    titles: (res?.data ?? []).filter((b) => !unwanted(b) && !b.merged_with && (b.state ?? "active") === "active" && ok.has(b.content_rating ?? "safe")).map(toBakaTitle),
     hasNext: !!res?.pagination?.next,
     total: res?.pagination?.count ?? 0,
   };
@@ -172,6 +178,7 @@ export type CatalogInfo = {
   description: string | null;
   cover: string | null;
   genres: string[];
+  tags: string[];
   year: number | null;
   status: string | null;
   type: string | null;
@@ -190,6 +197,16 @@ export type KnownIds = { mangabaka?: number | string | null; mangaupdates?: stri
 const STATUS: Record<string, string> = { releasing: "RELEASING", ongoing: "RELEASING", completed: "FINISHED", hiatus: "HIATUS", cancelled: "CANCELLED" };
 // MangaBaka's genres are slugs ("slice_of_life").
 const genre = (g: string) => g.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
+
+const WEIGHTS = ["defining", "core", "recurrent", "incidental", "unweighted"];
+/** A title's tags, the ones it is most about first. No spoilers, and nothing explicit. */
+function bakaTags(b: Baka | null): string[] {
+  const names = (b?.tags_v2 ?? [])
+    .filter((t) => !t.is_genre && !t.is_spoiler && SAFE_RATINGS.has(t.content_rating ?? "safe"))
+    .sort((x, y) => WEIGHTS.indexOf(x.weight ?? "unweighted") - WEIGHTS.indexOf(y.weight ?? "unweighted"))
+    .map((t) => oneHarem(t.name));
+  return [...new Set(names)].slice(0, 40);
+}
 
 /**
  * Details and links from MangaBaka and MangaUpdates (MangaUpdates' description when MangaBaka
@@ -211,6 +228,7 @@ export async function catalogInfo(names: string[], ids: KnownIds = {}, anilistId
     description: baka?.description || mu?.description || null,
     cover: baka?.cover?.x350?.x1 ?? baka?.cover?.raw?.url ?? mu?.image?.url?.original ?? null,
     genres: baka?.genres?.length ? baka.genres.map(genre) : (mu?.genres ?? []).map((g) => g.genre ?? "").filter(Boolean),
+    tags: bakaTags(baka),
     year: baka?.year ?? (Number(mu?.year) || null),
     status: baka?.status ? (STATUS[baka.status] ?? baka.status.toUpperCase()) : null,
     type: baka?.type ?? mu?.type ?? null,

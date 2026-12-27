@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
+import CardSkeletons from "./CardSkeletons";
 import Cover from "./Cover";
 import { CardListButton } from "./ListStatusButton";
 import { airedEpisodes, formatLabel, mediaHref, prettyEnum, statusDot, titleOf, type MediaCard, type SearchParams } from "@/lib/anilist";
@@ -167,14 +168,8 @@ export default function SearchMore({
             )}
           </div>
         ) : (
-          // Placeholder cards where the next page will appear (as in app/search/loading.tsx); the first one
-          // coming near starts loading it.
-          Array.from({ length: 7 }, (_, i) => (
-            <span key={`skel${i}`} ref={i ? undefined : sentinel} className="pcard" aria-hidden="true">
-              <span className="pcard__img skel" />
-              <span className="skel skel--line" style={{ width: "70%" }} />
-            </span>
-          ))
+          // Placeholder cards where the next page will appear; the first one coming near starts loading it.
+          <CardSkeletons after={shown + pages.reduce((n, p) => n + p.media.length + p.hits.length, 0)} sentinel={sentinel} />
         )
       ) : pages.length ? (
         <p className="search-more__done muted">That&apos;s everything.</p>

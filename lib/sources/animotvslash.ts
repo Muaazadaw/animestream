@@ -9,7 +9,7 @@
 
 import { background } from "../cache";
 import { relayJson } from "../relay";
-import type { AnimeRef, Audio, EpisodeInfo, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
+import type { AnimeRef, Audio, EpisodeInfo, PreviewSheets, SourceProvider, Stream, StreamSource, SubtitleTrack } from "./types";
 import { proxiedHls, proxiedSubs } from "./util";
 
 const API = "https://animotvslash.ru";
@@ -25,6 +25,7 @@ type AnimoResponse = {
   subtitles?: { url?: string; label?: string; language?: string; default?: boolean }[];
   intro?: Range;
   outro?: Range;
+  thumbnails?: Partial<PreviewSheets> | null;
 };
 
 function episodeCount(anime: AnimeRef): number {
@@ -37,6 +38,14 @@ function proxied(path: "m3u8" | "subtitles", url: string): Promise<string> {
 
 const range = (r: Range) =>
   r && typeof r.start === "number" && typeof r.end === "number" && r.end > r.start ? { start: r.start, end: r.end } : undefined;
+
+/** The episode's timeline pictures, through this site (their host wants its own Referer too). */
+async function previewSheets(t: AnimoResponse["thumbnails"]): Promise<PreviewSheets | undefined> {
+  const { urls, cols = 0, rows = 0, w = 0, h = 0, every = 0 } = t ?? {};
+  if (!Array.isArray(urls) || !urls.length || !urls.every((u) => /^https:\/\//.test(u))) return;
+  if (![cols, rows, w, h].every((n) => Number.isInteger(n) && n > 0) || !(every > 0)) return;
+  return { urls: await Promise.all(urls.map((u) => proxied("m3u8", u))), cols, rows, w, h, every };
+}
 
 /** Whether a master playlist has an English audio track (the dub). */
 async function hasEnglishAudio(master: string): Promise<boolean> {
@@ -110,6 +119,7 @@ async function getAnimoStream(anime: AnimeRef, episode: number, audio: Audio, ha
     audioLang: audio === "dub" ? "en" : "ja",
     intro: range(data?.intro ?? null),
     outro: range(data?.outro ?? null),
+    thumbnails: await previewSheets(data?.thumbnails),
   };
 }
 

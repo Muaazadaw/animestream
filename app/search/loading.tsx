@@ -1,3 +1,5 @@
+import CardSkeletons from "@/components/CardSkeletons";
+
 // Shown while the search page gathers results, so moving between filters doesn't feel blank.
 export default function SearchLoading() {
   return (
@@ -10,12 +12,7 @@ export default function SearchLoading() {
       </div>
       <div className="skel" style={{ height: 52, borderRadius: 12, margin: "18px 0 24px" }} />
       <div className="latest__grid">
-        {Array.from({ length: 14 }, (_, i) => (
-          <span key={i} className="pcard">
-            <span className="pcard__img skel" />
-            <span className="skel skel--line" style={{ width: "70%" }} />
-          </span>
-        ))}
+        <CardSkeletons rows={2} />
       </div>
     </div>
   );

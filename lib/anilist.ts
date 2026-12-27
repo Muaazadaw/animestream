@@ -379,6 +379,10 @@ export type SearchParams = {
   search?: string;
   genres?: string[];
   tags?: string[];
+  /** Manga only: genres and themes a title must not have. */
+  exclude?: string[];
+  /** Manga only: "or" lists titles with any of the picked genres, otherwise they need them all. */
+  match?: string;
   formats?: string[];
   status?: string;
   year?: number;
@@ -404,46 +408,45 @@ export type SearchParams = {
 
 export { COMIC_FORMATS, formatBranches, searchOrder, searchResult, type SearchAnswer, type SearchPage } from "./search-formats";
 import { formatBranches, searchResult, type SearchAnswer, type SearchPage } from "./search-formats";
+import { genreQuestions, oneHarem } from "./search-genres";
 
 export const SEARCH_PER_PAGE = 28;
 
 /** The search filters kept in the URL (besides q / type / page). */
-export const SEARCH_FILTER_KEYS = ["genres", "tags", "formats", "status", "yearFrom", "yearTo", "sort", "source", "country", "score", "season", "chapters", "scoreMax", "chaptersMax"];
-
-/** Picking this genre in a manga search lists the adult (18+) titles, which stay hidden otherwise. */
-export const ADULT_GENRE = "Adult";
+export const SEARCH_FILTER_KEYS = ["genres", "exclude", "match", "tags", "formats", "status", "yearFrom", "yearTo", "sort", "source", "country", "score", "season", "chapters", "scoreMax", "chaptersMax"];
 
 /**
  * The search query and its variables, shared by the server page and its in-browser fallback: one
- * aliased Page per format branch, so it is one request either way. Null when nothing can match.
+ * aliased Page per format branch and genre question, so it is one request either way (AniList counts
+ * each Page towards its limit, though). Null when nothing can match.
  */
 export function searchAnimeRequest(p: SearchParams) {
   const sort = p.sort || (p.search ? "SEARCH_MATCH" : "POPULARITY_DESC");
-  const branches = formatBranches(p.formats, p.country);
+  const { any, not } = genreQuestions(p);
+  const branches = formatBranches(p.formats, p.country).flatMap((f) => any.map((g) => ({ ...f, ...g })));
   if (!branches.length) return null;
   const pages = branches.map(
     (_, i) => `b${i}: Page(page: $page, perPage: $perPage) {
         pageInfo { hasNextPage total }
-        media(type: $type, search: $search, genre_in: $genres, tag_in: $tags, format_in: $f${i}, status: $status,
+        media(type: $type, search: $search, genre_in: $g${i}, tag_in: $t${i}, genre_not_in: $notGenres, tag_not_in: $notTags, format_in: $f${i}, status: $status,
               seasonYear: $year, startDate_like: $yearLike, season: $season, source: $source, countryOfOrigin_in: $ci${i}, countryOfOrigin_not_in: $cn${i},
               averageScore_greater: $minScore, averageScore_lesser: $maxScore, startDate_greater: $startGt, startDate_lesser: $startLt, chapters_lesser: $chaptersLt, chapters_greater: $minChapters, sort: $sort, isAdult: $adult) { ${CARD_FIELDS} startDate { year month day } popularity trending favourites }
       }`,
   );
   return {
-    query: `query ($type: MediaType, $search: String, $genres: [String], $tags: [String], $status: MediaStatus,
+    query: `query ($type: MediaType, $search: String, $notGenres: [String], $notTags: [String], $status: MediaStatus,
             $year: Int, $yearLike: String, $season: MediaSeason, $source: MediaSource, $minScore: Int, $maxScore: Int,
             $startGt: FuzzyDateInt, $startLt: FuzzyDateInt, $chaptersLt: Int, $minChapters: Int, $adult: Boolean, $sort: [MediaSort], $page: Int, $perPage: Int${branches
-              .map((_, i) => `, $f${i}: [MediaFormat], $ci${i}: [CountryCode], $cn${i}: [CountryCode]`)
+              .map((_, i) => `, $g${i}: [String], $t${i}: [String], $f${i}: [MediaFormat], $ci${i}: [CountryCode], $cn${i}: [CountryCode]`)
               .join("")}) {
       ${pages.join("\n      ")}
     }`,
     variables: {
       type: p.type ?? "ANIME",
       search: p.search || undefined,
-      // "Adult" isn't an AniList genre: it only switches the search to adult titles.
-      genres: p.genres?.filter((g) => g !== ADULT_GENRE).length ? p.genres.filter((g) => g !== ADULT_GENRE) : undefined,
-      tags: p.tags?.length ? p.tags : undefined,
-      ...Object.fromEntries(branches.flatMap((b, i) => [[`f${i}`, b.formats], [`ci${i}`, b.countryIn], [`cn${i}`, b.countryNotIn]])),
+      notGenres: not.genres,
+      notTags: not.tags,
+      ...Object.fromEntries(branches.flatMap((b, i) => [[`g${i}`, b.genres], [`t${i}`, b.tags], [`f${i}`, b.formats], [`ci${i}`, b.countryIn], [`cn${i}`, b.countryNotIn]])),
       status: p.status || undefined,
       year: p.type === "MANGA" ? undefined : p.year || undefined,
       yearLike: p.type === "MANGA" && p.year ? `${p.year}%` : undefined,
@@ -461,7 +464,8 @@ export function searchAnimeRequest(p: SearchParams) {
       adult: !!p.adult,
       sort: [sort],
       page: p.page || 1,
-      perPage: SEARCH_PER_PAGE,
+      // Many questions bring many titles between them: fewer from each.
+      perPage: branches.length > 2 ? Math.max(12, Math.ceil(56 / branches.length)) : SEARCH_PER_PAGE,
     } as Record<string, unknown>,
   };
 }
@@ -506,15 +510,15 @@ export async function searchPeople(kind: "characters" | "staff", search: string 
   return { pageInfo: data.Page.pageInfo, people };
 }
 
-/** AniList's tag list (non-adult), for the search filters. */
+/** AniList's tag list (non-adult, one Harem), for the search filters. */
 export async function getTags(): Promise<{ name: string; category: string }[]> {
   const data = await query<{ MediaTagCollection: { name: string; category: string; isAdult: boolean }[] }>(
     `query { MediaTagCollection { name category isAdult } }`,
     {},
     86400,
   );
-  return data.MediaTagCollection.filter((t) => !t.isAdult)
-    .map(({ name, category }) => ({ name, category }))
+  return [...new Map(data.MediaTagCollection.filter((t) => !t.isAdult).map((t) => [oneHarem(t.name), t.category]))]
+    .map(([name, category]) => ({ name, category }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

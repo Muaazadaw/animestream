@@ -20,6 +20,7 @@ import * as weebcentral from "./weebcentral";
 import type { Chapter } from "./mangadex";
 import type { SourceChapters } from "./sources";
 import { norm } from "./text";
+import { ADULT_GENRE, bakaTerms } from "../search-genres";
 import { withTimeout } from "../timeout";
 
 const KEY = /^(bd|md|at|an|mp|mk|mu|wc|mf|mb|ln)-([A-Za-z0-9_-]{1,400})$/;
@@ -35,6 +36,7 @@ export type ExternalManga = {
   cover: string | null;
   description: string | null;
   genres: string[];
+  tags: string[];
   status: string | null;
   year: number | null;
   /** "MANGA", "MANHWA", "MANHUA" or "NOVEL" (shown as the type). */
@@ -85,7 +87,7 @@ const STATUS: Record<string, string> = {
 };
 const status = (s: string | null | undefined) => (s ? (STATUS[s.toLowerCase()] ?? s.toUpperCase()) : null);
 
-type Base = Omit<ExternalManga, "authors" | "links"> & { adult: boolean; ids: KnownIds };
+type Base = Omit<ExternalManga, "authors" | "links" | "tags"> & { adult: boolean; ids: KnownIds };
 
 /** What the source itself says about a title, with the database ids it knows. */
 async function fromSource(key: string, prefix: string, id: string): Promise<Base | null> {
@@ -304,6 +306,7 @@ export async function getExternal(key: string): Promise<ExternalManga | null> {
     cover: (coverOk ? src.cover : null) ?? info?.cover ?? src.cover ?? null,
     description: info?.description || src.description,
     genres: info?.genres.length ? info.genres : src.genres,
+    tags: info?.tags ?? [],
     status: src.status ?? info?.status ?? null,
     year: src.year ?? info?.year ?? null,
     authors: info?.authors ?? [],
@@ -498,7 +501,7 @@ async function withRatings(titles: BakaTitle[]): Promise<BakaTitle[]> {
 
 /** The search page's filters, as far as MangaBaka can apply them. */
 export type Browse = {
-  q?: string; formats: string[]; status?: string; genres: string[]; tags?: string[]; country?: string; minScore?: number; maxScore?: number;
+  q?: string; formats: string[]; status?: string; genres: string[]; exclude: string[]; country?: string; minScore?: number; maxScore?: number;
   yearFrom?: number; yearTo?: number; sort?: string; page: number; adult: boolean; novel: boolean;
 };
 
@@ -524,11 +527,13 @@ const BAKA_SORT: Record<string, string> = {
  * Titles AniList already shows (by name; and, when filtering without a name, any it links) are left out.
  */
 function bakaFilter(b: Browse): BakaFilter {
+  const not = bakaTerms(b.exclude);
   return {
     types: b.formats.length ? b.formats.map((f) => BAKA_TYPE[f]).filter(Boolean) : b.country && BAKA_COUNTRY[b.country] ? [BAKA_COUNTRY[b.country]] : [],
     status: b.status ? BAKA_STATUS[b.status] : undefined,
-    genres: b.genres.filter((g) => g !== "Adult").map((g) => g.toLowerCase().replace(/ /g, "_")),
-    tags: b.tags,
+    ...bakaTerms(b.genres),
+    genresNot: not.genres,
+    tagsNot: not.tags,
     sort: b.sort ? BAKA_SORT[b.sort] : b.q ? undefined : "popularity_desc",
     page: b.page,
   };
@@ -556,7 +561,7 @@ export async function browseExternal(b: Browse, onAniList: Set<string>): Promise
       (!types.size || types.has((t.type ?? "").toLowerCase())),
   );
   // The sites' own searches know nothing of genre, status, year, type, tag or score: only a search by name alone asks them.
-  const filtered = b.formats.length || b.genres.some((g) => g !== "Adult") || b.tags?.length || b.country || b.minScore || b.maxScore || b.status || b.yearFrom || b.yearTo;
+  const filtered = b.formats.length || b.genres.some((g) => g !== ADULT_GENRE) || b.exclude.length || b.country || b.minScore || b.maxScore || b.status || b.yearFrom || b.yearTo;
   if (b.q && b.page === 1 && !filtered) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {

@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import CardSkeletons from "./CardSkeletons";
 import { CardListButton } from "./ListStatusButton";
 import SearchMore from "./SearchMore";
 import { useRouter } from "next/navigation";
@@ -103,12 +104,7 @@ export default function SearchResultsLive({ params, query, sort, manga: isManga 
   if (!data) {
     return (
       <div className="latest__grid" aria-busy="true" aria-label="Searching">
-        {Array.from({ length: 14 }, (_, i) => (
-          <span key={i} className="pcard">
-            <span className="pcard__img skel" />
-            <span className="skel skel--line" style={{ width: "70%" }} />
-          </span>
-        ))}
+        <CardSkeletons rows={2} />
       </div>
     );
   }

@@ -7,12 +7,14 @@ import Characters from "@/components/Characters";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
 import Row from "@/components/Row";
+import TagCloud, { TagCloudSkeleton } from "@/components/TagCloud";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
 import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { catalogInfo, englishTitle } from "@/lib/manga/catalogs";
 import { discoverChapters } from "@/lib/manga/discover";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
+import { oneHarem } from "@/lib/search-genres";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
 import BusyRetry from "@/components/BusyRetry";
 import ExternalManga from "./ExternalManga";
@@ -41,7 +43,7 @@ const mangaTitle = cache(async (m: MediaDetail) => {
   return (await raceTimeout(englishTitle(names, m.id), EXTRA_WAIT_MS, "manga english title")) ?? titleOf(m.title);
 });
 
-/** The sites this manga is on (MangaBaka matched by the AniList id), looked up once for both the icons and the "External links" chips. */
+/** The sites this manga is on and its tags (MangaBaka matched by the AniList id), looked up once for the icons, the "External links" chips and the tags. */
 const mangaSites = cache(async (m: MediaDetail) => {
   const names = [m.title.english, m.title.romaji, m.title.native].filter((t): t is string => !!t);
   const [siteIds, catalog] = await Promise.all([
@@ -54,7 +56,7 @@ const mangaSites = cache(async (m: MediaDetail) => {
       "manga catalog",
     ),
   ]);
-  return { ids: siteIds ?? { mal: m.idMal ?? null }, more: catalog?.links };
+  return { ids: siteIds ?? { mal: m.idMal ?? null }, more: catalog?.links, tags: catalog?.tags };
 });
 
 /** The icons: AniList and MyAnimeList. */
@@ -67,6 +69,14 @@ async function MangaLinks({ m, title }: { m: MediaDetail; title: string }) {
 async function MangaMoreLinks({ m, title }: { m: MediaDetail; title: string }) {
   const { ids, more } = await mangaSites(m);
   return <MoreLinks kind="manga" id={m.id} title={title} ids={ids} more={more} />;
+}
+
+/** MangaBaka's tags say the most about a title; AniList's stand in when it doesn't answer or know the title. */
+async function MangaTags({ m }: { m: MediaDetail }) {
+  const found = (await mangaSites(m)).tags;
+  const own = (m.tags ?? []).filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler).map((t) => oneHarem(t.name));
+  const tags = [...new Set(found?.length ? found : own)].filter((t) => !m.genres.includes(t));
+  return tags.length ? <TagCloud tags={tags} /> : null;
 }
 
 /** Characters take a few requests; they fill in after the rest of the page. */
@@ -184,6 +194,9 @@ export default async function MangaPage({ params }: Props) {
             ))}
           </div>
           <ReadMore text={plainText(m.description)} />
+          <Suspense fallback={<TagCloudSkeleton />}>
+            <MangaTags m={m} />
+          </Suspense>
           {/* The page shows straight away; the other sites' links (a few seconds' lookups) stream in. */}
           <Suspense fallback={<InfoLinks kind="manga" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
             <MangaLinks m={m} title={title} />

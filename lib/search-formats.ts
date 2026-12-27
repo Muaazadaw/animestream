@@ -65,18 +65,21 @@ const SORT_VALUE: Record<string, (m: Ranked) => number> = {
 /**
  * One page of a search from the answer to searchAnimeRequest's query: the branches' results merged
  * in the sort's order (no answer: the empty page).
- * shortcut: page n of a two-branch search merges page n of each, so the order is exact within a page but only
+ * shortcut: page n of a search with several branches merges page n of each, so the order is exact within a page but only
  * close across pages; upgrade to per-branch cursors if that shows.
  */
 export function searchResult(data: SearchAnswer | null, p: Pick<SearchParams, "search" | "sort">): SearchPage {
   const parts = Object.values(data ?? {});
-  const media: Ranked[] = parts.flatMap((b) => b.media);
+  const all: Ranked[] = parts.flatMap((b) => b.media);
+  // Two genre questions can both bring the same title.
+  const media = [...new Map(all.map((m) => [m.id, m])).values()];
   const sort = p.sort || (p.search ? "" : "POPULARITY_DESC");
   if (parts.length > 1 && sort === "TITLE_ROMAJI") media.sort((a, b) => (a.title.romaji ?? "").localeCompare(b.title.romaji ?? ""));
   else if (parts.length > 1 && SORT_VALUE[sort]) media.sort((a, b) => SORT_VALUE[sort](a) - SORT_VALUE[sort](b));
   return {
     // AniList answers 5,000 on page 1 whenever it hasn't counted (a filtered list of 39 said 5,000), so that value means "unknown".
-    pageInfo: { hasNextPage: parts.some((b) => b.pageInfo.hasNextPage), total: parts.some((b) => (b.pageInfo.total ?? 0) >= 5000) ? 0 : parts.reduce((n, b) => n + (b.pageInfo.total ?? 0), 0) },
+    // Branches that share titles can't be added up either.
+    pageInfo: { hasNextPage: parts.some((b) => b.pageInfo.hasNextPage), total: media.length < all.length || parts.some((b) => (b.pageInfo.total ?? 0) >= 5000) ? 0 : parts.reduce((n, b) => n + (b.pageInfo.total ?? 0), 0) },
     media: searchOrder(media, p),
   };
 }

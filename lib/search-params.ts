@@ -1,8 +1,9 @@
 // The search page's URL filters as AniList / external-source requests, shared by the page (first page)
 // and /api/search/more (the pages that load as you scroll). Server only.
 
-import { ADULT_GENRE, type SearchParams } from "./anilist";
+import type { SearchParams } from "./anilist";
 import { BAKA_COUNTRY, BAKA_TYPE, type Browse } from "./manga/external";
+import { ADULT_GENRE } from "./search-genres";
 
 export type Sp = Record<string, string | undefined>;
 
@@ -25,7 +26,10 @@ export function requestParams(sp: Sp, page: number): SearchParams {
     type: manga ? "MANGA" : "ANIME",
     search: sp.q,
     genres: csv(sp.genres),
-    tags: csv(sp.tags),
+    // Manga searches have themes among the genres instead of tags.
+    tags: manga ? [] : csv(sp.tags),
+    exclude: manga ? csv(sp.exclude) : [],
+    match: manga ? sp.match : undefined,
     formats: csv(sp.formats),
     status: sp.status,
     yearFrom: y.from,
@@ -52,7 +56,7 @@ export function browseOf(sp: Sp, page: number): Browse {
     formats: csv(sp.formats),
     status: sp.status,
     genres: csv(sp.genres),
-    tags: csv(sp.tags),
+    exclude: csv(sp.exclude),
     country: sp.country,
     minScore: num(sp.score),
     maxScore: num(sp.scoreMax),
@@ -67,10 +71,11 @@ export function browseOf(sp: Sp, page: number): Browse {
 
 /**
  * Whether other sources' titles are mixed into this manga search. Filters MangaBaka can't apply (source,
- * chapters, a country it has no type for, and formats it has no type for, like One Shot) turn them off.
+ * chapters, a country it has no type for, formats it has no type for, like One Shot, and "any of these genres") turn them off.
  */
 export function externalEnabled(sp: Sp): boolean {
   if (csv(sp.formats).some((f) => !(f in BAKA_TYPE))) return false;
   if (sp.country && !(sp.country in BAKA_COUNTRY)) return false;
+  if (sp.match === "or" && csv(sp.genres).filter((g) => g !== ADULT_GENRE).length > 1) return false;
   return sp.type === "manga" && !sp.character && !sp.source && !sp.chapters && !sp.chaptersMax;
 }

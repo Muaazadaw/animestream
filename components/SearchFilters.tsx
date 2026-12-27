@@ -2,12 +2,30 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ADULT_GENRE, SEARCH_FILTER_KEYS } from "@/lib/anilist";
+import { SEARCH_FILTER_KEYS } from "@/lib/anilist";
+import { ADULT_GENRE, MANGA_GENRES, MANGA_THEMES, OR_LIMIT } from "@/lib/search-genres";
 import { Icon } from "./Menu";
 
 export type FilterValues = Record<string, string>;
 type Option = { value: string; label: string; group?: string };
 
+/** A menu under its button: a click elsewhere or Escape closes it. */
+function usePop() {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+  return { open, setOpen, ref };
+}
 
 function MultiSelect({
   label,
@@ -25,15 +43,8 @@ function MultiSelect({
   onChange: (v: string[]) => void;
   searchable?: boolean;
 }) {
-  const [open, setOpen] = useState(false);
+  const { open, setOpen, ref } = usePop();
   const [q, setQ] = useState("");
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const onDown = (e: MouseEvent) => !ref.current?.contains(e.target as Node) && setOpen(false);
-    document.addEventListener("mousedown", onDown);
-    return () => document.removeEventListener("mousedown", onDown);
-  }, [open]);
 
   const shown = q ? options.filter((o) => o.label.toLowerCase().includes(q.toLowerCase())) : options;
   const text = value.length === 0 ? (empty ?? label) : value.length === 1 ? options.find((o) => o.value === value[0])?.label ?? value[0] : `${label} · ${value.length}`;
@@ -67,6 +78,79 @@ function MultiSelect({
               </div>
             ))}
             {shown.length === 0 ? <p className="fsel__none">No matches.</p> : null}
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+type GenrePick = { genres: string[]; exclude: string[]; match: string };
+const isPick = (g: string) => g !== ADULT_GENRE;
+/** The few names that read better than what links and the databases call them. */
+const GENRE_LABEL: Record<string, string> = { [ADULT_GENRE]: "Adult (18+)", "Mahou Shoujo": "Magical Girls" };
+
+/** Manga's genres and themes in one panel. A click includes one, a second leaves out the titles that have it, a third clears it. */
+function GenrePicker({ genres, exclude, match, onChange }: GenrePick & { onChange: (v: GenrePick) => void }) {
+  const { open, setOpen, ref } = usePop();
+  const any = match === "or";
+  const full = any && genres.filter(isPick).length >= OR_LIMIT;
+  const n = genres.length + exclude.length;
+  const without = (list: string[], g: string) => list.filter((x) => x !== g);
+  const cycle = (g: string) =>
+    onChange({
+      match,
+      genres: genres.includes(g) || exclude.includes(g) ? without(genres, g) : [...genres, g],
+      // Adult titles are left out anyway, so that box is only on or off.
+      exclude: genres.includes(g) && isPick(g) ? [...exclude, g] : without(exclude, g),
+    });
+  const box = (g: string) => {
+    const state = genres.includes(g) ? "included" : exclude.includes(g) ? "excluded" : null;
+    const label = GENRE_LABEL[g] ?? g;
+    return (
+      <button key={g} type="button" className={`gpick__opt ${state ? `is-${state}` : ""}`} aria-label={state ? `${label}, ${state}` : label} disabled={!state && full && isPick(g)} onClick={() => cycle(g)}>
+        <i>{state ? <Icon name={state === "included" ? "check" : "close"} size={11} /> : null}</i>
+        <span>{label}</span>
+      </button>
+    );
+  };
+
+  return (
+    <div className={`fsel fsel--wide ${open ? "is-open" : ""} ${n ? "is-set" : ""}`} ref={ref}>
+      <button type="button" className="fsel__btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span>{n === 0 ? "Any genre" : n === 1 ? `${exclude.length ? "Not " : ""}${GENRE_LABEL[genres[0]] ?? genres[0] ?? GENRE_LABEL[exclude[0]] ?? exclude[0]}` : `Genres · ${n}`}</span>
+        <Icon name="chevron" size={14} />
+      </button>
+      {open ? (
+        <div className="fsel__pop gpick" role="group" aria-label="Genres">
+          <div className="gpick__head">
+            <span className="gpick__title">Match</span>
+            <div className="sidetabs" style={{ "--i": any ? 1 : 0, "--n": 2 } as React.CSSProperties}>
+              <button type="button" aria-pressed={!any} title="Titles with all of them" className={any ? "" : "is-active"} onClick={() => any && onChange({ genres, exclude, match: "" })}>
+                And
+              </button>
+              <button
+                type="button"
+                aria-pressed={any}
+                title="Titles with at least one of them"
+                className={any ? "is-active" : ""}
+                onClick={() => !any && onChange({ genres: [...genres.filter((g) => !isPick(g)), ...genres.filter(isPick).slice(0, OR_LIMIT)], exclude, match: "or" })}
+              >
+                Or
+              </button>
+            </div>
+            <span className="gpick__hint">{full ? `Or takes ${OR_LIMIT} at most` : "Click to include, again to exclude"}</span>
+            {n ? (
+              <button type="button" className="gpick__clear" onClick={() => onChange({ genres: [], exclude: [], match })}>
+                Clear {n}
+              </button>
+            ) : null}
+          </div>
+          <div className="gpick__body">
+            <h3 className="gpick__title">Genres</h3>
+            <div className="gpick__grid">{MANGA_GENRES.map(box)}</div>
+            <h3 className="gpick__title">Themes</h3>
+            <div className="gpick__grid">{MANGA_THEMES.map(box)}</div>
           </div>
         </div>
       ) : null}
@@ -187,6 +271,7 @@ export default function SearchFilters({
   seasons,
 }: {
   values: FilterValues;
+  /** Genres and tags of the anime search; manga has its own picker. */
   genres: Option[];
   tags: Option[];
   formats: Option[];
@@ -240,6 +325,7 @@ export default function SearchFilters({
   }
   const set = (k: string, v: string) => apply({ ...values, [k]: v });
   const setList = (k: string, v: string[]) => apply({ ...values, [k]: v.join(",") }, 350);
+  const manga = values.type === "manga";
   const active = SEARCH_FILTER_KEYS.some((k) => values[k]);
   // One of them is in use: never hide it unasked.
   const open = expanded ?? (MORE_KEYS.some((k) => values[k]) ? true : null);
@@ -247,12 +333,22 @@ export default function SearchFilters({
   return (
     <div className={`sfilters ${open === null ? "is-auto" : open ? "is-open" : "is-shut"} ${pending ? "is-pending" : ""}`}>
       <div className="sfgrid">
-        <Field label="Genres">
-          <MultiSelect label="Genres" empty="Any genre" options={genres} value={list("genres")} onChange={(v) => setList("genres", v)} />
-        </Field>
-        <Field label="Tags">
-          <MultiSelect label="Tags" empty="Any tag" options={tags} value={list("tags")} onChange={(v) => setList("tags", v)} searchable />
-        </Field>
+        {manga ? (
+          <div className="ffield ffield--genres">
+            <span className="ffield__label">Genres</span>
+            {/* Longer than the other menus' pause: excluding one is two clicks, and only the second should search. */}
+            <GenrePicker genres={list("genres")} exclude={list("exclude")} match={values.match ?? ""} onChange={(v) => apply({ ...values, genres: v.genres.join(","), exclude: v.exclude.join(","), match: v.match }, 700)} />
+          </div>
+        ) : (
+          <>
+            <Field label="Genres">
+              <MultiSelect label="Genres" empty="Any genre" options={genres} value={list("genres")} onChange={(v) => setList("genres", v)} />
+            </Field>
+            <Field label="Tags">
+              <MultiSelect label="Tags" empty="Any tag" options={tags} value={list("tags")} onChange={(v) => setList("tags", v)} searchable />
+            </Field>
+          </>
+        )}
         <Field label="Format">
           <MultiSelect label="Formats" empty="Any format" options={formats} value={list("formats")} onChange={(v) => setList("formats", v)} />
         </Field>
@@ -289,7 +385,7 @@ export default function SearchFilters({
               placeholders={["From", "To"]}
               onCommit={(f, t) => apply({ ...values, year: "", yearFrom: f, yearTo: t })}
             />
-            {values.type === "manga" ? (
+            {manga ? (
               <RangeField
                 label="Chapters"
                 from={values.chapters ?? ""}
@@ -309,7 +405,7 @@ export default function SearchFilters({
               <Select label="Any country" options={countries} value={values.country ?? ""} onChange={(v) => set("country", v)} />
             </Field>
             <Field label="Adult content">
-              <div className="sfilters__adultbox">{values.type === "manga" && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</div>
+              <div className="sfilters__adultbox">{manga && list("genres").includes(ADULT_GENRE) ? "Adult only" : "Non-adult only"}</div>
             </Field>
             <ScoreSlider
               min={Number(values.score) || 0}

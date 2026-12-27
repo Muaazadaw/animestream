@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { brightnessKey } from "@/lib/brightness";
+import { previewTrack } from "@/lib/preview-track";
 import type { Stream } from "@/lib/sources/types";
 import PlayerCover, { COVER_START, type CoverArt } from "./PlayerCover";
 
@@ -46,6 +47,8 @@ const absolute = (u: string) => new URL(u, window.location.href).href;
 function sessionFor(stream: Stream, p: Props, plain = false) {
   const source = stream.sources[0];
   const subs = source.hardSub ? [] : (stream.subtitles ?? []);
+  const sheets = stream.thumbnails;
+  const thumbnails = sheets && previewTrack({ ...sheets, urls: sheets.urls.map(absolute) });
   return {
     id: `mayoi-${Date.now().toString(36)}`,
     revision: 0,
@@ -61,7 +64,7 @@ function sessionFor(stream: Stream, p: Props, plain = false) {
       title: (p.title ?? "Episode").slice(0, 500),
       ...(p.poster ? { poster: absolute(p.poster) } : {}),
       // Timeline preview pictures, when the server has them.
-      ...(stream.thumbnails ? { thumbnails: absolute(stream.thumbnails) } : {}),
+      ...(thumbnails ? { thumbnails } : {}),
     },
     tracks: subs.slice(0, 100).map((t) => ({
       src: absolute(t.url),

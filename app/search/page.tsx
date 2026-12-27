@@ -10,6 +10,7 @@ import SearchMore from "@/components/SearchMore";
 import { browseExternal, browseTotal, type Browse, type ExternalHit } from "@/lib/manga/external";
 import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
+import { bakaTerms } from "@/lib/search-genres";
 import { mergeRanked } from "@/lib/search-merge";
 import { raceTimeout } from "@/lib/timeout";
 import {
@@ -19,7 +20,6 @@ import {
   COUNTRIES,
   currentSeason,
   FORMATS,
-  ADULT_GENRE,
   GENRES,
   MANGA_FORMATS,
   getTags,
@@ -152,13 +152,13 @@ export default async function SearchPage({ searchParams }: Props) {
       ? raceTimeout(searchAnime(requestParams), 6000, "search")
       : null,
     !media ? raceTimeout(searchPeople(type as "staff" | "characters", sp.q, page), 1800, "people search") : null,
-    media && !characterId ? raceTimeout(getTags(), 1500, "search tags").then((t) => t ?? []) : [],
+    type === "anime" && !characterId ? raceTimeout(getTags(), 1500, "search tags").then((t) => t ?? []) : [],
   ]);
   const failed = characterId ? !anime : media ? !anime : !people;
   const characterName = anime && "name" in anime ? anime.name : null;
   const novelSearch = csv(sp.formats).includes("NOVEL");
   // Manga searches also list titles from other sources (MangaBaka's catalogue, and the sites' own searches
-  // on a first-page name search). Filters MangaBaka can't apply (score, tags, source, country, chapters) turn them off.
+  // on a first-page name search). Filters MangaBaka can't apply (see externalEnabled) turn them off.
   const externalSearch = !!(manga && !characterId && externalEnabled({ ...sp, type }));
   const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
@@ -217,7 +217,7 @@ export default async function SearchPage({ searchParams }: Props) {
           ) : (
             <>
               <h1>Search</h1>
-              <p>Filter by genre, tag, season and more</p>
+              <p>{manga ? "Filter by genre, theme, format and more" : "Filter by genre, tag, season and more"}</p>
             </>
           )}
         </div>
@@ -251,7 +251,7 @@ export default async function SearchPage({ searchParams }: Props) {
       ) : media ? (
         <SearchFilters
           values={Object.fromEntries(Object.entries(sp).filter(([, v]) => v)) as Record<string, string>}
-          genres={[...GENRES, ...(manga ? [ADULT_GENRE] : [])].map((g) => ({ value: g, label: g }))}
+          genres={GENRES.map((g) => ({ value: g, label: g }))}
           tags={tags.map((t) => ({ value: t.name, label: t.name, group: t.category.split("-")[0] }))}
           formats={opt(manga ? [...MANGA_FORMATS, ...COMIC_FORMATS] : FORMATS)}
           statuses={opt(STATUSES)}
@@ -271,8 +271,8 @@ export default async function SearchPage({ searchParams }: Props) {
                 anilistTotal={total}
                 shown={anime?.media.length ?? 0}
                 hasNext={hasNext}
-                // MangaBaka's count includes titles AniList lists too, so it only stands for searches without tag / country / score filters.
-                browse={externalSearch && !browse.yearFrom && !browse.yearTo && !browse.tags?.length && !browse.country && !browse.minScore && !browse.maxScore ? browse : null}
+                // MangaBaka's count includes titles AniList lists too, so it only stands for searches it can count in full.
+                browse={externalSearch && !browse.yearFrom && !browse.yearTo && !bakaTerms(browse.exclude).tags.length && !browse.country && !browse.minScore && !browse.maxScore ? browse : null}
                 external={external}
               />
             </Suspense>

@@ -1,6 +1,7 @@
 import Cover from "@/components/Cover";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
+import TagCloud from "@/components/TagCloud";
 import { prettyEnum, withoutCredit } from "@/lib/anilist";
 import type { ExternalManga as Manga } from "@/lib/manga/external";
 
@@ -16,6 +17,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
     ["Author", m.authors.join(", ") || null],
     ["Source", m.sourceName],
   ];
+  const tags = m.tags.filter((t) => !m.genres.includes(t));
   // Plain text: descriptions can carry HTML or markdown links.
   const description = withoutCredit(
     (m.description ?? "")
@@ -51,6 +53,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
             </div>
           ) : null}
           {description ? <ReadMore text={description} /> : null}
+          {tags.length ? <TagCloud tags={tags} /> : null}
           <InfoLinks kind="manga" id={null} title={m.title} ids={{}} more={m.links} />
         </div>
         <aside className="facts">

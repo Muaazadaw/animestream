@@ -57,6 +57,9 @@ export type SubtitleTrack = {
 
 export type TimeRange = { start: number; end: number };
 
+/** Timeline pictures: sheets of cols × rows small pictures (w × h), one for every `every` seconds. */
+export type PreviewSheets = { urls: string[]; cols: number; rows: number; w: number; h: number; every: number };
+
 export type Stream = {
   sources: StreamSource[];
   /** For streams carrying several audio languages: the one to play ("ja" for sub, "en" for dub). */
@@ -64,8 +67,8 @@ export type Stream = {
   /** Start with subtitles off (dubs); the tracks stay available in the player. Set by the watch page. */
   captionsOff?: boolean;
   subtitles?: SubtitleTrack[];
-  /** A WebVTT file of timeline preview pictures (sprite sheet), when the source has one. */
-  thumbnails?: string;
+  /** Pictures for the timeline's preview box, when the source has them. */
+  thumbnails?: PreviewSheets;
   intro?: TimeRange;
   outro?: TimeRange;
 };

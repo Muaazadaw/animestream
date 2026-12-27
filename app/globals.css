@@ -1814,7 +1814,8 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 
 /* Its own layer above the results: the dimmed (opacity) loading state would otherwise put the open menus under the cards. */
 .sfilters { position: relative; z-index: 5; display: flex; flex-direction: column; gap: 10px; transition: opacity 0.2s; }
-.sfilters.is-pending { opacity: 0.6; }
+/* Not while a menu is open: it would turn see-through over the results at every pick. */
+.sfilters.is-pending:not(:has(.fsel.is-open)) { opacity: 0.6; }
 .sfilters__row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)) auto; gap: 10px; }
 .sfilters__row:nth-child(2) { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
 @media (max-width: 1000px) { .sfilters__row, .sfilters__row:nth-child(2) { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -2109,6 +2110,17 @@ html:has(.pask[open]) { overflow: hidden; }
 .mchips__score { color: #ffd166; }
 .btn--icon { padding: 10px; width: 42px; height: 42px; }
 .readmore .detail__desc.is-clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+/* Tags under the description: --rows is the closed height (two rows), --full what they all need. */
+.mtags { display: grid; justify-items: start; gap: 8px; max-width: 720px; }
+.mtags__label { font-size: 13px; font-weight: 600; color: var(--muted); }
+.mtags__list {
+  --rows: 68px; width: 100%; max-height: var(--rows); margin: 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 8px;
+  overflow: hidden; scrollbar-width: thin; scrollbar-gutter: stable; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; transition: max-height 0.38s var(--ease);
+}
+.mtags.is-open .mtags__list { max-height: min(var(--full), 244px); overflow-y: auto; }
+.mtags__list li { height: 30px; padding: 0 12px; display: inline-flex; align-items: center; border-radius: 999px; background: rgba(255, 255, 255, 0.07); color: #d6d6e2; font-size: 13px; white-space: nowrap; }
+.mtags__more { height: 30px; padding: 0 14px; border: 1px solid var(--line); border-radius: 999px; background: none; color: var(--text); font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.mtags__more:hover { border-color: color-mix(in srgb, var(--accent) 60%, transparent); background: rgba(255, 255, 255, 0.05); }
 .readmore__btn { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; cursor: pointer; font-size: 14px; }
 .chapters { margin: 36px 0; }
 .chapters__head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin-bottom: 14px; }
@@ -3012,6 +3024,10 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .status__dot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 .status__dot.is-up { background: #22c58b; }
 .status__dot.is-down { background: #f45b69; }
+.status__proxy { padding: 0 16px 14px 36px; }
+.status__bar { height: 6px; border-radius: 99px; background: var(--bg-3); overflow: hidden; }
+.status__bar span { display: block; height: 100%; border-radius: inherit; background: #22c58b; }
+.status__proxy p { margin: 8px 0 0; font-size: 12px; }
 
 /* Reader on phones: the title gets the whole top row, the tools become a bar along the bottom
    with the chapter pill just above it, and the zoom box goes (pinch to zoom; also in Settings). */
@@ -3123,6 +3139,30 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   background: rgba(22, 20, 28, 0.98); border: 1px solid var(--line); box-shadow: 0 14px 34px rgba(0, 0, 0, 0.55);
   font-family: var(--font-controls), system-ui, sans-serif; scrollbar-width: thin; animation: pcover-in 0.12s ease-out;
 }
+/* Manga's genres and themes: a wide panel under the whole filter bar, not under its own narrow button. */
+.fsel--wide { position: static; }
+.fsel__pop.gpick { top: auto; margin-top: 6px; width: min(100%, 760px); padding: 0; overflow: hidden; transform-origin: 80px 0; animation: menu-in 0.18s var(--ease); }
+.gpick__head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+.gpick__title { font-size: 12px; font-weight: 600; color: var(--muted); }
+.gpick__head .sidetabs { width: 128px; margin: 0; }
+.gpick__head .sidetabs button { height: 28px; }
+.gpick__hint { font-size: 12px; color: var(--muted); }
+.gpick__clear { margin-left: auto; border: 0; background: none; padding: 4px 0; color: var(--accent); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.gpick__body { max-height: min(60vh, 520px); padding: 14px 16px 16px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: rgba(255, 255, 255, 0.22) transparent; }
+.gpick__grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 2px 8px; margin: 6px -8px 16px; }
+.gpick__grid:last-child { margin-bottom: 0; }
+.gpick__opt { display: flex; align-items: center; gap: 9px; min-width: 0; min-height: 34px; padding: 6px 8px; border: 0; border-radius: 7px; background: none; color: #c9c9d6; font: inherit; font-size: 13px; text-align: left; cursor: pointer; }
+.gpick__opt i { flex: none; display: grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; border: 1.5px solid rgba(255, 255, 255, 0.24); color: #fff; transition: background-color 0.15s, border-color 0.15s; }
+.gpick__opt.is-included { color: var(--text); font-weight: 600; }
+.gpick__opt.is-included i { background: var(--accent); border-color: var(--accent); }
+.gpick__opt.is-excluded { color: var(--muted); }
+.gpick__opt.is-excluded span { text-decoration: line-through; }
+.gpick__opt.is-excluded i { border-color: #ff8a80; color: #ff8a80; }
+.gpick__opt:disabled { opacity: 0.4; cursor: default; }
+/* Phones: it ends above the bottom bar. */
+@media (max-width: 760px) { .gpick__body { max-height: 44vh; } }
+@media (hover: hover) { .gpick__body { overscroll-behavior: contain; } .gpick__opt:not(:disabled):hover { background: rgba(255, 255, 255, 0.05); } }
+
 .dd__group { padding: 8px 8px 4px; font-size: 11px; font-weight: 600; color: var(--muted); }
 .dd__opt {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 7px 8px; border: 0; border-radius: 6px;
@@ -3156,7 +3196,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .rfield__note { align-self: flex-end; padding-bottom: 14px; }
 
 /* Search filters as one labelled grid: every field has its name above it, six to a row. */
-.sfgrid { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; align-items: end; }
+.sfgrid { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px 12px; align-items: end; }
+.ffield--genres { grid-column: span 2; }
 @media (max-width: 1000px) { .sfgrid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .sfgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* The part that folds away (.is-auto: nobody chose, so open on computers and closed on phones). */
@@ -3308,6 +3349,9 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .search-page .pcard { gap: 0; }
 .search-page .pcard .pcard__title { margin-top: 12px; min-height: 0; }
 .search-page .pcard .chips { margin-top: 4px; }
+/* A loading card's two lines, as tall as a real card's title and facts. */
+.pcard__line { width: 82%; margin-top: 13px; }
+.pcard__line + .pcard__line { width: 50%; height: 11px; margin-top: 9px; }
 
 /* iPhone and iPad Safari. */
 /* Safari zooms the page when a field under 16px is focused: phones get 16px fields. */
@@ -3812,9 +3856,9 @@ html[data-search-pending] .search-page__bar::after {
 @keyframes handoff-in { from { opacity: 0; transform: translateY(4px); } }
 
 @media (prefers-reduced-motion: reduce) {
-  .glide[data-glide]::before, .sidetabs::before, .switch span::after, .hold, .hold::before, .lheart__level, .magnetic > *, .topbar .search, .reader__dock::before,
+  .mtags__list, .glide[data-glide]::before, .sidetabs::before, .switch span::after, .hold, .hold::before, .lheart__level, .magnetic > *, .topbar .search, .reader__dock::before,
   .reader__progress, .reader__rail button { transition: none !important; }
-  .reader__strip > :is(img, figure).is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
+  .reader__strip > :is(img, figure).is-loaded, .rpanel, .menu__pop, .acct__pop, .dd__pop, .gpick, .lheart, .lheart__wave, .topbar .search.is-open, .handoff, .btn--wait::after,
   .lsync__btn.is-busy svg, .reader__scrub { animation: none !important; }
   .switch input:active + span::after, .rcheck:active .switch span::after, .whist__row:active .switch span::after { scale: none; }
 }

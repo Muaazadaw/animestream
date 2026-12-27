@@ -9,6 +9,7 @@ import Countdown from "@/components/Countdown";
 import EpisodeStrip from "@/components/EpisodeStrip";
 import Row from "@/components/Row";
 import Trailer from "@/components/Trailer";
+import { oneHarem } from "@/lib/search-genres";
 import ListStatusButton from "@/components/ListStatusButton";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
 import { ReadMore } from "@/components/MangaDetail";
@@ -61,11 +62,11 @@ function AboutCard({ m, extra = {} }: { m: MediaDetail; extra?: AboutExtra }) {
     ["Popularity", m.popularity ? `${m.popularity.toLocaleString("en-US")} users` : null],
     ["Studios", studios.length ? studios.join(", ") : null],
   ];
-  const themes = (m.tags ?? [])
+  const tagNames = (m.tags ?? [])
     .filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler)
     .sort((x, y) => (y.rank ?? 0) - (x.rank ?? 0))
-    .slice(0, 8)
-    .map((t) => t.name);
+    .map((t) => oneHarem(t.name));
+  const themes = [...new Set(tagNames)].slice(0, 8);
   return (
     <div className="dabout__card about">
       <dl className="about__rows">
