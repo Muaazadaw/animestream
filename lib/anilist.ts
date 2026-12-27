@@ -674,7 +674,7 @@ export function prettyEnum(v: string | null | undefined): string {
   return v
     .toLowerCase()
     .split("_")
-    .map((w) => w[0].toUpperCase() + w.slice(1))
+    .map((w) => (w === "tv" ? "TV" : w[0].toUpperCase() + w.slice(1)))
     .join(" ");
 }
 

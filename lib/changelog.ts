@@ -5,6 +5,14 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
   {
     date: "2026-12-27",
     items: [
+      "Some manga were missing chapters because a source lists them under another name. More of those are found now, like Rise of the Supreme Villain: up to chapter 306 instead of 109.",
+      "The tags on a manga page have a slim scrollbar and soft edges, and no scrollbar at all when they nearly fit.",
+      "A tidier look: round buttons at the top, pink text that's easier to read, and covers that move less when you point at them.",
+    ],
+  },
+  {
+    date: "2026-12-27",
+    items: [
       "Move along the timeline and you see a small picture of that moment. One hard-sub server has them for now, for every episode.",
       "Manga pages show tags, like Character Growth or Full Color. You see two rows, and Show all opens the rest in a small box.",
       "Manga search has a new genre picker with genres and themes. Click once to include one, again to leave it out, and choose if a title needs all of them (And) or just one (Or).",

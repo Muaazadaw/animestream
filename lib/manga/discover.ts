@@ -72,7 +72,7 @@ async function list(
 
 type Loader = (title: MediaTitle) => Promise<Chapter[]>;
 
-/** The sources that can be asked under a different one of the manga's names. (Atsumaru's search knows a manga's other names itself, and each question costs money.) */
+/** The sources that can be asked under a different one of the manga's names. (Atsumaru tries them itself, and only when it has to: each question costs money.) */
 const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
   asura: getAsuraChapters,
   mangakatana: getMangaKatanaChapters,
@@ -156,7 +156,8 @@ export async function discoverChapters(id: number, full = false, newest = false)
   // MangaDex's id lookup runs alongside the other sources instead of in front of them.
   const mdId = findMangaDexId(m.id, m.title);
   const mdIdJob = raceTimeout(mdId, budget, "mangadex id");
-  const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null);
+  const alts = [...new Set((m.synonyms ?? []).map((n) => n.trim()).filter((n) => n.length >= 4))].slice(0, 3);
+  const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null, newest ? [] : alts);
 
   const jobs: [MangaSourceId, Promise<Chapter[] | null>][] = [
     ["mangadex", mdIdJob.then((mdId) => (mdId ? list("mangadex", id, () => getChapters(mdId), budget) : null))],
@@ -196,7 +197,6 @@ export async function discoverChapters(id: number, full = false, newest = false)
   // didn't recognise the title (sites list a manga under another of its names). Ask it again under
   // the manga's other names, so one site's short list doesn't leave a hundred-chapter hole. Only
   // the follow-up does this: it would otherwise hold the first answer back by seconds.
-  const alts = [...new Set((m.synonyms ?? []).map((n) => n.trim()).filter((n) => n.length >= 4))].slice(0, 3);
   const best = Math.max(0, ...Object.values(found).map((l) => l?.length ?? 0));
   if (full && alts.length && best >= 20) {
     await Promise.all(

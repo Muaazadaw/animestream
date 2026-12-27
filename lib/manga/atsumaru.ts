@@ -106,13 +106,20 @@ function findManga(title: MediaTitle, year: number | null, novel = false): Promi
   return kept(`id:${novel ? "an" : "at"}:${year}:${names.join("|").slice(0, 300)}`, 30 * DAY, () => lookUp(title, year, novel), null);
 }
 
-async function lookUp(title: MediaTitle, year: number | null, novel: boolean): Promise<string | null> {
+/** The Atsumaru id of a manga listed only under another of its names ("Arch Villain" for Rise of the Supreme Villain). */
+function findByOtherName(name: string, year: number | null): Promise<string | null> {
+  return kept(`id:at-other:${year}:${norm(name).slice(0, 200)}`, 30 * DAY, () => lookUp({ english: name, romaji: null, native: null, userPreferred: name }, year, false, true), null);
+}
+
+/** `sameYearOnly`: for vaguer names, a result that started in another year is another manga. */
+async function lookUp(title: MediaTitle, year: number | null, novel: boolean, sameYearOnly = false): Promise<string | null> {
   const wanted = new Set([title.english, title.romaji, title.native].filter(Boolean).map((t) => norm(t!)));
   for (const t of new Set([title.english, title.romaji].filter(Boolean) as string[])) {
     const found = await search<AtDoc>(`q=${encodeURIComponent(t)}&${BY_NAME}&per_page=20`, "id,title,englishTitle,otherNames,type,medium,chapterCount,releaseYear,year");
     // "Other" entries are fan works (doujinshi).
     const hits = found
       .filter((d) => !!d.id && d.type !== "Other" && (d.medium === "Novel") === novel)
+      .filter((d) => !sameYearOnly || !year || Math.abs((d.releaseYear ?? d.year ?? year) - year) <= 1)
       .filter((d) => [d.title, d.englishTitle, ...(d.otherNames ?? [])].some((n) => n && wanted.has(norm(n))));
     const sameYear = hits.filter((d) => year && (d.releaseYear ?? d.year) === year);
     const pool = sameYear.length ? sameYear : hits;
@@ -124,9 +131,10 @@ async function lookUp(title: MediaTitle, year: number | null, novel: boolean): P
   return null;
 }
 
-/** Chapters Atsumaru has for an AniList manga, oldest first, one per chapter number. */
-export async function getChapters(title: MediaTitle, year: number | null): Promise<Chapter[]> {
-  const id = await findManga(title, year);
+/** Chapters Atsumaru has for an AniList manga, oldest first, one per chapter number. `others` are tried one by one when its main names find nothing. */
+export async function getChapters(title: MediaTitle, year: number | null, others: string[] = []): Promise<Chapter[]> {
+  let id = await findManga(title, year);
+  for (const name of others) id ??= await findByOtherName(name, year);
   return id ? chapterList(id, "at") : [];
 }
 

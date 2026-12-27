@@ -14,7 +14,7 @@ import { catalogInfo, englishTitle } from "@/lib/manga/catalogs";
 import { discoverChapters } from "@/lib/manga/discover";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
 import { findMangaDexId } from "@/lib/manga/mangadex";
-import { oneHarem } from "@/lib/search-genres";
+import { crudeTag, oneHarem } from "@/lib/search-genres";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
 import BusyRetry from "@/components/BusyRetry";
 import ExternalManga from "./ExternalManga";
@@ -74,7 +74,7 @@ async function MangaMoreLinks({ m, title }: { m: MediaDetail; title: string }) {
 /** MangaBaka's tags say the most about a title; AniList's stand in when it doesn't answer or know the title. */
 async function MangaTags({ m }: { m: MediaDetail }) {
   const found = (await mangaSites(m)).tags;
-  const own = (m.tags ?? []).filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler).map((t) => oneHarem(t.name));
+  const own = (m.tags ?? []).filter((t) => !t.isMediaSpoiler && !t.isGeneralSpoiler && !crudeTag(t.name)).map((t) => oneHarem(t.name));
   const tags = [...new Set(found?.length ? found : own)].filter((t) => !m.genres.includes(t));
   return tags.length ? <TagCloud tags={tags} /> : null;
 }

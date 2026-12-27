@@ -28,6 +28,9 @@ const TAGS: Record<string, string[]> = {
 /** The female, the male and the mixed harem are one here. */
 export const oneHarem = (tag: string) => (/ harem$/i.test(tag) ? "Harem" : tag);
 
+/** Tags about sexual violence and the like, which the databases call safe: not shown on a title's page. */
+export const crudeTag = (tag: string) => /\b(rap(e|ed|ist|ists)|sexual|molest\w*|incest\w*|pa?edo\w*|loli\w*|shota\w*|sex|slaves?|prostitut\w*)\b/i.test(tag);
+
 /** "Match any" asks AniList once per pick, and each one counts towards its 30 a minute: this many picks at most. */
 export const OR_LIMIT = 6;
 

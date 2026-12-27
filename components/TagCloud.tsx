@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 export default function TagCloud({ tags }: { tags: string[] }) {
   const box = useRef<HTMLUListElement>(null);
   const [open, setOpen] = useState(false);
-  // Whether there is more than the two rows, and how tall all of it is, so the box glides to exactly that.
+  // Whether there is more than the two rows, and how tall all of it is, so the box glides to exactly that. Only a
+  // really long list gets a scrollbar: one for the last few pixels is just in the way.
   const [more, setMore] = useState(tags.length > 8);
   const [full, setFull] = useState(0);
   useEffect(() => {
@@ -20,10 +21,16 @@ export default function TagCloud({ tags }: { tags: string[] }) {
     return () => ro.disconnect();
   }, []);
 
+  // How far there is still to scroll each way decides how much that edge fades.
+  const fade = ({ currentTarget: el }: React.UIEvent<HTMLUListElement>) => {
+    el.style.setProperty("--fade-t", `${Math.min(28, el.scrollTop)}px`);
+    el.style.setProperty("--fade-b", `${Math.min(28, el.scrollHeight - el.clientHeight - el.scrollTop)}px`);
+  };
+
   return (
     <div className={`mtags ${open ? "is-open" : ""}`}>
       <span className="mtags__label">Tags</span>
-      <ul ref={box} className="mtags__list" style={{ "--full": `${full}px` } as React.CSSProperties} tabIndex={open ? 0 : undefined} aria-label="Tags">
+      <ul ref={box} className="mtags__list" style={{ "--full": `${full}px`, "--open": `${full > 300 ? 244 : full}px` } as React.CSSProperties} tabIndex={open ? 0 : undefined} aria-label="Tags" onScroll={fade}>
         {tags.map((t) => (
           <li key={t}>{t}</li>
         ))}

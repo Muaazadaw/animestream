@@ -3,7 +3,7 @@
 // MangaDex. Used for titles that aren't on AniList (their details) and for the link icons on
 // every manga page. Server only.
 
-import { oneHarem } from "../search-genres";
+import { crudeTag, oneHarem } from "../search-genres";
 import { norm } from "./text";
 
 const HEADERS = { "User-Agent": "Mayoi/1.0 (+https://mayoi.co)", Accept: "application/json" };
@@ -202,7 +202,7 @@ const WEIGHTS = ["defining", "core", "recurrent", "incidental", "unweighted"];
 /** A title's tags, the ones it is most about first. No spoilers, and nothing explicit. */
 function bakaTags(b: Baka | null): string[] {
   const names = (b?.tags_v2 ?? [])
-    .filter((t) => !t.is_genre && !t.is_spoiler && SAFE_RATINGS.has(t.content_rating ?? "safe"))
+    .filter((t) => !t.is_genre && !t.is_spoiler && SAFE_RATINGS.has(t.content_rating ?? "safe") && !crudeTag(t.name))
     .sort((x, y) => WEIGHTS.indexOf(x.weight ?? "unweighted") - WEIGHTS.indexOf(y.weight ?? "unweighted"))
     .map((t) => oneHarem(t.name));
   return [...new Set(names)].slice(0, 40);

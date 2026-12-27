@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { ADULT_GENRE, bakaTerms, genreQuestions, MANGA_GENRES, MANGA_THEMES, OR_LIMIT } from "../lib/search-genres.ts";
+import { ADULT_GENRE, bakaTerms, crudeTag, genreQuestions, MANGA_GENRES, MANGA_THEMES, OR_LIMIT } from "../lib/search-genres.ts";
 
 test("all of them: one question, a genre and a tag each in their own list", () => {
   assert.deepEqual(genreQuestions({ genres: ["Action", "Isekai", ADULT_GENRE] }).any, [{ genres: ["Action"], tags: ["Isekai"] }]);
@@ -22,6 +22,10 @@ test("any of them: one question per pick, up to the limit", () => {
 
 test("excluded ones go with every question", () => {
   assert.deepEqual(genreQuestions({ exclude: ["Horror", "School Life"] }).not, { genres: ["Horror"], tags: ["School"] });
+});
+
+test("tags about sexual violence are left out, ordinary ones stay", () => {
+  assert.deepEqual(["Rapist Protagonist", "Sexual Abuse", "Rape", "Therapist", "Grapes", "Heterosexual", "Harem", "Big Breasts"].filter(crudeTag), ["Rapist Protagonist", "Sexual Abuse", "Rape"]);
 });
 
 test("the second database gets its own names", () => {
