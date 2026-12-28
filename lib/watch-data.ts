@@ -34,7 +34,7 @@ export type WatchData = {
   related: SideMedia[];
   recommendations: SideMedia[];
   providers: WireProvider[];
-  /** True when some servers are still answering: the page asks again shortly to add them. */
+  /** True when some servers, or the episode names and stills, are still on their way: the page asks again shortly to add them. */
   partial: boolean;
   meta: Record<number, EpisodeMeta>;
   art: { backdrop: string | null; logo: string | null };
@@ -147,17 +147,20 @@ export async function getWatchData(id: number): Promise<WatchData | null> {
     related,
     recommendations,
     providers: toWire(batch?.providers ?? []),
-    partial: !batch?.complete,
+    partial: !batch?.complete || !meta,
     meta: meta ?? {},
     art: art ?? { backdrop: m.bannerImage ?? m.coverImage.extraLarge ?? null, logo: null },
     seasons: seasonList(m, chain ?? []),
   };
 }
 
-/** Just the servers, for the page's quiet second look after it has started playing. */
-export async function getWatchServers(id: number): Promise<{ providers: WireProvider[]; partial: boolean } | null> {
+/** Just the servers, for the page's quiet second look after it has started playing, plus the episode names and stills if it has none yet. */
+export async function getWatchServers(id: number, withMeta = false): Promise<{ providers: WireProvider[]; partial: boolean; meta?: Record<number, EpisodeMeta> } | null> {
   const m = await withTimeout(getAnime(id), 7000, "watch anime");
   if (!m) return null;
-  const batch = await raceTimeout(episodesWithin(toAnimeRef(m), LISTS_BUDGET_MS), LISTS_MS, "episode lists");
-  return { providers: toWire(batch?.providers ?? []), partial: !batch?.complete };
+  const [batch, meta] = await Promise.all([
+    raceTimeout(episodesWithin(toAnimeRef(m), LISTS_BUDGET_MS), LISTS_MS, "episode lists"),
+    withMeta ? raceTimeout(getEpisodeMeta(m), LISTS_MS, "episode details") : null,
+  ]);
+  return { providers: toWire(batch?.providers ?? []), partial: !batch?.complete, ...(meta ? { meta } : {}) };
 }

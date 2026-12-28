@@ -77,13 +77,14 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
             continue;
           }
           setData(result.data);
-          // Some servers were still answering: add them without touching playback.
+          // Some servers (or the episode names and stills) were still on their way: add them without touching playback.
           if (result.data.partial) {
+            const bare = !Object.keys(result.data.meta).length;
             followUp = setTimeout(async () => {
-              const more = await loadWatchServers(id);
+              const more = await loadWatchServers(id, bare);
               if (!alive) return;
               // Asked once: after this nothing more is coming, so `partial` is over either way.
-              setData((cur) => (cur ? mergeProviders(cur, more.ok ? more.providers : []) : cur));
+              setData((cur) => (cur ? { ...mergeProviders(cur, more.ok ? more.providers : []), meta: (more.ok && more.meta) || cur.meta } : cur));
             }, 3200);
           }
           return;

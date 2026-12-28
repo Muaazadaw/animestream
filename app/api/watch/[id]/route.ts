@@ -6,7 +6,8 @@ import { getWatchData, getWatchServers } from "@/lib/watch-data";
 // source can never hold the whole page behind a spinner.
 //
 // ?servers=1 → just the server lists, for the quiet second look once the player
-// has started (a few kilobytes instead of the whole episode catalogue).
+// has started (a few kilobytes instead of the whole episode catalogue). &meta=1 adds the episode
+// names and stills, for a page that was shown before they had arrived.
 
 // Coming back to the same episode in the next couple of minutes paints immediately, but a
 // freshly aired episode still appears. An answer that is still missing servers is not cached:
@@ -20,11 +21,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!Number.isInteger(id) || id <= 0) {
     return NextResponse.json({ error: "Bad anime id." }, { status: 400 });
   }
-  const serversOnly = new URL(req.url).searchParams.has("servers");
+  const asked = new URL(req.url).searchParams;
+  const serversOnly = asked.has("servers");
 
   try {
     if (serversOnly) {
-      const data = await getWatchServers(id);
+      const data = await getWatchServers(id, asked.has("meta"));
       if (!data) return NextResponse.json({ error: "Not on AniList." }, { status: 404 });
       return NextResponse.json(data, { headers: headers(!data.partial) });
     }

@@ -7,7 +7,7 @@
 import type { WatchData, WireProvider } from "./watch-data";
 
 export type WatchResult = { ok: true; data: WatchData } | { ok: false; missing?: boolean; busy?: boolean };
-export type ServersResult = { ok: true; providers: WireProvider[]; partial: boolean } | { ok: false; busy?: boolean };
+export type ServersResult = { ok: true; providers: WireProvider[]; partial: boolean; meta?: WatchData["meta"] } | { ok: false; busy?: boolean };
 
 type Entry = { at: number; promise: Promise<WatchResult> };
 
@@ -43,17 +43,17 @@ export function loadWatchData(id: number, force = false): Promise<WatchResult> {
   return entry.promise;
 }
 
-/** Just the servers that were still answering (a few KB), for a later look. */
-export function loadWatchServers(id: number): Promise<ServersResult> {
-  return fetch(`/api/watch/${id}?servers=1`, {
+/** Just the servers that were still answering (a few KB), for a later look; with the episode names and stills when `meta` is set. */
+export function loadWatchServers(id: number, meta = false): Promise<ServersResult> {
+  return fetch(`/api/watch/${id}?servers=1${meta ? "&meta=1" : ""}`, {
     cache: "no-store",
     headers: { Accept: "application/json" },
     signal: AbortSignal.timeout(12_000),
   })
     .then(async (res): Promise<ServersResult> => {
       if (!res.ok) return { ok: false, busy: true };
-      const data = (await res.json()) as { providers: WireProvider[]; partial: boolean };
-      return { ok: true, providers: data.providers ?? [], partial: !!data.partial };
+      const data = (await res.json()) as { providers: WireProvider[]; partial: boolean; meta?: WatchData["meta"] };
+      return { ok: true, providers: data.providers ?? [], partial: !!data.partial, meta: data.meta };
     })
     .catch((): ServersResult => ({ ok: false, busy: true }));
 }
