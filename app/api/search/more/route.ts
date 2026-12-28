@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { searchAnime, type MediaCard } from "@/lib/anilist";
 import { browseExternal, type ExternalHit } from "@/lib/manga/external";
-import { browseOf, externalEnabled, requestParams, type Sp } from "@/lib/search-params";
+import { browseOf, externalEnabled, namesOf, requestParams, type Sp } from "@/lib/search-params";
 import { withTimeout } from "@/lib/timeout";
 
 // GET /api/search/more?<the search's filters>&page=<n> (AniList) or &ext=<n> (other sources, after AniList) → { media, hits, hasNext }
@@ -18,13 +18,12 @@ export async function GET(req: Request) {
   const ext = Number(sp.ext) || 0;
   if (ext) {
     if (!externalEnabled(sp)) return NextResponse.json({ media: [], hits: [], hasNext: false });
-    const found = await browseExternal(browseOf(sp, Math.min(200, ext)), new Set()).catch(() => null);
-    // ?done=<n>: AniList's pages are all shown, and the rated titles of the first n pages of these already sat among
-    // them. What is left of those pages is the unrated ones; past them everything is new, rated ones first.
-    const done = Number(sp.done) || 0;
-    const hits = found?.hits ?? [];
-    const rest = ext <= done ? hits.filter((h) => !h.score) : [...hits.filter((h) => h.score), ...hits.filter((h) => !h.score)];
-    return NextResponse.json({ media: [], hits: rest, hasNext: !!found?.hasNext, ext: true }, { headers: { "Cache-Control": "private, max-age=120" } });
+    // AniList's first page is kept from when it was shown, so its titles can be left out of the sites' own.
+    const shown = ext === 1 ? await withTimeout(searchAnime(requestParams(sp, 1)), 2_000, "search names").catch(() => null) : null;
+    const found = await browseExternal(browseOf(sp, Math.min(200, ext)), namesOf(shown?.media ?? [])).catch(() => null);
+    // Rated ones first. Some may already sit among AniList's results: the client leaves out what it has shown.
+    const hits = [...(found?.hits ?? [])].sort((a, b) => +!a.score - +!b.score);
+    return NextResponse.json({ media: [], hits, hasNext: !!found?.hasNext, ext: true }, { headers: { "Cache-Control": "private, max-age=120" } });
   }
   const page = Math.min(200, Math.max(2, Number(sp.page) || 2));
   try {

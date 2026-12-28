@@ -1,8 +1,9 @@
 // The search page's URL filters as AniList / external-source requests, shared by the page (first page)
 // and /api/search/more (the pages that load as you scroll). Server only.
 
-import type { SearchParams } from "./anilist";
+import type { MediaCard, SearchParams } from "./anilist";
 import { BAKA_COUNTRY, BAKA_TYPE, type Browse } from "./manga/external";
+import { nameKey } from "./manga/text";
 import { ADULT_GENRE } from "./search-genres";
 
 export type Sp = Record<string, string | undefined>;
@@ -47,6 +48,10 @@ export function requestParams(sp: Sp, page: number): SearchParams {
     page,
   };
 }
+
+/** Every name of AniList's results, for leaving the same titles out of the other sources' (see searchExternal). */
+export const namesOf = (media: MediaCard[]) =>
+  new Set(media.flatMap((m) => [m.title.english, m.title.romaji, m.title.native].flatMap((t) => (t ? nameKey(t, m.format === "NOVEL") : []))));
 
 /** The same search for MangaBaka and the manga sites. */
 export function browseOf(sp: Sp, page: number): Browse {

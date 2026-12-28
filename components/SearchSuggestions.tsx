@@ -3,14 +3,18 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { browserSuggestions } from "@/lib/anilist-browser";
-import { formatLabel, prettyEnum, type QuickHit } from "@/lib/anilist";
+import { formatLabel, prettyEnum } from "@/lib/anilist";
+import type { Suggestion } from "@/lib/manga/external";
+import { nameKey } from "@/lib/manga/text";
 import Cover from "./Cover";
 
 // Results by type and search text, so typing back over a word doesn't ask again.
-const cache = new Map<string, QuickHit[]>();
+const cache = new Map<string, Suggestion[]>();
+/** Rows in the list. */
+const ROWS = 8;
 
 /** The details line: "TV · 2008 · 13 ep · ★ 8.0 · Finished" (chapters for manga). */
-function meta(h: QuickHit) {
+function meta(h: Suggestion) {
   const manga = h.type === "MANGA";
   const count = manga ? h.chapters : h.episodes;
   return [
@@ -29,7 +33,7 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
   const term = q.trim().toLowerCase();
   const type = manga ? "manga" : "anime";
   const key = `${type}:${term}`;
-  const [hits, setHits] = useState<QuickHit[] | null>(null);
+  const [hits, setHits] = useState<Suggestion[] | null>(null);
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -42,39 +46,41 @@ export default function SearchSuggestions({ q, manga, onPick }: { q: string; man
     const ctrl = new AbortController();
     let cancelled = false;
     const t = setTimeout(async () => {
+      const ask = async (more: Record<string, string>) => {
+        const r = await fetch(`/api/search?${new URLSearchParams({ q: term, ...more })}`, { signal: ctrl.signal });
+        if (!r.ok) throw new Error(String(r.status));
+        return ((await r.json()) as { results?: Suggestion[] }).results ?? [];
+      };
       // Ask AniList from this browser first: each visitor has their own allowance, while the
       // server's one proxy IP is shared by everyone and often busy. The site's API is the
       // fallback for networks that can't reach AniList directly (and can answer from cache).
-      try {
-        const results = await browserSuggestions(term, type);
+      const own = await browserSuggestions(term, type)
+        .catch(() => ask({ type }))
+        .catch(() => null);
+      if (cancelled) return;
+      let found: Suggestion[] = own ?? [];
+      let whole = !!own;
+      // Room left: AniList doesn't have every manga, so the other sources fill it up a moment later.
+      if (manga && found.length < ROWS) {
+        if (found.length) setHits(found);
+        const other = await ask({ other: "1" }).catch(() => null);
         if (cancelled) return;
-        cache.set(key, results);
-        setHits(results);
-        return;
-      } catch {
-        // Carries on to the server below.
+        whole &&= !!other;
+        const name = (h: Suggestion) => nameKey(h.title, h.format === "NOVEL");
+        const shown = new Set(found.flatMap((h) => [h.id, name(h)]));
+        found = [...found, ...(other ?? []).filter((h) => !shown.has(h.id) && !shown.has(name(h)))].slice(0, ROWS);
       }
-      try {
-        const r = await fetch(`/api/search?${new URLSearchParams({ q: term, type })}`, { signal: ctrl.signal });
-        const d = (await r.json()) as { results?: QuickHit[] };
-        if (cancelled) return;
-        // A failed search (e.g. AniList busy) isn't "nothing found", and isn't remembered.
-        if (!r.ok) return (setFailed(true), setHits([]));
-        cache.set(key, d.results ?? []);
-        setHits(d.results ?? []);
-      } catch (e) {
-        if (!cancelled && (e as Error).name !== "AbortError") {
-          setFailed(true);
-          setHits([]);
-        }
-      }
+      // A failed search (e.g. AniList busy) isn't "nothing found", and isn't remembered.
+      if (whole) cache.set(key, found);
+      setFailed(!whole);
+      setHits(found);
     }, 300);
     return () => {
       cancelled = true;
       clearTimeout(t);
       ctrl.abort();
     };
-  }, [term, type, key]);
+  }, [term, type, key, manga]);
 
   if (term.length < 2 || !hits) return null;
 

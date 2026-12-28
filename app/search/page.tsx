@@ -8,7 +8,7 @@ import SearchFilters from "@/components/SearchFilters";
 import SearchResultsLive from "@/components/SearchResultsLive";
 import SearchMore from "@/components/SearchMore";
 import { browseExternal, browseTotal, type Browse, type ExternalHit } from "@/lib/manga/external";
-import { browseOf, externalEnabled, requestParams as buildParams } from "@/lib/search-params";
+import { browseOf, externalEnabled, namesOf, requestParams as buildParams } from "@/lib/search-params";
 import { norm } from "@/lib/manga/text";
 import { bakaTerms } from "@/lib/search-genres";
 import { mergeRanked } from "@/lib/search-merge";
@@ -160,7 +160,6 @@ export default async function SearchPage({ searchParams }: Props) {
   // Manga searches also list titles from other sources (MangaBaka's catalogue, and the sites' own searches
   // on a first-page name search). Filters MangaBaka can't apply (see externalEnabled) turn them off.
   const externalSearch = !!(manga && !characterId && externalEnabled({ ...sp, type }));
-  const aniListNames = (anime?.media ?? []).flatMap((m) => [m.title.english, m.title.romaji, m.title.native]).filter((t): t is string => !!t);
   const hasNext = (anime ?? people)?.pageInfo.hasNextPage ?? false;
   // How many titles the search matched on AniList (the off-AniList matches below it aren't counted).
   const total = anime && "pageInfo" in anime ? (anime.pageInfo as { total?: number }).total ?? 0 : 0;
@@ -171,15 +170,14 @@ export default async function SearchPage({ searchParams }: Props) {
   const moreQuery = new URLSearchParams(Object.entries({ ...sp, type }).filter(([k, v]) => v && k !== "page" && k !== "character") as [string, string][]).toString();
   // Other sources' titles: the rated ones sit among AniList's by score, the unrated ones follow once AniList's
   // results have run out (here, on the first page, when that's already so).
-  const external = externalSearch && !failed ? browseExternal(browse, new Set(aniListNames.map(norm))).catch(() => null) : null;
+  const external = externalSearch && !failed ? browseExternal(browse, namesOf(anime?.media ?? [])).catch(() => null) : null;
   const first = external ? await raceTimeout(external, 4000, "other sources").catch(() => null) : null;
   const sort = sp.sort || (sp.q ? "" : "POPULARITY_DESC");
-  const items = mergeRanked(
-    anime?.media ?? [],
-    first?.hits.filter((h) => h.score) ?? [],
-    sort,
-  );
-  const unrated = !hasNext ? (first?.hits.filter((h) => !h.score) ?? []) : [];
+  // AniList answers a name of everyday words with pages of look-alikes: a title called exactly that goes before them.
+  const exact = hasNext && sp.q && !sp.sort ? (first?.hits.filter((h) => norm(h.title) === norm(sp.q!)) ?? []) : [];
+  const others = first?.hits.filter((h) => !exact.includes(h)) ?? [];
+  const items = [...exact.map((x) => ({ x })), ...mergeRanked(anime?.media ?? [], others.filter((h) => h.score), sort)];
+  const unrated = !hasNext ? others.filter((h) => !h.score) : [];
   const offAniList = !hasNext && externalSearch;
 
   const pager = (
@@ -324,9 +322,11 @@ export default async function SearchPage({ searchParams }: Props) {
               query={moreQuery}
               params={requestParams}
               shownIds={anime!.media.map((m) => m.id)}
+              shownKeys={[...items, ...unrated.map((x) => ({ x }))].flatMap((i) => i.x?.key ?? [])}
               manga={manga}
-              hasMore={hasNext || !!first?.hasNext}
-              extStart={offAniList ? 2 : 0}
+              // The other sources took too long for the first page: it is asked for again below AniList's results.
+              hasMore={hasNext || (first ? first.hasNext : offAniList)}
+              extStart={offAniList ? (first ? 2 : 1) : 0}
               sort={sort}
               shown={items.length + unrated.length}
             />

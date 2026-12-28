@@ -20,6 +20,7 @@ export default function SearchMore({
   query,
   params,
   shownIds,
+  shownKeys = [],
   manga,
   start = 2,
   hasMore,
@@ -32,6 +33,8 @@ export default function SearchMore({
   params: SearchParams;
   /** The AniList titles already shown above, so a page that shifted (popularity moves) doesn't repeat them. */
   shownIds: number[];
+  /** The other sources' titles already shown above, likewise. */
+  shownKeys?: string[];
   manga: boolean;
   start?: number;
   hasMore: boolean;
@@ -46,13 +49,11 @@ export default function SearchMore({
   const [next, setNext] = useState(start);
   // Which page of other sources' titles comes next; 0 while AniList still has pages.
   const [ext, setExt] = useState(extStart);
-  // How many of AniList's pages were shown (their rated other-source titles are already in), for /api/search/more.
-  const [done, setDone] = useState(extStart ? extStart - 1 : 0);
   const [more, setMore] = useState(hasMore);
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
   const sentinel = useRef<HTMLSpanElement>(null);
-  const seen = useRef(new Set(shownIds.map((id) => `a${id}`)));
+  const seen = useRef(new Set([...shownIds.map((id) => `a${id}`), ...shownKeys]));
   // A page still loading when the search changes (this unmounts) is cancelled.
   const abort = useRef<AbortController>(undefined);
   useEffect(() => {
@@ -69,7 +70,7 @@ export default function SearchMore({
     setLoading(true);
     setBusy(false);
     try {
-      const res = await fetch(`/api/search/more?${query}&${ext ? `ext=${ext}&done=${done}` : `page=${next}`}`, { headers: { Accept: "application/json" }, signal: abort.current?.signal });
+      const res = await fetch(`/api/search/more?${query}&${ext ? `ext=${ext}` : `page=${next}`}`, { headers: { Accept: "application/json" }, signal: abort.current?.signal });
       let data: More;
       if (res.ok) data = (await res.json()) as More;
       else if (res.status === 503 && !ext) {
@@ -80,12 +81,12 @@ export default function SearchMore({
       } else throw new Error(String(res.status));
       // A title already shown (by an earlier page) isn't repeated.
       const media = data.media.filter((m) => !seen.current.has(`a${m.id}`) && !!seen.current.add(`a${m.id}`));
-      const hits = data.hits.filter((h) => !seen.current.has(h.key) && !!seen.current.add(h.key));
+      const hits = data.hits.filter((h) => !seen.current.has(`a${h.anilistId}`) && !seen.current.has(h.key) && !!seen.current.add(h.key));
       thin.current = media.length + hits.length < 6 ? thin.current + 1 : 0;
       if (thin.current >= 3) setStalled(true);
       setPages((p) => [...p, { media, hits, hasNext: data.hasNext }]);
       if (ext) setExt(ext + 1);
-      else if (data.anilistDone) (setExt(1), setDone(next));
+      else if (data.anilistDone) setExt(1);
       else setNext(next + 1);
       setMore(data.hasNext);
     } catch {
@@ -106,6 +107,7 @@ export default function SearchMore({
     return () => io.disconnect();
   }, [load, more, busy, stalled]);
 
+  const total = pages.reduce((n, p) => n + p.media.length + p.hits.length, shown);
   return (
     <>
       {pages.length ? (
@@ -169,11 +171,11 @@ export default function SearchMore({
           </div>
         ) : (
           // Placeholder cards where the next page will appear; the first one coming near starts loading it.
-          <CardSkeletons after={shown + pages.reduce((n, p) => n + p.media.length + p.hits.length, 0)} sentinel={sentinel} />
+          <CardSkeletons after={total} sentinel={sentinel} />
         )
-      ) : pages.length ? (
+      ) : pages.length && total ? (
         <p className="search-more__done muted">That&apos;s everything.</p>
-      ) : shown ? null : (
+      ) : total ? null : (
         <p className="empty search-page__none">Nothing matched. Try fewer filters.</p>
       )}
     </>

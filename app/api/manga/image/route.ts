@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { fromBase64, toBase64, validPictureData } from "@/lib/base64";
 import { dropCache, keepPage, keptPage, peekCache, refreshCache } from "@/lib/cache";
-import { looksLikePicture, pictureKey } from "@/lib/pictures";
+import { pictureKey, realType } from "@/lib/pictures";
 import { relayConfigured, relayed } from "@/lib/relay";
 import { isImageUrl as isAtsumaruImage, REFERER as ATSUMARU_REFERER } from "@/lib/manga/atsumaru";
 import { isMangaCover } from "@/lib/manga/cover-url";
@@ -73,8 +73,8 @@ async function fetchImage(url: string, referer: string): Promise<Fetched | null>
   // A page that declares itself too big for the cache is delivered untouched, byte for byte.
   if (!isAtsumaruImage(url) && Number(res.headers.get("content-length") ?? 0) > CACHE_BYTES) return { response: res, type };
   const bytes = new Uint8Array(await res.arrayBuffer());
-  if (!bytes.length || !looksLikePicture(bytes, type)) return null;
-  return { response: res, type, bytes };
+  const real = bytes.length ? realType(bytes, type) : null;
+  return real ? { response: res, type: real, bytes } : null;
 }
 
 /** A cached small picture, decoded for the browser. */

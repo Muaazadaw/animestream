@@ -36,6 +36,10 @@ export async function pictureKey(url: string): Promise<string> {
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+/** What a picture really is, starting from what its site calls it (MangaBuddy UK calls its WebP pages JPEG), or null when it isn't one. */
+export const realType = (bytes: Uint8Array, named: string): string | null =>
+  [named, "image/webp", "image/jpeg", "image/png", "image/gif"].find((t) => looksLikePicture(bytes, t)) ?? null;
+
 /** True for bytes that begin like the picture they claim to be (an error page must never be kept). */
 export function looksLikePicture(bytes: Uint8Array, type: string): boolean {
   if (bytes.length < 12) return type === "image/svg+xml";

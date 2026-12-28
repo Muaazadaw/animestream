@@ -109,7 +109,8 @@ export default function SearchResultsLive({ params, query, sort, manga: isManga 
     );
   }
 
-  if (!data.media.length) return <p className="empty">Nothing matched. Try fewer filters.</p>;
+  // Manga that AniList doesn't have can still come from the other sources (SearchMore asks them).
+  if (!data.media.length && !isManga) return <p className="empty">Nothing matched. Try fewer filters.</p>;
 
   const manga = params.type === "MANGA";
   return (
@@ -144,7 +145,8 @@ export default function SearchResultsLive({ params, query, sort, manga: isManga 
         params={params}
         shownIds={data.media.map((m) => m.id)}
         manga={isManga}
-        hasMore={data.hasNextPage}
+        hasMore={data.hasNextPage || isManga}
+        extStart={data.hasNextPage ? 0 : 1}
         sort={sort}
         shown={data.media.length}
       />

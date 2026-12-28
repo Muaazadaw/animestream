@@ -40,8 +40,8 @@ export function bakaRating(name: string): Promise<"safe" | "adult" | "unknown"> 
     key,
     { fresh: 14 * 86400, keep: 60 * 86400, freshFor: (r) => (r === "unknown" ? 86400 : 14 * 86400), persist: (r) => r !== "unknown" },
     async (): Promise<"safe" | "adult" | "unknown"> => {
-      if ((await searchBaka(name, 8, false).catch(() => [])).some((t) => same(t.names))) return "safe";
-      if ((await searchBaka(name, 8, true).catch(() => [])).some((t) => same(t.names))) return "adult";
+      if ((await searchBaka(name, 8, false)).some((t) => same(t.names))) return "safe";
+      if ((await searchBaka(name, 8, true)).some((t) => same(t.names))) return "adult";
       return "unknown";
     },
   ).catch(() => "unknown" as const);

@@ -18,8 +18,10 @@ import * as mangakatana from "./mangakatana";
 import * as mangapill from "./mangapill";
 import * as weebcentral from "./weebcentral";
 import type { Chapter } from "./mangadex";
-import type { SourceChapters } from "./sources";
-import { norm } from "./text";
+import type { MangaSourceId, SourceChapters } from "./sources";
+import { matchesSearch, nameKey, norm, pickByName } from "./text";
+import type { MediaTitle, QuickHit } from "../anilist";
+import type { MediaId } from "../state";
 import { ADULT_GENRE, bakaTerms } from "../search-genres";
 import { withTimeout } from "../timeout";
 
@@ -56,6 +58,8 @@ export type ExternalManga = {
 export type ExternalHit = Pick<ExternalManga, "key" | "title" | "cover" | "format" | "year" | "sourceName"> & {
   /** 0–100, when a database (MangaBaka) rates it. */
   score?: number | null;
+  /** Its AniList id, when it has one after all: the card opens that page. */
+  anilistId?: number | null;
 };
 
 // MangaBuddy's covers want its Referer, like its pages.
@@ -322,35 +326,95 @@ export async function getExternalChapters(key: string): Promise<SourceChapters> 
   // MangaBaka's and MangaBuddy's titles have no chapters of their own: every provider is asked for them by name.
   if (prefix === "mb") {
     const t = await getBaka(id);
-    return t ? namedChapters(t.title, t.names, t.year, t.mangadex) : {};
+    if (!t) return {};
+    if (t.type === "novel") return novelChapters(key, askAs(t.title, t.names).title, t.year);
+    return namedChapters(t.title, t.names, t.year, t);
   }
   if (prefix === "bd") {
     const t = await fromSource(key, prefix, id);
-    return t ? namedChapters(t.title, t.altNames, t.year, t.ids.mangadex) : {};
+    return t ? namedChapters(t.title, t.altNames, t.year, t.ids) : {};
   }
   return ownChapters(key, prefix, id);
+}
+
+/** The sources that can be asked under a different one of a title's names. (Atsumaru tries them itself, and only when it has to: each question costs money.) */
+export const NAME_SOURCES: Partial<Record<MangaSourceId, (title: MediaTitle) => Promise<Chapter[]>>> = {
+  asura: asura.getChapters,
+  mangakatana: mangakatana.getChapters,
+  mangapill: mangapill.getChapters,
+  mangabuddy1: mangabuddy1.getChapters,
+  weebcentral: weebcentral.getChapters,
+};
+
+/**
+ * Sites list a title under any of its names: the sources with no chapters, or far fewer than the best one, are asked
+ * again under its other names (all at once, then the longest list wins). What they have is added to `found`.
+ */
+export async function askOtherNames(found: SourceChapters, others: string[], ask: (source: MangaSourceId, title: MediaTitle, i: number) => Promise<Chapter[] | null>): Promise<void> {
+  const best = Math.max(0, ...Object.values(found).map((l) => l?.length ?? 0));
+  const longest = await Promise.all(
+    (Object.keys(NAME_SOURCES) as MangaSourceId[])
+      .filter((source) => (found[source]?.length ?? 0) < Math.max(1, best * 0.6))
+      .map(async (source) => {
+        const tries = await Promise.all(others.map((name, i) => ask(source, { english: name, romaji: null, native: null, userPreferred: name }, i)));
+        return [source, tries.reduce<Chapter[]>((m, l) => (l && l.length > m.length ? l : m), [])] as const;
+      }),
+  );
+  // A handful of chapters under another name is another manga ("Romantic Egoist" for Ouran), not a short list of this one.
+  const enough = 0.3 * (best || Math.max(0, ...longest.map(([, l]) => l.length)));
+  for (const [source, list] of longest) if (list.length > (found[source]?.length ?? 0) && list.length >= enough) found[source] = list;
+}
+
+/** A title's names as the sources are asked for them: like an AniList title, plus up to three more in our letters. */
+export function askAs(english: string, names: string[]): { title: MediaTitle; others: string[] } {
+  const rest = names.filter((n) => norm(n) !== norm(english));
+  const native = rest.find((n) => /[぀-ヿ㐀-鿿가-힯]/.test(n)) ?? null;
+  const latin = rest.filter((n) => n.length >= 4 && /^[\p{Script=Latin}\P{L}]+$/u.test(n));
+  return { title: { english, romaji: latin[0] ?? null, native, userPreferred: english }, others: latin.slice(1, 4) };
+}
+
+/** MangaDex's id for a title that isn't linked to it: a result going by one of its names. */
+async function mangadexIdOf(names: string[], mangaupdates?: string | null): Promise<string | null> {
+  const wanted = new Set(names.map(norm));
+  for (const q of names) {
+    const found = (await mangadex.searchTitles(q)).filter((t) => !t.anilistId && (!mangaupdates || !t.mangaUpdatesId || t.mangaUpdatesId === mangaupdates));
+    const hit = pickByName(found, wanted, (t) => t.title, (t) => t.altTitles);
+    if (hit) return hit.id;
+  }
+  return null;
 }
 
 /**
  * Chapters of a title from every provider, each found by exact title (the same way an AniList manga's
  * are), so any manga MangaBaka or MangaBuddy lists reads wherever a provider carries it.
  */
-async function namedChapters(english: string, names: string[], year: number | null, mangadexId?: string | null): Promise<SourceChapters> {
-  const others = names.filter((n) => n !== english);
-  const native = others.find((n) => /[぀-ヿ㐀-鿿가-힯]/.test(n)) ?? null;
-  const title = { english, romaji: others.find((n) => n !== native) ?? null, native, userPreferred: english };
-  const wait = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "provider").catch(() => [] as T[]);
-  const [dex, asuraL, katana, pill, buddy1, weeb, atsu] = await Promise.all([
-    mangadexId ? wait(mangadex.getChapters(mangadexId)) : [],
-    wait(asura.getChapters(title)),
-    wait(mangakatana.getChapters(title)),
-    wait(mangapill.getChapters(title)),
-    wait(mangabuddy1.getChapters(title)),
-    wait(weebcentral.getChapters(title)),
-    wait(atsumaru.getChapters(title, year)),
+async function namedChapters(english: string, names: string[], year: number | null, ids: KnownIds): Promise<SourceChapters> {
+  const { title, others } = askAs(english, names);
+  const wait = (p: Promise<Chapter[]>, ms = 8000) => withTimeout(p, ms, "provider").catch(() => [] as Chapter[]);
+  const latin = [english, title.romaji, ...others].filter((n): n is string => !!n);
+  const lists = await Promise.all([
+    wait((async () => {
+      const id = ids.mangadex ?? (await mangadexIdOf(latin, ids.mangaupdates));
+      return id ? mangadex.getChapters(id) : [];
+    })()).then((l) => ["mangadex", l] as const),
+    ...Object.entries(NAME_SOURCES).map(async ([source, ask]) => [source, await wait(ask(title))] as const),
+    wait(atsumaru.getChapters(title, year)).then((l) => ["atsumaru", l] as const),
   ]);
-  const all: SourceChapters = { mangadex: dex, asura: asuraL, mangakatana: katana, mangapill: pill, mangabuddy1: buddy1, weebcentral: weeb, atsumaru: atsu };
-  return Object.fromEntries(Object.entries(all).filter(([, list]) => list.length)) as SourceChapters;
+  const found = Object.fromEntries(lists.filter(([, l]) => l.length)) as SourceChapters;
+  if (others.length) await askOtherNames(found, others, (source, t) => wait(NAME_SOURCES[source]!(t), 4000));
+  if (others.length && !Object.keys(found).length) {
+    const list = await wait(atsumaru.getChapters(title, year, others));
+    if (list.length) found.atsumaru = list;
+  }
+  return found;
+}
+
+/** A novel's text chapters. (The comic sites would answer with the comic made from it.) */
+async function novelChapters(key: string, title: MediaTitle, year: number | null): Promise<SourceChapters> {
+  const list = await atsumaru.getNovelChapters(title, year).catch(() => [] as Chapter[]);
+  if (list.length) return { atsumaru: list };
+  const ln = lncrawl.configured() ? await lncrawl.novelKey(key, title).catch(() => null) : null;
+  return ln ? ownChapters(ln, "ln", "") : {};
 }
 
 /** The chapters of the title's own source. */
@@ -389,14 +453,14 @@ async function ownChapters(key: string, prefix: string, id: string): Promise<Sou
 }
 
 /**
- * Titles matching a search that aren't on AniList, from every source. `onAniList` is every name
- * of AniList's own results for the same search: a source title going by one of them is already
+ * Titles matching a search that aren't on AniList, from every source. `onAniList` is every name (as a
+ * `nameKey`) of AniList's own results for the same search: a source title going by one of them is already
  * listed there. MangaBuddy and MangaDex also say outright when a title is on AniList.
  */
 export async function searchExternal(q: string, novel: boolean, onAniList: Set<string>, adult = false, bakaTitles?: BakaTitle[]): Promise<ExternalHit[]> {
-  const known = (n: (string | null | undefined)[]) => n.some((x) => x && onAniList.has(norm(x)));
+  const known = (n: (string | null | undefined)[], isNovel = novel) => n.some((x) => x && onAniList.has(nameKey(x, isNovel)));
   // A slow site (MangaKatana's search can take 10+ s) just adds nothing.
-  const settle = <T,>(p: Promise<T[]>) => withTimeout(p, 8000, "search").catch(() => [] as T[]);
+  const settle = <T,>(p: Promise<T[]>, ms = 8000) => withTimeout(p, ms, "search").catch(() => [] as T[]);
   const [bd, md, at, mp, mk, mu, wc, mb, ln] = await Promise.all([
     novel ? [] : settle(mangabuddy.searchTitles(q)),
     novel ? [] : settle(mangadex.searchTitles(q)),
@@ -408,16 +472,32 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
     // MangaBaka lists far more manga than any one site; its titles read from whichever providers carry them.
     bakaTitles ?? (novel ? [] : await withRatings(await settle(searchBaka(q, 20, adult)))),
     // Light novels from lightnovel-crawler's sources (only when the novels service is set up).
-    novel && lncrawl.configured() ? withTimeout(lncrawl.searchTitles(q), 15_000, "novel search").catch(() => [] as lncrawl.Hit[]) : [],
+    // It asks dozens of sites and can take 15 s; the search page waits 4.
+    novel && lncrawl.configured() ? settle(lncrawl.searchTitles(q), 3000) : [],
   ]);
 
+  // One card per title (the first source to list it), and only what was searched for.
   const hits: ExternalHit[] = [];
+  const seen = new Set<string>();
+  const add = (h: ExternalHit, others: string[] = [], asked: string[] = []) => {
+    const isNovel = h.format === "NOVEL";
+    if (seen.has(nameKey(h.title, isNovel)) || !matchesSearch(q, h.title, others)) return;
+    for (const n of [h.title, ...asked]) seen.add(nameKey(n, isNovel));
+    hits.push(h);
+  };
+  // MangaBaka's entries first: their pages ask every site for chapters under several names, so a site's own card under
+  // one of those names is the same title again. One that is on AniList is listed here only when AniList's own results
+  // didn't include it.
+  for (const t of mb) {
+    const { title, others } = askAs(t.title, t.names);
+    if (!known(t.names, t.type === "novel")) add(bakaHit(t), t.names, [...(title.romaji ? [title.romaji] : []), ...others]);
+  }
   // Adult (18+) titles stay hidden, as AniList's are, unless this is an adult search: then they are all
   // that is listed (the sites that don't carry adult titles add nothing). MangaBuddy's and Atsumaru's searches don't
   // include their AniList links: look at the details of the ones left (fewer of Atsumaru's: each costs money).
-  const bdLeft = bd.filter((t) => !!t.is_adult === adult && !known([t.name, ...names(t.alt_names)])).slice(0, 8);
+  const bdLeft = bd.filter((t) => !!t.is_adult === adult && !known([t.name, ...names(t.alt_names)]) && matchesSearch(q, t.name, names(t.alt_names))).slice(0, 8);
   const atLeft = at
-    .filter((t) => (t.medium === "Novel") === novel && !!t.isAdult === adult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]))
+    .filter((t) => (t.medium === "Novel") === novel && !!t.isAdult === adult && !known([t.title, t.englishTitle, ...(t.otherNames ?? [])]) && matchesSearch(q, t.englishTitle || t.title, [t.title, ...(t.otherNames ?? [])]))
     .slice(0, 4);
   const [bdFull, atFull] = await Promise.all([
     Promise.all(bdLeft.map((t) => mangabuddy.getTitle(t.id).catch(() => null))),
@@ -426,66 +506,75 @@ export async function searchExternal(q: string, novel: boolean, onAniList: Set<s
   bdLeft.forEach((t, i) => {
     if (bdFull[i] && (mangabuddy.anilistIdOf(bdFull[i]!) || !!bdFull[i]!.is_adult !== adult)) return;
     const genres = names(t.genres);
-    hits.push({ key: `bd-${t.id}`, title: t.name, cover: bdCover(t.cover), year: yearOf(t.release_date), sourceName: "MangaBuddy", format: formatOf(genres.find((g) => /manhwa|manhua/i.test(g))).format });
+    add({ key: `bd-${t.id}`, title: t.name, cover: bdCover(t.cover), year: yearOf(t.release_date), sourceName: "MangaBuddy", format: formatOf(genres.find((g) => /manhwa|manhua/i.test(g))).format }, names(t.alt_names));
   });
   for (const t of adult ? [] : md) {
     if (t.anilistId || known([t.title, ...t.altTitles])) continue;
-    hits.push({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format });
+    add({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format }, t.altTitles);
   }
   for (const [i, t] of atLeft.entries()) {
     if (atFull[i]?.anilistId || !!atFull[i]?.isAdult !== adult) continue;
-    hits.push({
+    add({
       key: `${novel ? "an" : "at"}-${t.id}`,
       title: t.englishTitle || t.title,
       cover: await atsumaru.posterUrl(t),
       year: t.releaseYear ?? t.year ?? null,
       sourceName: "Atsumaru",
       format: formatOf(novel ? "novel" : t.type).format,
-    });
+    }, [t.title, ...(t.otherNames ?? [])]);
   }
   // The scraped sites don't say what's on AniList: anything going by one of AniList's names is.
   for (const t of adult ? [] : ln.slice(0, 12)) {
-    if (!known([t.title])) hits.push({ key: t.key, title: t.title, cover: null, year: null, sourceName: t.source.replace(/^www\./, ""), format: "NOVEL" });
+    if (!known([t.title])) add({ key: t.key, title: t.title, cover: null, year: null, sourceName: t.source.replace(/^www\./, ""), format: "NOVEL" });
   }
   for (const t of adult ? [] : mp.slice(0, 8)) {
-    if (!known([t.title])) hits.push({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });
+    if (!known([t.title])) add({ key: `mp-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaPill", format: "MANGA" });
   }
   for (const t of adult ? [] : mk.slice(0, 8)) {
-    if (!known([t.title])) hits.push({ key: `mk-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaKatana", format: "MANGA" });
+    if (!known([t.title])) add({ key: `mk-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "MangaKatana", format: "MANGA" });
   }
   // MangaBuddy UK doesn't mark its adult titles: a title the databases call safe is listed as normal; one
   // they call adult or don't know at all (its doujinshi) only in an adult search.
-  const muLeft = mu.slice(0, 8).filter((t) => !known([t.title]));
+  const muLeft = mu.slice(0, 8).filter((t) => !known([t.title]) && !seen.has(nameKey(t.title, false)) && matchesSearch(q, t.title));
   const muRating = await Promise.all(muLeft.map((t) => bakaRating(t.title)));
   muLeft.forEach((t, i) => {
     if ((muRating[i] !== "safe") !== adult) return;
-    hits.push({ key: `mu-${t.slug}`, title: t.title, cover: t.image ?? null, year: null, sourceName: "MangaBuddy UK", format: formatOf(t.kind).format });
+    add({ key: `mu-${t.slug}`, title: t.title, cover: t.image ?? null, year: null, sourceName: "MangaBuddy UK", format: formatOf(t.kind).format });
   });
   for (const t of adult ? [] : wc.slice(0, 8)) {
-    if (!known([t.title])) hits.push({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
+    if (!known([t.title])) add({ key: `wc-${t.id}`, title: t.title, cover: t.cover, year: null, sourceName: "WeebCentral", format: "MANGA" });
   }
-  // MangaBaka's entries last (a title a site already listed keeps that site's card). One AniList has
-  // opens AniList's page; it is listed here only when AniList's own results didn't include it.
-  for (const t of mb) {
-    if (known(t.names)) continue;
-    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format, score: t.score });
-  }
-  // Several sites return loosely related titles for any search ("The Balls of the Elves" for
-  // "The Discarded Former Knight…"): keep the ones that carry most of the words asked for.
-  const words = norm(q).split(" ").filter((w) => w.length > 1);
-  const relevant = (title: string) => {
-    if (words.length < 2) return true;
-    const have = new Set(norm(title).split(" "));
-    return words.filter((w) => have.has(w) || norm(title).includes(w)).length >= Math.ceil(words.length * 0.6);
-  };
-  // One card per title: the first source to list it.
-  const seen = new Set<string>();
-  return hits.filter((h) => {
-    const k = norm(h.title);
-    if (seen.has(k) || !relevant(h.title)) return false;
-    seen.add(k);
-    return true;
-  });
+  return hits;
+}
+
+const bakaHit = (t: BakaTitle): ExternalHit => ({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format, score: t.score, anilistId: t.anilistId });
+
+/** A row of the search box's list. */
+export type Suggestion = Omit<QuickHit, "id"> & { id: MediaId };
+
+/**
+ * More titles for the search box, for names AniList has few or no matches for: MangaBaka's, and when it has none
+ * MangaBuddy's and MangaDex's. One that is on AniList after all (found under another name) has its AniList id.
+ */
+export async function suggestExternal(q: string): Promise<Suggestion[]> {
+  const row = (h: ExternalHit, status: string | null = null): Suggestion => ({ ...h, id: h.anilistId ?? h.key, type: "MANGA", status });
+  const baka = await searchBaka(q, 20).catch(() => null);
+  const all = (baka ?? []).filter((t) => matchesSearch(q, t.title, t.names));
+  // The ones with the very words in a name, when there are any: it also answers with look-alikes.
+  const same = all.filter((t) => t.names.some((n) => norm(n).includes(norm(q))));
+  if (all.length) return (same.length ? same : all).slice(0, 8).map((t) => row(bakaHit(t), t.status));
+  const [bd, md] = await Promise.all([mangabuddy.searchTitles(q).catch(() => []), mangadex.searchTitles(q).catch(() => [])]);
+  const rows = [
+    ...bd
+      .filter((t) => !t.is_adult && matchesSearch(q, t.name, names(t.alt_names)))
+      .map((t) => row({ key: `bd-${t.id}`, title: t.name, cover: bdCover(t.cover), year: yearOf(t.release_date), sourceName: "MangaBuddy", format: formatOf(names(t.genres).find((g) => /manhwa|manhua/i.test(g))).format }, status(t.status))),
+    ...md
+      .filter((t) => matchesSearch(q, t.title, t.altTitles))
+      .map((t) => row({ key: `md-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaDex", format: formatOf(null, t.originalLanguage).format, anilistId: t.anilistId }, status(t.status))),
+  ];
+  // MangaBaka too busy to answer isn't "no such title".
+  if (!baka && !rows.length) throw new Error("MangaBaka didn't answer");
+  return rows.filter((h, i) => rows.findIndex((o) => norm(o.title) === norm(h.title)) === i).slice(0, 8);
 }
 
 /**
@@ -560,14 +649,14 @@ export async function browseExternal(b: Browse, onAniList: Set<string>): Promise
       (!b.maxScore || (t.score !== null && t.score <= b.maxScore)) &&
       (!types.size || types.has((t.type ?? "").toLowerCase())),
   );
-  // The sites' own searches know nothing of genre, status, year, type, tag or score: only a search by name alone asks them.
-  const filtered = b.formats.length || b.genres.some((g) => g !== ADULT_GENRE) || b.exclude.length || b.country || b.minScore || b.maxScore || b.status || b.yearFrom || b.yearTo;
+  // The sites' own searches know nothing of genre, status, year, type, tag or score: only a search by name alone (or for novels) asks them.
+  const filtered = (b.formats.length && b.formats.join() !== "NOVEL") || b.genres.some((g) => g !== ADULT_GENRE) || b.exclude.length || b.country || b.minScore || b.maxScore || b.status || b.yearFrom || b.yearTo;
   if (b.q && b.page === 1 && !filtered) return { hits: await searchExternal(b.q, b.novel, onAniList, b.adult, titles), hasNext: baka.hasNext };
   const hits: ExternalHit[] = [];
   for (const t of titles) {
     // Filtering without a name: anything MangaBaka links to AniList is on AniList's own pages.
-    if (t.anilistId || t.names.some((n) => onAniList.has(norm(n)))) continue;
-    hits.push({ key: `mb-${t.id}`, title: t.title, cover: t.cover, year: t.year, sourceName: "MangaBaka", format: formatOf(t.type).format, score: t.score });
+    if (t.anilistId || t.names.some((n) => onAniList.has(nameKey(n, t.type === "novel")))) continue;
+    hits.push(bakaHit(t));
   }
   return { hits, hasNext: baka.hasNext };
 }

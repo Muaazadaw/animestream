@@ -4,10 +4,9 @@ import NovelReader from "@/components/NovelReader";
 import Reader from "@/components/Reader";
 import { getManga, titleOf, type MediaDetail } from "@/lib/anilist";
 import { CHAPTER_ID as ASURA_ID } from "@/lib/manga/asura";
-import { CHAPTER_ID as LNCRAWL_ID, chapterList as lnChapterList, getChapter as getLnChapter } from "@/lib/manga/lncrawl";
-import { novelKey } from "@/lib/manga/discover";
+import { CHAPTER_ID as LNCRAWL_ID, chapterList as lnChapterList, getChapter as getLnChapter, novelKey } from "@/lib/manga/lncrawl";
 import { CHAPTER_ID as ATSUMARU_ID, getNovelChapter, getNovelChapters, NOVEL_CHAPTER_ID } from "@/lib/manga/atsumaru";
-import { getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
+import { askAs, getExternal, getExternalChapters, isExternalKey } from "@/lib/manga/external";
 import { CHAPTER_ID as MANGABUDDY_ID } from "@/lib/manga/mangabuddy";
 import { CHAPTER_ID as MANGABUDDY_UK_ID } from "@/lib/manga/mangabuddy1";
 import { CHAPTER_ID as WEEBCENTRAL_ID } from "@/lib/manga/weebcentral";
@@ -31,11 +30,20 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 /** A title that isn't on AniList (see lib/manga/external): its details stand in for AniList's. */
 async function external(key: string, chapterId: string) {
-  const e = await raceTimeout(getExternal(key), 6000, "external manga");
+  let e: Awaited<ReturnType<typeof getExternal>>;
+  try {
+    e = await withTimeout(getExternal(key), 6000, "external manga");
+  } catch (err) {
+    console.error("[manga] source failed", String(err).slice(0, 200));
+    return <BusyRetry what="this chapter" />;
+  }
   if (!e) notFound();
   const manga = { id: e.key, title: e.title, cover: e.cover, format: e.format, countryOfOrigin: e.countryOfOrigin, type: "MANGA" as const, chapters: null };
-  if (key.startsWith("ln-") && LNCRAWL_ID.test(chapterId)) {
-    const [chapter, sources] = await Promise.all([getLnChapter(key, chapterId), getExternalChapters(key)]);
+  if (LNCRAWL_ID.test(chapterId)) {
+    // A novel known by another key (MangaBaka's) is read through its novels service one.
+    const novel = key.startsWith("ln-") ? key : await novelKey(key, askAs(e.title, e.altNames).title);
+    if (!novel) notFound();
+    const [chapter, sources] = await Promise.all([getLnChapter(novel, chapterId), getExternalChapters(key)]);
     if (!chapter) notFound();
     const list = sources.lncrawl ?? [];
     const i = list.findIndex((c) => c.id === chapterId);

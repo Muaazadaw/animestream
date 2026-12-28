@@ -18,7 +18,7 @@ import { getChapters as getMangaBuddyUkChapters } from "./mangabuddy1";
 import { getChapters as getWeebCentralChapters } from "./weebcentral";
 import { getChapters as getMangaKatanaChapters } from "./mangakatana";
 import { getChapters as getMangaPillChapters } from "./mangapill";
-import { getExternalChapters, isExternalKey } from "./external";
+import { askOtherNames, getExternalChapters, isExternalKey, NAME_SOURCES } from "./external";
 import * as lncrawl from "./lncrawl";
 import { fillNames, type ChapterNames } from "./names";
 import { chapterNames } from "./wikipedia";
@@ -70,22 +70,6 @@ async function list(
   return raceTimeout(job, budget, name);
 }
 
-type Loader = (title: MediaTitle) => Promise<Chapter[]>;
-
-/** The sources that can be asked under a different one of the manga's names. (Atsumaru tries them itself, and only when it has to: each question costs money.) */
-const NAME_SOURCES: Partial<Record<MangaSourceId, Loader>> = {
-  asura: getAsuraChapters,
-  mangakatana: getMangaKatanaChapters,
-  mangapill: getMangaPillChapters,
-  mangabuddy1: getMangaBuddyUkChapters,
-  weebcentral: getWeebCentralChapters,
-};
-
-/** The novels service's key for an AniList novel, looked up once a day (and a miss again after 10 minutes). */
-export function novelKey(id: number, title: MediaTitle): Promise<string | null> {
-  return cached(`manga:lnkey:${id}`, { fresh: 86400, keep: 7 * 86400, freshFor: (k) => (k ? 86400 : 600), persist: (k) => !!k }, () => lncrawl.keyForTitle(title));
-}
-
 const NAMES_KEEP = 60 * 86400;
 /** One-Punch Man: the sites number the online chapters, Wikipedia the ones in the books. The other 40 popular manga compared agree. */
 const OTHER_NUMBERS = 74347;
@@ -117,11 +101,12 @@ async function knownNames(m: MediaDetail, mangaDexId: Promise<string | null>): P
 
 /** A title that isn't on AniList: its one source's chapters (see lib/manga/external). */
 export async function externalChapters(raw: string): Promise<SourceChapters> {
+  // v2: a novel's kept before 2026-12-27 can be its comic's. A failure isn't kept, so it can't replace a good list.
   return cached(
-    `manga:chapters:external:${raw}`,
-    { fresh: 600, keep: 3 * 86400, freshFor: (s) => (Object.keys(s).length ? 600 : 120) },
-    () => getExternalChapters(raw).then((s): SourceChapters => fillNames(s)).catch((e) => (console.error("[manga/chapters]", raw, e), {} as SourceChapters)),
-  );
+    `manga:chapters:external:v2:${raw}`,
+    { fresh: 600, keep: 3 * 86400, freshFor: (s) => (Object.keys(s).length ? 600 : 120), persist: (s) => Object.keys(s).length > 0 },
+    () => getExternalChapters(raw).then((s): SourceChapters => fillNames(s)),
+  ).catch((e) => (console.error("[manga/chapters]", raw, String(e).slice(0, 200)), {}));
 }
 
 /**
@@ -142,7 +127,7 @@ export async function discoverChapters(id: number, full = false, newest = false)
       list("atsumaru-novel", id, () => getAtsumaruNovelChapters(m.title, m.startDate?.year ?? null), budget),
       lncrawl.configured()
         ? list("lncrawl", id, async () => {
-            const key = await novelKey(id, m.title);
+            const key = await lncrawl.novelKey(id, m.title);
             return key ? lncrawl.chapterList(key) : [];
           }, budget)
         : Promise.resolve([] as Chapter[]),
@@ -157,7 +142,7 @@ export async function discoverChapters(id: number, full = false, newest = false)
   const mdId = findMangaDexId(m.id, m.title);
   const mdIdJob = raceTimeout(mdId, budget, "mangadex id");
   const alts = [...new Set((m.synonyms ?? []).map((n) => n.trim()).filter((n) => n.length >= 4))].slice(0, 3);
-  const atsumaru: Loader = (t) => getAtsumaruChapters(t, m.startDate?.year ?? null, newest ? [] : alts);
+  const atsumaru = (t: MediaTitle) => getAtsumaruChapters(t, m.startDate?.year ?? null, newest ? [] : alts);
 
   const jobs: [MangaSourceId, Promise<Chapter[] | null>][] = [
     ["mangadex", mdIdJob.then((mdId) => (mdId ? list("mangadex", id, () => getChapters(mdId), budget) : null))],
@@ -199,22 +184,7 @@ export async function discoverChapters(id: number, full = false, newest = false)
   // the follow-up does this: it would otherwise hold the first answer back by seconds.
   const best = Math.max(0, ...Object.values(found).map((l) => l?.length ?? 0));
   if (full && alts.length && best >= 20) {
-    await Promise.all(
-      (Object.keys(NAME_SOURCES) as MangaSourceId[])
-        .filter((key) => (found[key]?.length ?? 0) < best * 0.6)
-        .map(async (key) => {
-          // All the other names at once (4 s in all, not 4 s each), then the longest list wins.
-          const tries = await Promise.all(
-            alts.map((name, i) => {
-              const title: MediaTitle = { english: name, romaji: name, native: null, userPreferred: name };
-              return list(`${key}:alt${i}`, id, () => NAME_SOURCES[key]!(title), ALT_MS, true);
-            }),
-          );
-          const better = tries.reduce<Chapter[] | null>((m, l) => (l && l.length > (m?.length ?? 0) ? l : m), null);
-          // A handful of chapters under another name is another manga ("Romantic Egoist" for Ouran), not a short list of this one.
-          if (better && better.length > (found[key]?.length ?? 0) && better.length >= best * 0.3) found[key] = better;
-        }),
-    );
+    await askOtherNames(found, alts, (key, title, i) => list(`${key}:alt${i}`, id, () => NAME_SOURCES[key]!(title), ALT_MS, true));
   }
 
   // The first answer hardly waits for the names; the follow-up brings them.

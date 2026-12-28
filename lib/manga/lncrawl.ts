@@ -4,6 +4,7 @@
 // A novel is known by "ln-" + its page address in base64url; a chapter by "ln-" + the chapter's address.
 
 import type { MediaTitle } from "../anilist";
+import { cached } from "../cache";
 import type { Chapter } from "./mangadex";
 
 const BASE = (process.env.NOVELS_URL ?? "").trim().replace(/\/$/, "");
@@ -96,4 +97,9 @@ export async function keyForTitle(title: MediaTitle): Promise<string | null> {
   // Searched together: each search asks every source and is slow, so one after another ran out of time.
   const found = await Promise.all(names.slice(0, 2).map((q) => searchTitles(q).catch(() => [] as Hit[])));
   return found.flat().find((h) => wanted.has(loose(h.title)))?.key ?? null;
+}
+
+/** The same, looked up once a day (and a miss again after 10 minutes). `id`: the novel's AniList id or its key here. */
+export function novelKey(id: number | string, title: MediaTitle): Promise<string | null> {
+  return cached(`manga:lnkey:${id}`, { fresh: 86400, keep: 7 * 86400, freshFor: (k) => (k ? 86400 : 600), persist: (k) => !!k }, () => keyForTitle(title));
 }

@@ -31,6 +31,11 @@ const CHAPTERS_PER_PAGE = 50;
 // Pages from most scraped sources come through our image proxy. If it fails, try the image directly.
 const PROXY = "/api/manga/image?u=";
 function fallBackToDirect(img: HTMLImageElement, src: string): boolean {
+  // The other way round, components/ImageRescue has just sent this one through the proxy: it only failed if that does too.
+  if (img.dataset.rescued === "1") {
+    img.dataset.rescued = "2";
+    return true;
+  }
   if (!src.startsWith(PROXY) || img.dataset.direct) return false;
   img.dataset.direct = "1";
   img.src = decodeURIComponent(src.slice(PROXY.length));
