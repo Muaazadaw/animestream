@@ -38,6 +38,23 @@ export function redisClient(): Redis {
   return client;
 }
 
+/** Bytes in the accounts database and how many fit, from its own INFO report (the client has no call for it). Throws when it refuses. */
+export async function databaseSize(): Promise<{ used: number; max: number }> {
+  const creds = credentials();
+  if (!creds) throw new Error("No database is set");
+  const res = await fetch(creds.url, {
+    method: "POST",
+    cache: "no-store",
+    headers: { Authorization: `Bearer ${creds.token}` },
+    body: '["INFO"]',
+    signal: AbortSignal.timeout(8000),
+  });
+  const { result = "", error } = (await res.json()) as { result?: string; error?: string };
+  if (error) throw new Error(error);
+  const bytes = (name: string) => Number(new RegExp(`^${name}:(\\d+)`, "m").exec(result)?.[1] ?? NaN);
+  return { used: bytes("total_data_size"), max: bytes("max_data_size") };
+}
+
 let cacheClientInstance: Redis | null = null;
 
 /**

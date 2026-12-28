@@ -6,7 +6,9 @@
 // in two places:
 //
 // - memory, per Worker isolate: free and instant, but lost whenever the isolate is recycled;
-// - Redis (Upstash), shared by every isolate and kept across deploys (~250 ms a read).
+// - the R2 bucket, shared by every isolate and kept across deploys (Redis on a host without one).
+//   Not Redis on Workers: that database is billed by its traffic and holds the accounts, and in December 2026
+//   the cache used the month's traffic up, which took sign-in and every server list down with it.
 //
 // A fresh answer is returned as is. A stale one is returned at once while a fresh copy is
 // fetched in the background (kept alive with the Worker's waitUntil), so a visitor only ever
@@ -21,7 +23,7 @@ type Entry<T> = { at: number; data: T };
 
 // `next build` prerenders pages on this machine, without the Worker's secrets (TMDB_API_KEY and others), so
 // what it fetches can be poorer than what the Worker has. During a build the cache is only read: a stored
-// answer is used as it is, stale or not, and nothing the build fetches is written to Redis.
+// answer is used as it is, stale or not, and nothing the build fetches is stored.
 export const BUILDING = process.env.NEXT_PHASE === "phase-production-build";
 
 export type CacheOptions<T> = {
@@ -35,7 +37,7 @@ export type CacheOptions<T> = {
   mustRefresh?: (data: T) => boolean;
   /** How long to wait for that refresh before falling back to the stale answer (ms). */
   waitMs?: number;
-  /** False keeps it out of Redis (large or short-lived answers stay in memory only). */
+  /** False keeps it out of the shared store (large or short-lived answers stay in memory only). */
   persist?: boolean | ((data: T) => boolean);
 };
 
@@ -92,16 +94,16 @@ export function background(work: Promise<unknown>) {
   }
 }
 
-// Pictures (img:, mimg:) are the bulk of the stored bytes, so they live in the R2 bucket when the Worker
-// has it bound (wrangler.jsonc); without it (next dev, builds) they stay in Redis as before.
 type Bucket = {
   get(key: string): Promise<{ text(): Promise<string>; body: ReadableStream; httpMetadata?: { contentType?: string } } | null>;
   put(key: string, value: string | Uint8Array, options?: { httpMetadata: { contentType: string } }): Promise<unknown>;
   delete(key: string): Promise<void>;
+  list(options: { cursor?: string }): Promise<{ objects: { size: number }[]; truncated: boolean; cursor?: string }>;
 };
 
-async function pictureBucket(key: string): Promise<Bucket | null> {
-  if (!key.startsWith("img:") && !key.startsWith("mimg:") && !key.startsWith("page/")) return null;
+/** The bucket bound in wrangler.jsonc, or null (another host, a build). */
+async function sharedBucket(): Promise<Bucket | null> {
+  if (BUILDING) return null;
   try {
     const { env } = await getCloudflareContext({ async: true });
     return (env as { IMAGES_BUCKET?: Bucket }).IMAGES_BUCKET ?? null;
@@ -110,17 +112,32 @@ async function pictureBucket(key: string): Promise<Bucket | null> {
   }
 }
 
+/** Where an answer sits in the bucket: pictures at the top, as they always have, everything else under "cache/". */
+const inBucket = (key: string) => (/^m?img:/.test(key) ? key : `cache/${key}`);
+
+/** Bytes in the bucket, or null without one. shortcut: one request per 1,000 files, so ask rarely; past ~500,000 files use Cloudflare's usage API. */
+export async function bucketBytes(): Promise<number | null> {
+  const bucket = await sharedBucket();
+  if (!bucket) return null;
+  let bytes = 0;
+  let cursor: string | undefined;
+  do {
+    const page = await bucket.list({ cursor });
+    for (const o of page.objects) bytes += o.size;
+    cursor = page.truncated ? page.cursor : undefined;
+  } while (cursor);
+  return bytes;
+}
+
 /** A chapter page kept by keepPage, or null. */
 export async function keptPage(name: string): Promise<{ body: ReadableStream; type: string } | null> {
-  const key = `page/${name}`;
-  const o = await (await pictureBucket(key))?.get(key).catch(() => null);
+  const o = await (await sharedBucket())?.get(`page/${name}`).catch(() => null);
   return o ? { body: o.body, type: o.httpMetadata?.contentType ?? "image/jpeg" } : null;
 }
 
 /** Keeps a chapter page as it is, in the background. R2 only; the bucket's rule for "page/" deletes it after a week. */
 export function keepPage(name: string, bytes: Uint8Array, type: string) {
-  const key = `page/${name}`;
-  background(pictureBucket(key).then((b) => b?.put(key, bytes, { httpMetadata: { contentType: type } })));
+  background(sharedBucket().then((b) => b?.put(`page/${name}`, bytes, { httpMetadata: { contentType: type } })));
 }
 
 async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
@@ -131,17 +148,18 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
     hit.data = proxiedImages(hit.data);
     return hit;
   }
-  const bucket = await pictureBucket(key);
+  const bucket = await sharedBucket();
   if (!bucket && !hasRedis()) return null;
   const stored = bucket
     ? await bucket
-        .get(key)
+        .get(inBucket(key))
         .then(async (o) => (o ? (JSON.parse(await o.text()) as Entry<T>) : null))
         .catch(() => null)
     : await cacheClientFor(key)
         .get<Entry<T>>(key)
         .catch(() => null);
-  if (stored && typeof stored.at === "number") {
+  // The bucket doesn't delete an answer when its time is up, so that is checked here.
+  if (stored && typeof stored.at === "number" && Date.now() - stored.at < keep * 1000) {
     stored.data = proxiedImages(stored.data);
     toMemory(key, stored, keep);
     return stored;
@@ -149,11 +167,18 @@ async function read<T>(key: string, keep: number): Promise<Entry<T> | null> {
   return null;
 }
 
-/** Drop an entry from memory and Redis (a corrupt copy, so the next read loads it again). */
+/** Stores an answer for the other isolates. shortcut: a file in the bucket stays until a rule on the bucket removes it. */
+async function share(key: string, entry: Entry<unknown>, keep: number) {
+  const bucket = await sharedBucket();
+  if (bucket) await bucket.put(inBucket(key), JSON.stringify(entry));
+  else if (hasRedis()) await cacheClientFor(key).set(key, entry, { ex: keep });
+}
+
+/** Drop an entry from memory and the shared store (a corrupt copy, so the next read loads it again). */
 export async function dropCache(key: string): Promise<void> {
   forget(key);
-  const bucket = await pictureBucket(key);
-  if (bucket) return bucket.delete(key).catch(() => {});
+  const bucket = await sharedBucket();
+  if (bucket) return bucket.delete(inBucket(key)).catch(() => {});
   if (!hasRedis()) return;
   await cacheClientFor(key)
     .del(key)
@@ -175,16 +200,8 @@ export function refreshCache<T>(key: string, opts: CacheOptions<T>, load: () => 
       const entry: Entry<T> = { at: Date.now(), data };
       toMemory(key, entry, opts.keep);
       const persist = typeof opts.persist === "function" ? opts.persist(data) : opts.persist !== false;
-      if (persist && !BUILDING) {
-        const bucket = await pictureBucket(key);
-        // shortcut: R2 has no per-object expiry, so old pictures are removed by a bucket lifecycle rule (30 days).
-        if (bucket) await bucket.put(key, JSON.stringify(entry)).catch(() => {});
-        else if (hasRedis()) {
-          await cacheClientFor(key)
-            .set(key, entry, { ex: opts.keep })
-            .catch(() => {});
-        }
-      }
+      // Nobody waits for the copy to be stored, least of all when the store is slow or refuses.
+      if (persist && !BUILDING) background(share(key, entry, opts.keep));
       return data;
     } finally {
       inflight.delete(key);

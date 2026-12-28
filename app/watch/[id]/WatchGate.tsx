@@ -69,11 +69,11 @@ export default function WatchGate({ id, initialEp, initialSource, initialAudio, 
         const result = await loadWatchData(id, i > 0);
         if (!alive) return;
         if (result.ok) {
-          // A slow source may still be filling in: give it one more moment before saying
-          // there is nothing to play.
-          if (result.data.providers.length === 0 && i === 0) {
-            setState(i >= 1 ? "slow" : "loading");
-            await new Promise((resolve) => setTimeout(resolve, 1200));
+          // No server yet isn't "no episodes" while some are still being asked: ask again, and after the
+          // last try offer the button instead of claiming there is nothing to play.
+          if (result.data.providers.length === 0 && (i === 0 || result.data.partial)) {
+            if (i >= 1) setState("slow");
+            if (i < TRIES - 1) await new Promise((resolve) => setTimeout(resolve, 1200));
             continue;
           }
           setData(result.data);

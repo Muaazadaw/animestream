@@ -3,6 +3,17 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-28",
+    items: [
+      "Fixed shows like SPY x FAMILY Cour 2 saying they have no episodes when the servers were only slow to answer.",
+      "The status page shows how much storage the site uses, and whether accounts are working.",
+      "Manga search finds many more titles, like Underworld Rumble. It looks at every name a manga, manhwa, manhua or novel goes by, and the search box lists them while you type.",
+      "A novel shows up in search even when its manga has the same name, and opens with its own chapters.",
+      "Chapters are looked up under a title's other names too. Not every title has chapters in English yet; those show their details only.",
+      "Fixed manga pages that stayed empty for some people on one of the sources.",
+    ],
+  },
+  {
     date: "2026-12-27",
     items: [
       "Some manga were missing chapters because a source lists them under another name. More of those are found now, like Rise of the Supreme Villain: up to chapter 306 instead of 109.",

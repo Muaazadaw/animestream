@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { bucketBytes, cached } from "@/lib/cache";
+import { databaseSize, hasRedis } from "@/lib/redis";
 
 export const metadata: Metadata = { title: "Status" };
 // Checked fresh at most once a minute.
@@ -65,6 +67,24 @@ async function check(s: Service): Promise<Result> {
   return first.up ? first : once(6000);
 }
 
+/** The database with the accounts and libraries. A full one refuses anything new. Null where there is none (next dev, builds). */
+async function accounts(): Promise<{ up: boolean; says: string; left?: number } | null> {
+  if (!hasRedis()) return null;
+  return databaseSize().then(
+    ({ used, max }) => (used >= 0 && max > 0 ? { up: used < max, says: `${mb(used / 1e6)} of ${mb(max / 1e6)} MB used`, left: Math.max(0, max - used) / max } : { up: true, says: "Online" }),
+    (e) => ({ up: false, says: /limit/i.test(String(e)) ? "Over its limit" : "Not answering" }),
+  );
+}
+
+/** Cloudflare's free storage, in GB. More than this still works, it just costs a little. */
+const FREE_GB = 10;
+
+/** GB of pictures and saved answers in the bucket, counted at most once an hour. Null without a bucket. */
+async function storedGb() {
+  const bytes = await cached("status:bucket-bytes", { fresh: 3600, keep: 86400, persist: (b) => b !== null }, bucketBytes).catch(() => null);
+  return bytes === null ? null : bytes / 1e9;
+}
+
 type RelayInfo = { upstreamProxy: boolean; paid: { lists: number; pictures: number; limitMb: number; saved: boolean } };
 
 /**
@@ -86,12 +106,26 @@ async function proxyToday() {
 /** 29.98, 4.5, 30: at most two decimals. */
 const mb = (n: number) => String(Math.round(n * 100) / 100);
 
+/** The bar under a limit: how much of it is left. */
+function Left({ part, note }: { part: number; note: string }) {
+  return (
+    <div className="status__proxy">
+      <div className="status__bar" aria-hidden>
+        <span style={{ width: `${part * 100}%` }} />
+      </div>
+      <p className="muted">{note}</p>
+    </div>
+  );
+}
+
 export default async function StatusPage() {
-  const [groups, proxy] = await Promise.all([
+  const [groups, proxy, people, gb] = await Promise.all([
     Promise.all(GROUPS.map(async (g) => ({ ...g, results: await Promise.all(g.services.filter((s) => s.url).map(check)) }))),
     proxyToday(),
+    accounts(),
+    storedGb(),
   ]);
-  const all = groups.flatMap((g) => g.results);
+  const all = [...groups.flatMap((g) => g.results), ...(people ? [people] : [])];
   const down = all.filter((r) => !r.up).length;
   const checked = new Date().toLocaleString("en-GB", { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" });
 
@@ -117,6 +151,33 @@ export default async function StatusPage() {
           ))}
         </section>
       ))}
+      {people || gb !== null ? (
+        <section className="status__group">
+          <h2>Storage</h2>
+          {people ? (
+            <>
+              <div className="status__row">
+                <span className={`status__dot ${people.up ? "is-up" : "is-down"}`} />
+                <strong>Accounts and libraries</strong>
+                <span className="muted">{people.says}</span>
+              </div>
+              {people.left !== undefined ? <Left part={people.left} note={people.up ? "Lists, history and sign-ins." : "Full: new changes aren't saved."} /> : null}
+            </>
+          ) : null}
+          {gb !== null ? (
+            <>
+              <div className="status__row">
+                <span className={`status__dot ${gb < FREE_GB ? "is-up" : "is-down"}`} />
+                <strong>Pictures and saved pages</strong>
+                <span className="muted">
+                  {mb(gb)} of {FREE_GB} GB used
+                </span>
+              </div>
+              <Left part={Math.max(0, 1 - gb / FREE_GB)} note={`${mb(Math.max(0, FREE_GB - gb))} GB left. Counted once an hour.`} />
+            </>
+          ) : null}
+        </section>
+      ) : null}
       {proxy ? (
         <section className="status__group">
           <h2>Paid proxy today</h2>
@@ -125,14 +186,7 @@ export default async function StatusPage() {
             <strong>{proxy === "unknown" ? "Data left" : proxy.left > 0 ? `${mb(proxy.left)} MB left` : "Used up for today"}</strong>
             <span className="muted">{proxy === "unknown" ? "No answer" : `${mb(proxy.used)} of ${mb(proxy.limit)} MB used`}</span>
           </div>
-          {proxy !== "unknown" ? (
-            <div className="status__proxy">
-              <div className="status__bar" aria-hidden>
-                <span style={{ width: `${(proxy.left / proxy.limit) * 100}%` }} />
-              </div>
-              <p className="muted">Starts again at 00:00 UTC.</p>
-            </div>
-          ) : null}
+          {proxy !== "unknown" ? <Left part={proxy.left / proxy.limit} note="Starts again at 00:00 UTC." /> : null}
         </section>
       ) : null}
       {/* TMDB's API terms ask for this sentence somewhere on the site: keep it. */}
