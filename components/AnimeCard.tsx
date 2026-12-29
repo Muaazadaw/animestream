@@ -8,7 +8,7 @@ export default function AnimeCard({ anime, badge }: { anime: MediaCard; badge?: 
   const count = manga ? (anime.chapters ? `${anime.chapters} ch` : null) : eps ? `${eps} eps` : null;
   return (
     <Link href={mediaHref(anime)} className="card" title={title} prefetch={false}>
-      <div className="card__img" style={{ background: anime.coverImage.color ?? "#1c1c26" }}>
+      <div className="card__img" style={{ background: anime.coverImage.color ?? "var(--bg-3)" }}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={anime.coverImage.extraLarge ?? anime.coverImage.large ?? undefined}

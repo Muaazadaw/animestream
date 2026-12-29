@@ -125,7 +125,7 @@ export default function AdminPage() {
         <form className="gate__card" onSubmit={unlock}>
           <LogoMark size={56} tile={false} />
           <h1>Invites</h1>
-          <p className="gate__sub">Owner only.</p>
+          <p className="gate__sub">Owner only</p>
           <div className="gate__form">
             <input type="password" value={pass} onChange={(e) => setPass(e.target.value)} placeholder="Admin password" aria-label="Admin password" autoComplete="current-password" autoFocus required />
             <button className="gate__submit">Unlock</button>
@@ -171,7 +171,7 @@ export default function AdminPage() {
 
       {created ? (
         <div className="admin__new">
-          <strong>New invite — it&apos;s also listed below.</strong>
+          <strong>New invite, also listed below</strong>
           <div className="admin__creds">
             <span>
               Username <code>{created.user}</code>

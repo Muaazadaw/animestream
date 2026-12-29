@@ -221,7 +221,7 @@ export default function Hero({ items }: { items: HeroItem[] }) {
             <p className="hero__desc">{it.description}</p>
             <div className="hero__actions">
               <Link href={`/watch/${it.id}`} className="hbtn hbtn--white" draggable={false} prefetch={n === i}>
-                <Icon name="play" size={15} /> Watch Now
+                <Icon name="play" size={15} /> Watch now
               </Link>
               <Link href={`/anime/${it.id}`} className="hbtn" draggable={false} prefetch={n === i}>
                 <Icon name="info" size={16} /> Details

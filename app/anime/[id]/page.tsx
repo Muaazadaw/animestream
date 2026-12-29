@@ -256,7 +256,7 @@ export default async function AnimePage({ params }: Props) {
             {aired > 0 ? (
               <Magnetic>
                 <Link href={`/watch/${m.id}`} className="hbtn hbtn--white">
-                  <Icon name="play" size={16} /> Watch Now
+                  <Icon name="play" size={16} /> Watch now
                 </Link>
               </Magnetic>
             ) : (

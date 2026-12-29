@@ -167,7 +167,6 @@ export default function GatePage() {
 
         {step === "signin" ? (
           <>
-            <p className="gate__sub">Welcome back.</p>
             <form className="gate__form" onSubmit={(e) => local("login", e)}>
               <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Username" autoComplete="username" autoFocus required />
               <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" required />

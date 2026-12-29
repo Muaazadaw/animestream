@@ -344,7 +344,9 @@ export default async function SearchPage({ searchParams }: Props) {
               <span className="pcard__img">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={p.image ?? undefined} alt="" loading="lazy" />
-                <span className="pcard__score">♥ {p.favourites.toLocaleString()}</span>
+                <span className="pcard__score">
+                  <Icon name="heart" size={12} /> {p.favourites.toLocaleString()}
+                </span>
               </span>
               <span className="pcard__title">{p.name}</span>
               {p.sub ? <span className="pcard__sub">{p.sub}</span> : null}

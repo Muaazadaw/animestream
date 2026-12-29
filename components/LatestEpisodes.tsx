@@ -80,7 +80,7 @@ export default function LatestEpisodes({ items: subItems, dubItems }: { items: L
   return (
     <section className="latest">
       <div className="row__head">
-        <h2>Latest Episodes</h2>
+        <h2>Latest episodes</h2>
         <div className="row__tools">
         <div className="audio-pill glide" role="group" aria-label="Audio" ref={audioPill}>
           {(["sub", "dub"] as const).map((a) => (

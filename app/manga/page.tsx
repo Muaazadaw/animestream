@@ -36,7 +36,7 @@ export default function MangaHomePage() {
       <Suspense fallback={<MangaShelfSkeleton title="Trending" tabs={3} />}>
         <MangaTrending />
       </Suspense>
-      <Suspense fallback={<MangaShelfSkeleton title="Latest Updates" tabs={3} />}>
+      <Suspense fallback={<MangaShelfSkeleton title="Latest updates" tabs={3} />}>
         <MangaLatest />
       </Suspense>
       <Suspense fallback={<MangaShelfSkeleton title="Popular" tabs={3} />}>

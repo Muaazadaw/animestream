@@ -174,7 +174,7 @@ export default function SearchMore({
           <CardSkeletons after={total} sentinel={sentinel} />
         )
       ) : pages.length && total ? (
-        <p className="search-more__done muted">That&apos;s everything.</p>
+        <p className="search-more__done muted">That&apos;s everything</p>
       ) : total ? null : (
         <p className="empty search-page__none">Nothing matched. Try fewer filters.</p>
       )}

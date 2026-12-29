@@ -77,7 +77,7 @@ function MultiSelect({
                 </label>
               </div>
             ))}
-            {shown.length === 0 ? <p className="fsel__none">No matches.</p> : null}
+            {shown.length === 0 ? <p className="fsel__none">No matches</p> : null}
           </div>
         </div>
       ) : null}

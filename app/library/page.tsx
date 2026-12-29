@@ -53,7 +53,7 @@ const STATUS_LABEL: Record<ListStatus, string> = {
   CURRENT: "Watching",
   PLANNING: "Planning",
   COMPLETED: "Completed",
-  REPEATING: "Re-Watching",
+  REPEATING: "Rewatching",
   PAUSED: "Paused",
   DROPPED: "Dropped",
 };
@@ -62,7 +62,7 @@ const MANGA_STATUS_LABEL: Record<ListStatus, string> = {
   ...STATUS_LABEL,
   CURRENT: "Reading",
   PLANNING: "Plan to read",
-  REPEATING: "Re-Reading",
+  REPEATING: "Re-reading",
 };
 const SIDEBAR_ORDER: ListStatus[] = ["CURRENT", "PLANNING", "COMPLETED", "REPEATING", "PAUSED", "DROPPED"];
 const TYPES = ["TV", "MOVIE", "OVA", "ONA", "SPECIAL", "TV_SHORT"];
@@ -403,7 +403,7 @@ export default function LibraryPage() {
 
           <div className="lside__label">Custom lists</div>
           <nav className="lside__group">
-            {custom.length === 0 ? <p className="lside__empty">No custom lists yet.</p> : null}
+            {custom.length === 0 ? <p className="lside__empty">No custom lists yet</p> : null}
             {custom.map((c) => (
               <div key={c.id} className={`lside__custom ${view === `custom:${c.id}` ? "is-active" : ""}`}>
                 <button onClick={() => setView(`custom:${c.id}`)}>

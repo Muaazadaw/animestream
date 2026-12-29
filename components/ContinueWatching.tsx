@@ -102,7 +102,7 @@ export function HistoryCard({ h, banner }: { h: HistoryEntry; banner?: string | 
             <span style={{ width: `${pct}%` }} />
           </span>
         </Link>
-        <button className="cw__x" onClick={() => removeHistory(h.id)} aria-label={`Remove ${h.title} from Continue Watching`} title="Remove">
+        <button className="cw__x" onClick={() => removeHistory(h.id)} aria-label={`Remove ${h.title} from Continue watching`} title="Remove">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round">
             <path d="M6 6l12 12M18 6 6 18" />
           </svg>
@@ -122,7 +122,7 @@ export default function ContinueWatching() {
   const show = usePrefs()?.homeHistory ?? true;
   if (items.length === 0 || !show) return null;
   return (
-    <Row title="Continue Watching" href="/history">
+    <Row title="Continue watching" href="/history">
       {items.slice(0, 15).map((h) => (
         <HistoryCard key={h.id} h={h} banner={banners[h.id]} />
       ))}

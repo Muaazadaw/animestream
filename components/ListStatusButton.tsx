@@ -64,7 +64,7 @@ export function CardListButton({ media: m }: { media: MediaCard }) {
   );
 }
 
-/** "Watching ▾" / "Reading ▾": the list status, or "Add to List"; pressing it opens the list editor. */
+/** "Watching ▾" / "Reading ▾": the list status, or "Add to list"; pressing it opens the list editor. */
 export default function ListStatusButton({ item, className = "" }: { item: SavedAnime; className?: string }) {
   const entry = useListEntry(item.id);
   const status = listStatuses(isManga(item)).find((s) => s.id === entry?.status);
@@ -75,7 +75,7 @@ export default function ListStatusButton({ item, className = "" }: { item: Saved
       onClick={() => openListEditor(item)}
       aria-haspopup="dialog"
     >
-      <Icon name={status?.icon ?? "plus"} size={15} /> {status?.label ?? "Add to List"} <Icon name="chevron" size={14} />
+      <Icon name={status?.icon ?? "plus"} size={15} /> {status?.label ?? "Add to list"} <Icon name="chevron" size={14} />
     </button>
   );
 }

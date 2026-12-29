@@ -35,7 +35,7 @@ export default async function TrendingPage({ searchParams }: Props) {
         <nav className="trending__seasons">
           {SEASONS.map((s) => (
             <Link key={s} href={href({ season: s, page: 1 })} className={s === season ? "is-active" : ""}>
-              {s}
+              {s[0] + s.slice(1).toLowerCase()}
             </Link>
           ))}
         </nav>
@@ -45,7 +45,7 @@ export default async function TrendingPage({ searchParams }: Props) {
       {!data ? (
         <TrendingLive season={season} year={year} page={page} />
       ) : data.media.length === 0 ? (
-        <p className="empty">Nothing listed for {label} yet.</p>
+        <p className="empty">Nothing listed for {label} yet</p>
       ) : (
         <div className="tgrid">
           {data.media.map((m) => {

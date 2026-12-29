@@ -79,7 +79,7 @@ export default function TrendingLive({ season, year, page }: { season: string; y
   }
 
   if (!data.media.length) {
-    return <p className="empty">Nothing listed for this season yet.</p>;
+    return <p className="empty">Nothing listed for this season yet</p>;
   }
 
   return (

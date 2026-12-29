@@ -102,7 +102,7 @@ export function ContinueReading() {
     <section className="mshelf">
       <div className="row__head">
         <div className="mshelf__title">
-          <h2>Continue Reading</h2>
+          <h2>Continue reading</h2>
           <span>From your list</span>
         </div>
         <div className="row__tools">
@@ -130,7 +130,7 @@ export function ContinueReading() {
               <button
                 type="button"
                 className="pcard__x"
-                aria-label={`Remove ${l.title} from Continue Reading`}
+                aria-label={`Remove ${l.title} from Continue reading`}
                 title="Remove"
                 onClick={(e) => {
                   e.preventDefault();
@@ -279,7 +279,7 @@ export function LatestUpdates({ fresh, hot }: { fresh: FeedCard[]; hot: FeedCard
     <section className="latest">
       <div className="row__head">
         <div className="mshelf__title">
-          <h2>Latest Updates</h2>
+          <h2>Latest updates</h2>
           <span>{mode === "new" ? "Fresh chapters" : "Most read today"}</span>
         </div>
         <div className="row__tools lupd__tools">

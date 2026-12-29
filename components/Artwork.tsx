@@ -41,7 +41,7 @@ export default function Artwork({ images }: { images: Art[] }) {
             <Icon name="image" size={18} />
           </span>
           <div>
-            <h2>Artwork &amp; Posters</h2>
+            <h2>Artwork and posters</h2>
             <span className="muted">{images.length} images</span>
           </div>
         </div>

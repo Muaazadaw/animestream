@@ -270,7 +270,7 @@ export default function SettingsPanel({
       <div className="sset__main" ref={mainRef}>
         <button className="sset__close" onClick={onClose} aria-label="Close settings">
           <Icon name="close" size={18} />
-          <span>ESC</span>
+          <span>Esc</span>
         </button>
         <button className="sset__back" onClick={() => (setInSection(false), setQ(""))}>
           <Icon name="prev" size={18} /> Settings
@@ -525,7 +525,7 @@ function DataSection() {
   return (
     <>
       <Group title="History and settings">
-        <Row title="Clear watch history" desc="Removes everything from Continue Watching and forgets playback positions. Your lists stay unchanged." where="account">
+        <Row title="Clear watch history" desc="Removes everything from Continue watching and forgets playback positions. Your lists stay unchanged." where="account">
           <HoldButton
             className="sbtn sbtn--danger"
             hint="Hold to clear"
@@ -847,7 +847,7 @@ function DownloadsSection() {
       </Row>
       <Row title="Your downloads" desc={`${sizeText((saved ?? []).reduce((n, r) => n + r.bytes, 0))} used on this device.`} where="device">
         <Link className="sbtn" href="/downloads">
-          <Icon name="download" size={14} /> Open Downloads
+          <Icon name="download" size={14} /> Open downloads
         </Link>
       </Row>
     </Group>
@@ -865,7 +865,7 @@ function HistorySection() {
         <Row title="Pause watch history" desc="Stop recording episodes and playback positions from this browser." where="device">
           <Switch checked={prefs.pauseHistory} onChange={(v) => update({ pauseHistory: v })} label="Pause watch history" />
         </Row>
-        <Row title="Watch history on home page" desc="Show Continue Watching on the home page." where="device">
+        <Row title="Watch history on home page" desc="Show Continue watching on the home page." where="device">
           <Segmented value={prefs.homeHistory ? "show" : "hide"} options={[["hide", "Hide"], ["show", "Show"]]} onChange={(v) => update({ homeHistory: v === "show" })} />
         </Row>
         <Row title="History page" desc="Everything you watched, by day: search it, sort it or remove entries." where="account">
@@ -877,7 +877,7 @@ function HistorySection() {
       <Group title="Watchlist progress">
         <Row
           title="Auto sync"
-          desc='Save episode progress to your list for shows set to "Watching" or "Re-watching". With AniList connected, the change goes to AniList too.'
+          desc='Save episode progress to your list for shows set to "Watching" or "Rewatching". With AniList connected, the change goes to AniList too.'
           where="device"
         >
           <Switch checked={prefs.autoSyncList} onChange={(v) => update({ autoSyncList: v })} label="Auto sync" />

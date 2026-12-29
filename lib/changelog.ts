@@ -12,6 +12,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
       "An episode comes as a smaller file with the subtitles in the picture, or with subtitles you can turn off.",
       "Settings has a Downloads part: only on Wi-Fi, delete when finished, and the most space downloads may use.",
       "In the long strip, keep scrolling at the end of a chapter and the next one follows.",
+      "The Pitch black theme now covers Settings and the pop-ups too. They used to stay grey.",
       "Fixed episode names, pictures and synopses that belonged to another season. SPY x FAMILY Cour 2 showed season 2's, and many other split seasons had the same problem.",
     ],
   },

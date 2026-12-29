@@ -83,7 +83,7 @@ async function HomeLatest() {
     <div className="home__split">
       <LatestEpisodes items={home.latest} dubItems={dubItems} />
       <aside className="home__lists">
-        <SideList title="Top Airing" items={home.topAiring} />
+        <SideList title="Top airing" items={home.topAiring} />
         <SideList title="Upcoming" items={home.upcomingSoon} upcoming />
       </aside>
     </div>
@@ -110,7 +110,7 @@ async function HomeRows() {
           <AnimeCard key={m.id} anime={m} badge="Soon" />
         ))}
       </Row>
-      <Row title="Top Rated" href="/search?sort=SCORE_DESC" size="lg">
+      <Row title="Top rated" href="/search?sort=SCORE_DESC" size="lg">
         {home.top.map((m, i) => (
           <AnimeCard key={m.id} anime={m} badge={`#${i + 1}`} />
         ))}

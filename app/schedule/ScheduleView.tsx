@@ -56,7 +56,7 @@ export default function ScheduleView({ items }: { items: AiringItem[] }) {
       </div>
       <div className="schedule">
         {coming.map(row)}
-        {coming.length === 0 ? <p className="empty">{aired.length ? "Nothing more today." : "Nothing scheduled."}</p> : null}
+        {coming.length === 0 ? <p className="empty">{aired.length ? "Nothing more today" : "Nothing scheduled"}</p> : null}
         {aired.length ? <h2 className="schedule__out">Out today</h2> : null}
         {aired.map(row)}
       </div>

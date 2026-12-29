@@ -20,7 +20,7 @@ function NextCheck() {
   }, []);
   // Empty until mounted: the server's clock isn't the visitor's.
   return (
-    <span className="footer__clock" title="Manga Latest Updates are checked for new chapters every 15 minutes" suppressHydrationWarning>
+    <span className="footer__clock" title="New manga chapters are looked up every 15 minutes" suppressHydrationWarning>
       {next ?? " "}
     </span>
   );

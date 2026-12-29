@@ -111,7 +111,7 @@ export default function DiscoverClient() {
             onClick={() => deal("foryou")}
             disabled={busy}
           >
-            <Icon name="sparkle" size={15} /> For You
+            <Icon name="sparkle" size={15} /> For you
           </button>
           <button
             className={`btn btn--sm ${mode === "mood" ? "is-on" : ""}`}
@@ -189,7 +189,7 @@ export default function DiscoverClient() {
           <p className="discover__desc">{cur.description}</p>
           <div className="hero__actions">
             <Link href={`/watch/${cur.id}`} className="hbtn hbtn--white">
-              <Icon name="play" size={15} /> Watch Now
+              <Icon name="play" size={15} /> Watch now
             </Link>
             <Link href={`/anime/${cur.id}`} className="hbtn">
               <Icon name="info" size={16} /> Details

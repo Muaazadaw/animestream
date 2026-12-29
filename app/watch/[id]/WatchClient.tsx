@@ -706,10 +706,10 @@ export default function WatchClient({ anime, related, recommendations, providers
               Autoplay
             </WatchToggle>
             <WatchToggle on={prefs.autoSkip} onClick={() => updatePrefs({ autoSkip: !prefs.autoSkip })} title="Skip intros and outros">
-              Auto Skip
+              Auto skip
             </WatchToggle>
             <WatchToggle on={prefs.autoplay} onClick={() => updatePrefs({ autoplay: !prefs.autoplay })} title="Play the next episode when one ends">
-              Auto Next
+              Auto next
             </WatchToggle>
             <button
               className="watch__toggle"

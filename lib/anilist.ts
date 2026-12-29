@@ -191,7 +191,7 @@ export async function getHome() {
     topAiring: data.airing.media,
     upcomingSoon: data.soon.media,
     latest,
-    seasonLabel: `${now.season.toLowerCase()} ${now.year}`,
+    seasonLabel: `${now.season[0]}${now.season.slice(1).toLowerCase()} ${now.year}`,
   };
 }
 
