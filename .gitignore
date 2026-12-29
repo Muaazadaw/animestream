@@ -11,6 +11,9 @@ hosting
 upload-to-github
 animestream.zip
 
+# Written by every build (scripts/app-files.mjs)
+public/app-files.json
+
 # Local account database (lib/db.ts file fallback)
 .data
 

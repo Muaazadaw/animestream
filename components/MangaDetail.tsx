@@ -3,12 +3,16 @@
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { prefetchPages, sortChapters, useChapters, warmPages, type Chapter } from "@/lib/manga/client";
+import { saveChapters } from "@/lib/downloads";
 import { ACTIVE_SOURCES, sourceName, sourceOf } from "@/lib/manga/sources";
+import { savedId, useSaved } from "@/lib/saved";
+import { copiesOf } from "@/lib/saved-rules";
 import { getLists, isFavorite, readTo, STORAGE_EVENT, toggleFavorite, type ListEntry, type SavedAnime } from "@/lib/storage";
 import type { MediaId } from "@/lib/state";
 import ListStatusButton from "./ListStatusButton";
 import { Icon } from "./Menu";
 import { LiquidHeart, Magnetic } from "./Motion";
+import { ChapterSheet, SaveMark, useCanSave } from "./Save";
 
 function useEntry(id: MediaId) {
   const [entry, setEntry] = useState<ListEntry | null>(null);
@@ -144,8 +148,13 @@ function pageWindow(current: number, pages: number): (number | "gap")[] {
 }
 
 /** All readable chapters as one list: search, sort, pages of 20, and a bookmark on where you're up to. */
-export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; novel?: boolean }) {
+export function ChapterList({ manga, novel = false }: { manga: SavedAnime; novel?: boolean }) {
+  const mangaId = manga.id;
   const { chapters: merged, sources, error } = useChapters(mangaId);
+  // Downloads: pictures only, so not for novels.
+  const able = useCanSave() && !novel;
+  const saved = useSaved();
+  const [saving, setSaving] = useState(false);
   // "" = every source merged; otherwise one source's own list. Only sources with chapters are offered.
   const [pick, setPick] = useState("");
   const available = ACTIVE_SOURCES.filter((s) => sources?.[s.id]?.length);
@@ -205,9 +214,17 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
 
   return (
     <section className="chapters" ref={top}>
-      <h2 className="chapters__title">
-        Chapters <span>{chapters?.length ?? ""}</span>
-      </h2>
+      <div className="chapters__head">
+        <h2 className="chapters__title">
+          Chapters <span>{chapters?.length ?? ""}</span>
+        </h2>
+        {able && merged?.length ? (
+          <button type="button" className="btn btn--sm" onClick={() => setSaving(true)}>
+            <Icon name="download" size={15} /> Download
+          </button>
+        ) : null}
+      </div>
+      {saving && merged && sources ? <ChapterSheet manga={manga} chapters={merged} sources={sources} progress={progress} onClose={() => setSaving(false)} /> : null}
       {missing ? (
         <p className="mgap chapters__gap">
           Mayoi has {missing.have} of {missing.last}+ chapters for this one. The rest aren&apos;t available in English yet.
@@ -273,21 +290,32 @@ export function ChapterList({ mangaId, novel = false }: { mangaId: MediaId; nove
               const n = parseFloat(c.number);
               const read = n <= progress;
               const here = progress > 0 && n === progress;
+              const from = able ? copiesOf(c, sources!) : [];
               return (
-                <Link key={c.id} href={`/manga/${mangaId}/read/${c.id}`} className={`crow ${read ? "is-read" : ""} ${here ? "is-here" : ""}`}
-                  onMouseEnter={() => prefetchPages(c.id)}
-                  onFocus={() => prefetchPages(c.id)}
-                  onTouchStart={() => prefetchPages(c.id)}>
-                  {numbered ? <span className="crow__num">{c.number}</span> : null}
-                  <span className={`crow__title ${c.title ? "" : "is-plain"}`}>{c.title ?? `Chapter ${c.number}`}</span>
-                  {tagged ? <span className="crow__src">{sourceName(sourceOf(c.id))}</span> : null}
-                  <span className="crow__when" title={c.group ? `Scanlated by ${c.group}` : undefined}>
-                    {ago(c.publishedAt)}
-                  </span>
-                  <span className="crow__mark" title={here ? "You're here" : read ? "Read" : "Not read yet"}>
-                    <Icon name="bookmark" size={14} />
-                  </span>
-                </Link>
+                <div key={c.id} className="crows">
+                  <Link href={`/manga/${mangaId}/read/${c.id}`} className={`crow ${read ? "is-read" : ""} ${here ? "is-here" : ""}`}
+                    onMouseEnter={() => prefetchPages(c.id)}
+                    onFocus={() => prefetchPages(c.id)}
+                    onTouchStart={() => prefetchPages(c.id)}>
+                    {numbered ? <span className="crow__num">{c.number}</span> : null}
+                    <span className={`crow__title ${c.title ? "" : "is-plain"}`}>{c.title ?? `Chapter ${c.number}`}</span>
+                    {tagged ? <span className="crow__src">{sourceName(sourceOf(c.id))}</span> : null}
+                    <span className="crow__when" title={c.group ? `Scanlated by ${c.group}` : undefined}>
+                      {ago(c.publishedAt)}
+                    </span>
+                    <span className="crow__mark" title={here ? "You're here" : read ? "Read" : "Not read yet"}>
+                      <Icon name="bookmark" size={14} />
+                    </span>
+                  </Link>
+                  {able ? (
+                    <SaveMark
+                      rec={saved?.find((r) => r.id === savedId("chapter", mangaId, c.number, c.id))}
+                      name={`chapter ${c.number}`}
+                      off={!from.length}
+                      onSave={() => void saveChapters(manga, [{ ...c, from }])}
+                    />
+                  ) : null}
+                </div>
               );
             })}
           </div>

@@ -24,11 +24,13 @@ const NAV = [
   { href: "/trending", label: "Trending", icon: "flame" },
   { href: "/search", label: "Browse", icon: "compass" },
   { href: "/library", label: "My List", icon: "library" },
+  { href: "/downloads", label: "Downloads", icon: "download" },
 ];
 const MANGA_NAV = [
   { href: "/manga", label: "Home", icon: "home" },
   { href: "/search?type=manga", label: "Browse", icon: "compass" },
   { href: "/library", label: "My List", icon: "library" },
+  { href: "/downloads", label: "Downloads", icon: "download" },
 ];
 
 /** Switches the remembered mode when you open an anime-only or manga-only page. */

@@ -10,7 +10,7 @@ import { isImageUrl as isMangaKatanaImage, isCoverUrl as isMangaKatanaCover } fr
 import { isImageUrl as isMangaFireImage, REFERER as MANGAFIRE_REFERER } from "@/lib/manga/mangafire";
 import { isImageUrl as isMangaPillImage, REFERER as MANGAPILL_REFERER } from "@/lib/manga/mangapill";
 
-// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, MangaFire or Atsumaru image URL> → the image.
+// GET /api/manga/image?u=<MangaKatana, MangaPill, MangaBuddy, WeebCentral, Asura, MangaFire or Atsumaru image URL> → the image.
 // MangaKatana's image server answers one connection slowly and browsers open at most
 // six to it, so a chapter crawls in. Through here the browser can ask for every page
 // at once (HTTP/2), the server fetches them side by side, and a cover is kept in Redis
@@ -37,12 +37,14 @@ function refererFor(url: string): string | null {
   if (isMangaBuddyCover(url)) return MANGABUDDY_REFERER;
   if (isAtsumaruImage(url)) return ATSUMARU_REFERER;
   if (isMangaFireImage(url)) return MANGAFIRE_REFERER;
-  // Covers of MangaBuddy UK and WeebCentral, for the browser-side fallback (components/ImageRescue).
+  // Covers of MangaBuddy UK and WeebCentral, for the browser-side fallback (components/ImageRescue), and the pages of
+  // both and of Asura, which only this route can read for a download (lib/downloads.ts). None of them is ever relayed.
   try {
     const u = new URL(url);
     if (u.protocol === "https:" && /\.(?:webp|jpe?g|png)$/i.test(u.pathname)) {
       if (/(^|\.)sags2mobile\.com$/i.test(u.hostname)) return "https://mangabuddy1.co.uk/";
-      if (/(^|\.)compsci88\.com$/i.test(u.hostname)) return "https://weebcentral.com/";
+      if (/(^|\.)(?:compsci88\.com|lastation\.us|planeptune\.us|lowee\.us|leanbox\.us)$/i.test(u.hostname)) return "https://weebcentral.com/";
+      if (/(^|\.)asurascans\.com$/i.test(u.hostname)) return "https://asurascans.com/";
     }
   } catch {}
   return null;

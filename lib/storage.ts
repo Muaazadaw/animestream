@@ -490,6 +490,12 @@ export type Prefs = {
   /** Corner roundness, 0–100 (50 = default). */
   radius: number;
   cardSize: "medium" | "large";
+  /** Downloads: wait for Wi-Fi (where the browser says which one it's on). */
+  dlWifi: boolean;
+  /** Downloads: delete a day after it was read or watched to the end. */
+  dlDelete: boolean;
+  /** Downloads: the most they may take up, in GB; 0 for no limit. */
+  dlLimit: number;
 };
 
 export { ACCENTS } from "./state";
@@ -518,6 +524,9 @@ const DEFAULT_PREFS: Prefs = {
   accent: "pink",
   radius: 50,
   cardSize: "medium",
+  dlWifi: true,
+  dlDelete: true,
+  dlLimit: 5,
 };
 
 export const APPEARANCE_EVENT = "as:appearance";

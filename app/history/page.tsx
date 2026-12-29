@@ -136,7 +136,7 @@ export default function HistoryPage() {
     <div className="container page whist">
       <h1 className="whist__title">Watch history</h1>
       <div className="whist__body">
-        <aside className="whist__side">
+        <aside className={`whist__side ${ready && !history.length ? "is-empty" : ""}`}>
           <label className="whist__search">
             <Icon name="search" size={16} />
             <input placeholder="Search history" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Search history" />
@@ -186,9 +186,14 @@ export default function HistoryPage() {
 
         <section className="whist__main">
           {!ready ? null : history.length === 0 ? (
-            <p className="empty">
-              Nothing watched yet. <Link href="/search">Find something to watch</Link>
-            </p>
+            <div className="nothing">
+              <Icon name="play" size={28} />
+              <h2>Nothing watched yet</h2>
+              <p>Every episode you watch is kept here, with where you stopped.</p>
+              <Link href="/search" className="btn btn--primary">
+                Find something to watch
+              </Link>
+            </div>
           ) : shown.length === 0 ? (
             <p className="empty">Nothing matches “{q.trim()}”</p>
           ) : (

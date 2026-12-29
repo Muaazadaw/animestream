@@ -4,6 +4,7 @@
 // page and the reader, fetched once per visit) and the reader's settings.
 
 import { useEffect, useMemo, useState } from "react";
+import { savedChapter } from "../saved";
 import type { MediaId } from "../state";
 import { usePrefs } from "../use-prefs";
 import { findStrips, PAGE_HEIGHT, STRIP_HEIGHT } from "./cut";
@@ -87,14 +88,16 @@ function store(id: MediaId, sources: SourceChapters, complete: boolean) {
  *
  * The quick sources paint the list first; the slow ones arrive a moment later and are folded in
  * without a reload. The last complete answer is shown straight away on a return visit.
+ * `null` asks for nothing (the reader, when it only has what's saved on the device).
  */
-export function useChapters(id: MediaId) {
+export function useChapters(id: MediaId | null) {
   const [sources, setSources] = useState<SourceChapters | null>(null);
   const [error, setError] = useState(false);
   const [complete, setComplete] = useState(false);
   const prefs = usePrefs();
   const preferredKey = [prefs?.mangaSource ?? "", ...(prefs?.mangaSourceMore ?? [])].join(",");
   useEffect(() => {
+    if (id === null) return;
     let live = true;
     setError(false);
     let seen: SourceChapters | null = null;
@@ -186,7 +189,13 @@ function joinCutPages(d: ChapterPages): Promise<ChapterPages> {
 // MangaDex image links expire after ~15 minutes, so entries are kept for 10.
 const pages = new Map<string, { at: number; data: Promise<ChapterPages> }>();
 
-export function fetchPages(chapterId: string): Promise<ChapterPages> {
+export async function fetchPages(chapterId: string): Promise<ChapterPages> {
+  // Saved on this device: from there, with or without internet.
+  const saved = await savedChapter(chapterId);
+  return saved ? { pages: saved.pages!, strips: saved.strips, number: saved.number, group: saved.group } : askPages(chapterId);
+}
+
+function askPages(chapterId: string): Promise<ChapterPages> {
   const hit = pages.get(chapterId);
   if (hit && Date.now() - hit.at < 10 * 60_000) return hit.data;
   const data = fetch(`/api/manga/pages?chapter=${encodeURIComponent(chapterId)}`).then((r) =>

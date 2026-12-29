@@ -12,6 +12,7 @@ export type SettingsSection =
   | "language"
   | "watching"
   | "reading"
+  | "downloads"
   | "history"
   | "keys-general"
   | "keys-watching"

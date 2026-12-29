@@ -1,7 +1,8 @@
 // Mayoi service worker: makes the site installable as an app, shows a
 // friendly screen when there's no connection, and shows phone notifications
-// (lib/push.ts sends them). Nothing else is cached, so pages, lists and video
-// always come live from the network.
+// (lib/push.ts sends them). It also hands back what was saved on this device:
+// downloads (lib/saved.ts) and, without internet, the Downloads page. Everything
+// else always comes live from the network.
 
 const CACHE = "mayoi-offline-v1";
 const OFFLINE_URL = "/offline.html";
@@ -15,16 +16,56 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      // Never the downloads ("mayoi-saved…") or the page they open in ("mayoi-app:…").
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && !/^mayoi-(saved|app)/.test(k)).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
+/** The last page load found no internet: the scripts it asks for next come from this device too. */
+let offline = false;
+
 self.addEventListener("fetch", (event) => {
-  // Only page loads get the offline fallback; everything else goes straight to the network.
-  if (event.request.mode !== "navigate") return;
-  event.respondWith(fetch(event.request).catch(() => caches.match(OFFLINE_URL)));
+  const { request } = event;
+  const { origin, pathname } = new URL(request.url);
+  if (origin !== self.location.origin) return;
+  if (request.mode === "navigate") event.respondWith(openPage(request, pathname));
+  else if (pathname.startsWith("/saved/")) event.respondWith(savedFile(pathname));
+  else if (/^\/(_next\/static\/|icons\/|plyr\.svg$|apple-icon\.png$)/.test(pathname) && request.method === "GET") {
+    // On any other page these go straight to the network, as if this wasn't here.
+    if (offline || !self.navigator.onLine || /^https?:\/\/[^/]+\/downloads(\?|$)/.test(request.referrer)) event.respondWith(appFile(pathname).then((hit) => hit || fetch(request)));
+  }
 });
+
+async function savedFile(pathname) {
+  const hit = await caches.match(pathname, { cacheName: `mayoi-saved:${pathname.split("/")[2]}` });
+  return hit || new Response("Not saved", { status: 404 });
+}
+
+/** One of Mayoi's own files from the set kept for opening without internet (lib/downloads.ts). */
+async function appFile(pathname) {
+  for (const cacheName of await caches.keys()) {
+    const hit = cacheName.startsWith("mayoi-app:") && (await caches.match(pathname, { cacheName, ignoreVary: true }));
+    if (hit) return hit;
+  }
+}
+
+async function openPage(request, pathname) {
+  const downloads = pathname === "/downloads";
+  const kept = downloads && (await appFile("/downloads"));
+  try {
+    // A connection that is there but doesn't answer (a plane's Wi-Fi) shouldn't keep downloads waiting.
+    const slow = kept && new Promise((_, no) => setTimeout(no, 4000));
+    const page = await (slow ? Promise.race([fetch(request), slow]) : fetch(request));
+    offline = false;
+    return page;
+  } catch {
+    offline = true;
+    if (kept) return kept;
+    // Any other page: Downloads, when there is something saved to open.
+    return !downloads && (await appFile("/downloads")) ? Response.redirect("/downloads", 302) : caches.match(OFFLINE_URL);
+  }
+}
 
 self.addEventListener("push", (event) => {
   let m = {};

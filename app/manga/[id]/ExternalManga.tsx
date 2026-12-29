@@ -9,6 +9,7 @@ const FORMAT: Record<string, string> = { MANGA: "Manga", MANHWA: "Manhwa", MANHU
 
 /** The page of a title that isn't on AniList: what its source says about it, and its chapters. */
 export default function ExternalManga({ m }: { m: Manga }) {
+  const saved = { id: m.key, title: m.title, cover: m.cover, format: m.format, countryOfOrigin: m.countryOfOrigin, type: "MANGA" as const, chapters: null };
   const format = FORMAT[m.format] ?? "Manga";
   const facts: [string, string | number | null][] = [
     ["Type", format],
@@ -40,9 +41,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
           </div>
           <h1>{m.title}</h1>
           {m.altNames.length ? <div className="detail__native">{m.altNames.slice(0, 4).join(" · ")}</div> : null}
-          <MangaActions
-            manga={{ id: m.key, title: m.title, cover: m.cover, format: m.format, countryOfOrigin: m.countryOfOrigin, type: "MANGA", chapters: null }}
-          />
+          <MangaActions manga={saved} />
           {m.genres.length ? (
             <div className="hero__genres">
               {m.genres.map((g) => (
@@ -70,7 +69,7 @@ export default function ExternalManga({ m }: { m: Manga }) {
       </div>
 
       <div className="container">
-        <ChapterList mangaId={m.key} novel={m.format === "NOVEL"} />
+        <ChapterList manga={saved} novel={m.format === "NOVEL"} />
       </div>
     </div>
   );

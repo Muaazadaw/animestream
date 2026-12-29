@@ -136,6 +136,7 @@ export default function LibraryPage() {
   const [kind, setKind] = useState<"" | "ANIME" | "MANGA">("");
   const [airing, setAiring] = useState("");
   const [q, setQ] = useState("");
+  const [filtering, setFiltering] = useState(false);
   const [info, setInfo] = useState<Record<number, AnimeInfo>>({});
   const [newList, setNewList] = useState("");
 
@@ -285,6 +286,7 @@ export default function LibraryPage() {
   const reading = kind === "MANGA";
   const labels = reading ? MANGA_STATUS_LABEL : STATUS_LABEL;
   const historyLabel = reading ? "Continue reading" : "Continue watching";
+  const filtered = !!(q.trim() || type || airing);
   const viewLabel =
     view === "ALL" ? (reading ? "Reading list" : "Watchlist") : view === "FAVORITES" ? "Favorites" : view === "HISTORY" ? historyLabel : customView ? customView.name : labels[view as ListStatus];
 
@@ -337,17 +339,23 @@ export default function LibraryPage() {
       </section>
 
       <div className="profile__body">
-        <aside className="lside">
-          <div className="mtabs lside__kind">
-            {([["", "All"], ["ANIME", "Anime"], ["MANGA", "Manga"]] as const).map(([k, label]) => (
-              <button key={k} className={kind === k ? "is-active" : ""} onClick={() => {
-                  setKind(k);
-                  setType("");
-                  setAiring("");
-                }}>
-                {label}
-              </button>
-            ))}
+        <aside className={`lside ${filtering ? "is-filtering" : ""}`}>
+          <div className="lside__kind">
+            <div className="mtabs">
+              {([["", "All"], ["ANIME", "Anime"], ["MANGA", "Manga"]] as const).map(([k, label]) => (
+                <button key={k} className={kind === k ? "is-active" : ""} onClick={() => {
+                    setKind(k);
+                    setType("");
+                    setAiring("");
+                  }}>
+                  {label}
+                </button>
+              ))}
+            </div>
+            {/* Phones only: the title box and the two lists below stay folded away until this is tapped. */}
+            <button type="button" className={`lside__more ${filtered ? "is-on" : ""}`} aria-expanded={filtering} onClick={() => setFiltering((f) => !f)}>
+              <Icon name="filter" size={16} /> Filter
+            </button>
           </div>
           <div className="lside__filters">
             <select className="select" value={type} onChange={(e) => setType(e.target.value)}>
@@ -439,15 +447,20 @@ export default function LibraryPage() {
         </aside>
 
         <section className="lmain">
-          <h2 className="lmain__title">
+          <h2 className={`lmain__title ${customView || filtered ? "" : "lmain__title--chip"}`}>
             {viewLabel} <span>{view === "HISTORY" && !mangaHistory ? history.length : shown.length}</span>
           </h2>
 
           {view === "HISTORY" && !mangaHistory ? (
             history.length === 0 ? (
-              <p className="empty">
-                Nothing to continue right now. Everything you&apos;ve watched is in your <Link href="/history">history</Link>.
-              </p>
+              <div className="nothing">
+                <Icon name="play" size={28} />
+                <h2>Nothing to continue</h2>
+                <p>Episodes you stop partway through wait here.</p>
+                <Link href="/history" className="btn">
+                  Watch history
+                </Link>
+              </div>
             ) : (
               <div className="grid grid--wide">
                 {history.map((h) => (
@@ -456,16 +469,35 @@ export default function LibraryPage() {
               </div>
             )
           ) : shown.length === 0 ? (
-            <p className="empty">
+            <div className="nothing">
+              <Icon name="bookmark" size={28} />
               {entries.length === 0 ? (
                 <>
-                  Your list is empty. <Link href="/search">Find something to watch</Link> or{" "}
-                  <Link href="/settings#anilist" onClick={(e) => (e.preventDefault(), openSettings("connections"))}>import from AniList / MAL</Link>.
+                  <h2>Your list is empty</h2>
+                  <p>Add titles as you find them, or bring your list over from AniList or MAL.</p>
+                  <div className="nothing__do">
+                    <Link href="/search" className="btn btn--primary">
+                      Find something
+                    </Link>
+                    <Link href="/settings#anilist" className="btn" onClick={(e) => (e.preventDefault(), openSettings("connections"))}>
+                      Import a list
+                    </Link>
+                  </div>
+                </>
+              ) : filtered ? (
+                <>
+                  <h2>Nothing matches</h2>
+                  <button type="button" className="btn" onClick={() => (setQ(""), setType(""), setAiring(""))}>
+                    Clear the filters
+                  </button>
                 </>
               ) : (
-                "Nothing matches."
+                <>
+                  <h2>Nothing here yet</h2>
+                  <p>Titles you add to {viewLabel} show up here.</p>
+                </>
               )}
-            </p>
+            </div>
           ) : (
             <div className="lgrid">
               {shown.map((e) => {

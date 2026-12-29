@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useEffect, useState } from "react";
+import { canSave, INDEX } from "@/lib/saved";
 
 // Small helpers that draw nothing of their own: account sync, picture rescue, the appearance /
 // card preference, the service worker and the custom dropdown for <select>s. They used to be
@@ -33,6 +34,12 @@ export default function SiteChrome() {
     const t = setTimeout(() => setReady(true), 700);
     return () => clearTimeout(t);
   }, []);
+
+  // Downloads that weren't finished carry on, for whoever has any; the script isn't loaded for anyone else.
+  useEffect(() => {
+    if (!ready || !canSave()) return;
+    void caches.has(INDEX).then((any) => (any ? import("@/lib/downloads").then((m) => m.startDownloads()) : undefined)).catch(() => {});
+  }, [ready]);
 
   if (!ready) return null;
   return (

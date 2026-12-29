@@ -136,6 +136,7 @@ export default async function MangaPage({ params }: Props) {
   if (!m) notFound();
 
   const title = await mangaTitle(m);
+  const saved = { id: m.id, title, cover: m.coverImage.large, format: m.format, countryOfOrigin: m.countryOfOrigin ?? null, type: "MANGA" as const, chapters: m.chapters ?? null };
   // Start reading the chapter sources now, in the background: the browser asks for the chapter
   // list as soon as the page is in, and whatever answered by then paints without a wait.
   void discoverChapters(m.id).catch(() => {});
@@ -183,9 +184,7 @@ export default async function MangaPage({ params }: Props) {
           </div>
           <h1>{title}</h1>
           {alt.length ? <div className="detail__native">{alt.slice(0, 4).join(" · ")}</div> : null}
-          <MangaActions
-            manga={{ id: m.id, title, cover: m.coverImage.large, format: m.format, countryOfOrigin: m.countryOfOrigin ?? null, type: "MANGA", chapters: m.chapters ?? null }}
-          />
+          <MangaActions manga={saved} />
           <div className="hero__genres">
             {m.genres.map((g) => (
               <Link key={g} className="chip" href={`/search?type=manga&genres=${encodeURIComponent(g)}`}>
@@ -218,7 +217,7 @@ export default async function MangaPage({ params }: Props) {
       </div>
 
       <div className="container">
-        <ChapterList mangaId={m.id} novel={m.format === "NOVEL"} />
+        <ChapterList manga={saved} novel={m.format === "NOVEL"} />
 
         <Suspense fallback={null}>
           <MangaCharacters id={m.id} />

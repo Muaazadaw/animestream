@@ -278,7 +278,7 @@ export default async function AnimePage({ params }: Props) {
           <AnimeEpisodes m={m} />
         </Suspense>
 
-        {/* About on the left, the cast beside it. */}
+        {/* About on the left, the cast and the trailer beside it. */}
         <div className="dabout">
           <section className="dabout__facts">
             <h2>About this anime</h2>
@@ -290,10 +290,9 @@ export default async function AnimePage({ params }: Props) {
             <Suspense fallback={null}>
               <AnimeCharacters id={m.id} />
             </Suspense>
+            {m.trailer?.site === "youtube" ? <Trailer youtubeId={m.trailer.id} title={title} /> : null}
           </div>
         </div>
-
-        {m.trailer?.site === "youtube" ? <Trailer youtubeId={m.trailer.id} title={title} /> : null}
 
         <Suspense fallback={null}>
           <AnimeArtwork m={m} />

@@ -3,6 +3,18 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-29",
+    items: [
+      "My List on phones: your profile is two short lines, and the filters fold behind one button, so your covers start near the top. Page titles no longer slide under the buttons on iPhones, and blank corners and empty pages got tidied up.",
+      "Save chapters and episodes and open them without internet. On a manga's page tap the arrow beside a chapter, or Download for the next 5, 10 or all of them. While watching, tap ⋮ under the video, then Download.",
+      "The new Downloads tab has everything you saved, how much space it takes and what is still being saved. With no internet, Mayoi opens right there.",
+      "An episode comes as a smaller file with the subtitles in the picture, or with subtitles you can turn off.",
+      "Settings has a Downloads part: only on Wi-Fi, delete when finished, and the most space downloads may use.",
+      "In the long strip, keep scrolling at the end of a chapter and the next one follows.",
+      "Fixed episode names, pictures and synopses that belonged to another season. SPY x FAMILY Cour 2 showed season 2's, and many other split seasons had the same problem.",
+    ],
+  },
+  {
     date: "2026-12-28",
     items: [
       "Fixed shows like SPY x FAMILY Cour 2 saying they have no episodes when the servers were only slow to answer.",

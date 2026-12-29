@@ -12,8 +12,11 @@ import {
   syncAniListNow,
   setAutoSync,
 } from "@/lib/anilist-sync";
+import { knowsWifi } from "@/lib/downloads";
 import { ACTIVE_SOURCES } from "@/lib/manga/sources";
 import { PUSH_BLOCKED, pushKey, pushState, switchOffPush, turnOnPush, type PushState } from "@/lib/push-client";
+import { useSaved } from "@/lib/saved";
+import { sizeText } from "@/lib/saved-rules";
 import type { SettingsSection } from "@/lib/settings-modal";
 import { LIST_STATUSES, type LibraryState } from "@/lib/state";
 import {
@@ -50,6 +53,7 @@ const NAV: { group: string; items: { id: SettingsSection; label: string; icon: s
       { id: "language", label: "Language", icon: "cc" },
       { id: "watching", label: "Watching", icon: "play" },
       { id: "reading", label: "Reading", icon: "book" },
+      { id: "downloads", label: "Downloads", icon: "download" },
       { id: "history", label: "History & progress", icon: "rewatch" },
     ],
   },
@@ -291,6 +295,7 @@ export default function SettingsPanel({
               {id === "language" ? <LanguageSection /> : null}
               {id === "watching" ? <WatchingSection /> : null}
               {id === "reading" ? <ReadingSection /> : null}
+              {id === "downloads" ? <DownloadsSection /> : null}
               {id === "history" ? <HistorySection /> : null}
               {id.startsWith("keys-") ? <ShortcutsSection which={id} /> : null}
             </div>
@@ -813,6 +818,39 @@ function WatchingSection() {
         </Row>
       </Group>
     </>
+  );
+}
+
+function DownloadsSection() {
+  const [prefs, update] = usePrefs();
+  const saved = useSaved();
+  if (!prefs) return null;
+  const wifi = knowsWifi();
+  return (
+    <Group>
+      <Row
+        title="Only on Wi-Fi"
+        desc={wifi ? "Wait for Wi-Fi instead of using your mobile data." : "This browser doesn't tell Mayoi if you're on Wi-Fi or mobile data, so it can't wait for it. Chrome on Android does."}
+        where="device"
+      >
+        <Switch checked={prefs.dlWifi && wifi} disabled={!wifi} onChange={(v) => update({ dlWifi: v })} label="Only on Wi-Fi" />
+      </Row>
+      <Row title="Delete when finished" desc="A download goes a day after you read or watch it to the end." where="device">
+        <Switch checked={prefs.dlDelete} onChange={(v) => update({ dlDelete: v })} label="Delete when finished" />
+      </Row>
+      <Row title="Never use more than" desc="Downloads stop when they take up this much space." where="device">
+        <Segmented
+          value={String(prefs.dlLimit)}
+          options={[["2", "2 GB"], ["5", "5 GB"], ["10", "10 GB"], ["0", "No limit"]]}
+          onChange={(v) => update({ dlLimit: Number(v) })}
+        />
+      </Row>
+      <Row title="Your downloads" desc={`${sizeText((saved ?? []).reduce((n, r) => n + r.bytes, 0))} used on this device.`} where="device">
+        <Link className="sbtn" href="/downloads">
+          <Icon name="download" size={14} /> Open Downloads
+        </Link>
+      </Row>
+    </Group>
   );
 }
 
