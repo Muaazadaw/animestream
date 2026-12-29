@@ -1826,6 +1826,9 @@ kbd { min-width: 28px; padding: 3px 8px; border-radius: 6px; border: 1px solid #
   .sset__group { flex-direction: row; flex-wrap: wrap; border-top: 0; padding-top: 0; }
   .sset__group > span, .sset__ver { display: none; }
   .srow { flex-wrap: wrap; }
+  /* A switch keeps its place at the end of the row, and a row of choices fits the screen. */
+  .srow:has(.switch) { flex-wrap: nowrap; }
+  .sseg button { min-width: 0; height: 40px; }
   .srow__control { justify-content: flex-start; }
 }
 
@@ -3916,7 +3919,7 @@ html[data-search-pending] .search-page__bar::after {
 .dmark:disabled { opacity: 0.3; cursor: default; }
 .dmark.is-failed { color: #f0a35e; }
 .dmark.is-done { cursor: default; }
-.dmark.is-done > svg { box-sizing: content-box; padding: 4px; border-radius: 50%; background: var(--accent); color: #fff; }
+.dmark.is-done { color: var(--accent-text); }
 .dring {
   position: relative; display: grid; place-items: center; flex: none; width: 21px; height: 21px; border-radius: 50%;
   background: conic-gradient(var(--accent-2) calc(var(--part) * 360deg), #3a3a44 0);
@@ -3925,85 +3928,111 @@ html[data-search-pending] .search-page__bar::after {
 .dring > svg { position: relative; }
 
 /* The Download sheets */
-.dsheet { padding: 22px 24px 24px; }
-.dsheet h2 { padding-right: 36px; font-size: 21px; font-weight: 650; letter-spacing: -0.01em; }
-.dsheet h3 { margin: 20px 0 10px; font-size: 15px; font-weight: 600; }
-.dsheet__sub { margin: 4px 0 18px; color: #a3a1b0; font-size: 14px; }
-.dsheet__x { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; border-radius: 50%; background: none; color: #c3c1cd; cursor: pointer; }
-.dsheet__x:hover { background: #26262d; }
-.dsheet__sum { margin: 18px 0 14px; color: #a3a1b0; font-size: 14px; }
-.dsheet__sum strong { color: var(--text); }
-.dsheet__go { width: 100%; height: 48px; }
+.dsheet { padding: 24px; }
+.dsheet h2 { padding-right: 40px; font-size: 20px; font-weight: 600; }
+.dsheet h3 { margin: 20px 0 12px; font-size: 14px; font-weight: 600; }
+.dsheet__sub { margin: 4px 0 20px; color: var(--muted); font-size: 14px; }
+.dsheet__x { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.dsheet__x:hover { background: var(--bg-3); color: var(--text); }
+.dsheet__sum { margin: 20px 0 12px; color: var(--muted); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
+.dsheet__go { width: 100%; height: 48px; gap: 8px; }
 .dsheet__go:disabled { opacity: 0.45; cursor: default; }
-.dlchips { display: flex; flex-wrap: wrap; gap: 8px; }
-.dlchips button { height: 40px; padding: 0 16px; border: 1px solid var(--line); border-radius: 999px; background: none; color: #c3c1cd; font-size: 14px; font-weight: 600; cursor: pointer; }
+/* Every choice on one line, each as wide as the next. */
+.dlchips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; }
+.dlchips button { height: 40px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .dlchips button:hover { color: var(--text); }
 .dlchips button[aria-checked="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 24%, transparent); color: var(--text); }
-.dpick { max-height: 38vh; margin-top: 14px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; }
-.dpick label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 14px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); cursor: pointer; content-visibility: auto; contain-intrinsic-height: 44px; }
+.dpick { max-height: 38vh; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; }
+.dpick label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 16px; border-bottom: 1px solid var(--line); cursor: pointer; content-visibility: auto; contain-intrinsic-height: 44px; }
 .dpick label:last-child { border-bottom: 0; }
 .dpick input, .dver input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-.dpick span { min-width: 0; font-weight: 600; font-size: 14px; }
-.dpick em { margin-left: 10px; font-style: normal; font-weight: 500; color: #a3a1b0; }
-.dvers { display: grid; gap: 10px; }
-.dver { display: flex; align-items: flex-start; gap: 12px; padding: 14px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.dpick span { min-width: 0; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
+.dpick em { margin-left: 12px; font-style: normal; font-weight: 500; color: var(--muted); }
+.dvers { display: grid; gap: 8px; }
+.dver { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
 .dver:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
 .dver:has(:disabled) { opacity: 0.5; cursor: default; }
-.dver > span { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 13px; color: #a3a1b0; }
-.dver strong { font-size: 15px; color: var(--text); }
-.dver em { font-style: normal; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.dver > span { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
+.dver strong { font-size: 14px; font-weight: 600; color: var(--text); }
+.dver em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* The Downloads page */
-.downloads { max-width: 860px; }
+.downloads { max-width: 1160px; }
+.downloads--watch { max-width: 860px; }
 .downloads h1 { font-size: clamp(24px, 3vw, 32px); }
 .downloads__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .downloads__head p { margin: 4px 0 0; }
 .downloads__note { margin: 0 0 16px; color: #f0a35e; }
 .downloads__foot { margin-top: 20px; text-align: center; font-size: 13px; }
-.dcard { margin-bottom: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
-.dcard__note { margin: 0; padding: 12px 16px; font-size: 13px; color: var(--muted); }
-.dsave { display: flex; align-items: center; gap: 14px; padding: 10px 8px 10px 16px; border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
-.dsave .dring { width: 28px; height: 28px; }
-.dsave__text { display: grid; flex: 1; min-width: 0; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.dsave__text strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 15px; font-weight: 600; color: var(--text); }
-.dsave .dbtn + .dbtn { margin-left: -14px; }
-.dbtn { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
+.downloads__body, .downloads__side { display: grid; gap: 24px; align-content: start; min-width: 0; }
+.downloads__body:not(:has(> .dtitles)) { max-width: 640px; }
+/* Computers: your titles, with what is being saved and the space it takes beside them. */
+@media (min-width: 1100px) {
+  .downloads__body:has(> .dtitles) { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; align-items: start; }
+  .downloads__body > .dgo, .downloads__body > .dtitles { grid-column: 1; }
+  .downloads__body:has(> .dtitles) > .downloads__side { grid-column: 2; grid-row: 1 / span 2; }
+}
+.dcard { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
+.dcard__note { margin: 0; padding: 12px 16px; font-size: 13px; line-height: 20px; color: var(--muted); }
+.dcard__note:empty { display: none; }
+.dthumb { flex: none; width: 44px; height: 64px; border-radius: 6px; object-fit: cover; background: var(--bg-3); }
+.dsave { display: flex; align-items: center; gap: 12px; padding: 12px 8px 12px 16px; border-bottom: 1px solid var(--line); }
+.dsave .dthumb { width: 36px; height: 52px; }
+.dsave__text { display: grid; gap: 2px; flex: 1; min-width: 0; font-size: 13px; line-height: 18px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.dsave__text > strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dsave__text strong { font-size: 14px; line-height: 20px; font-weight: 600; color: var(--text); }
+.dsave__bar { height: 4px; margin-top: 4px; border-radius: 2px; background: var(--bg-3); }
+.dsave__bar i { display: block; height: 100%; border-radius: 2px; background: var(--accent); }
+.dsave.is-paused .dsave__bar i { background: var(--muted); }
+.dsave.is-failed .dsave__text > span:not(.dsave__bar) { color: #f0a35e; }
+.dsave.is-failed .dsave__bar { display: none; }
+.dbtn { display: grid; place-items: center; flex: none; width: 40px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
 .dbtn:hover { background: var(--bg-3); color: var(--text); }
-.dspace { display: grid; gap: 8px; margin: 0 4px 22px; font-size: 13px; }
-.dspace strong { font-size: 15px; }
-.dspace__bar { display: flex; height: 8px; overflow: hidden; border-radius: 99px; background: var(--bg-3); }
+.dsave .dbtn + .dbtn { margin-left: -12px; }
+.dcard summary { cursor: pointer; list-style: none; }
+.dcard summary::-webkit-details-marker { display: none; }
+.dcard summary:hover { background: rgba(255, 255, 255, 0.03); }
+.dcard summary > svg { flex: none; color: var(--muted); transition: transform 0.2s var(--ease); }
+.dcard details[open] > summary > svg { transform: rotate(90deg); }
+.dmore { border-bottom: 1px solid var(--line); }
+.dmore summary { display: flex; align-items: center; justify-content: space-between; min-height: 44px; padding: 0 20px 0 16px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.dmore[open] summary { border-bottom: 1px solid var(--line); }
+.dmore .dsave:last-child { border-bottom: 0; }
+.dspace { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px 16px; padding: 0 4px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.dspace strong { font-size: 14px; font-weight: 600; }
+.dspace__key { display: flex; gap: 12px; color: var(--muted); }
+.dspace__key span::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 6px; border-radius: 50%; background: var(--accent); }
+.dspace__key .is-manga::before { background: var(--muted); }
+.dspace__bar { display: flex; width: 100%; height: 8px; overflow: hidden; border-radius: 4px; background: var(--bg-3); }
 .dspace__bar i { background: var(--accent); }
-.dspace__bar i + i { background: #8f8f9d; }
-.dtitles details { border-bottom: 1px solid rgba(255, 255, 255, 0.05); }
-.dtitles details:last-child { border-bottom: 0; }
-.dtitles summary { display: flex; align-items: center; gap: 14px; padding: 12px 16px; cursor: pointer; list-style: none; }
-.dtitles summary::-webkit-details-marker { display: none; }
-.dtitles summary:hover { background: rgba(255, 255, 255, 0.03); }
-.dtitles summary > img, .dtitles__blank { flex: none; width: 46px; height: 64px; border-radius: 8px; object-fit: cover; background: var(--bg-3); }
-.dtitles summary > svg { flex: none; color: var(--muted); transition: transform 0.2s var(--ease); }
-.dtitles details[open] summary > svg { transform: rotate(90deg); }
-.ditem { display: flex; align-items: center; min-height: 54px; padding-right: 8px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+.dspace__bar i + i { background: var(--muted); }
+.dtitles details + details { border-top: 1px solid var(--line); }
+.dtitles summary { display: flex; align-items: center; gap: 16px; padding: 12px 20px 12px 16px; }
+/* Numbers stand under the cover and names under the title, so an open title reads as two columns. */
+.ditem { display: flex; align-items: center; min-height: 56px; padding-right: 8px; border-top: 1px solid var(--line); }
 .ditem:hover { background: rgba(255, 255, 255, 0.03); }
-.ditem > a, .ditem > span { display: grid; flex: 1; min-width: 0; padding: 8px 16px; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ditem strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; font-weight: 600; color: var(--text); }
-.ditem em { margin-left: 10px; font-style: normal; font-weight: 500; color: #b9b9c6; }
+.ditem > a, .ditem > span { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; padding: 8px 8px 8px 16px; }
+.ditem__no { flex: none; width: 44px; font-size: 13px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.ditem.is-read strong { color: var(--muted); font-weight: 500; }
 .ditem.is-here { background: color-mix(in srgb, var(--accent-2) 10%, transparent); }
+.ditem.is-here .ditem__no { color: var(--accent-text); }
 .ditem.is-missing { opacity: 0.4; }
-.dtitles__all { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px; border: 0; border-top: 1px solid rgba(255, 255, 255, 0.05); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
-.dtitles__all:hover { color: var(--text); }
-.dgo { display: block; margin-bottom: 22px; overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
-.dgo__art { position: relative; display: block; aspect-ratio: 21 / 9; background: var(--bg-3); }
+.downloads--watch .ditem:first-child { border-top: 0; }
+.dtitles__all { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px 0 76px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
+.dtitles__all:hover { color: #ff8a8a; }
+.dgo { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
+.dgo:hover { background: var(--bg-3); }
+.dgo__art { position: relative; flex: none; width: 60px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px; background: var(--bg-3); }
+.dgo__art.is-wide { width: 128px; aspect-ratio: 16 / 9; }
 .dgo__art img { width: 100%; height: 100%; object-fit: cover; }
-.dgo__play { position: absolute; inset: 0; display: grid; place-items: center; width: 60px; height: 60px; margin: auto; border-radius: 50%; background: rgba(0, 0, 0, 0.62); color: #fff; }
 .dgo__part { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
-.dgo__text { display: grid; gap: 2px; padding: 14px 18px; font-size: 14px; color: var(--muted); }
-.dgo__text strong { font-size: 16px; color: var(--text); }
+.dgo__play { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; }
 .downloads__back { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin-bottom: 8px; padding: 0 10px 0 4px; border: 0; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
 .downloads__back:hover { color: var(--text); }
 .downloads__ep { margin: 16px 0 2px; font-size: 14px; }
-.downloads__eps { margin: 28px 0 12px; font-size: 17px; }
+.downloads__eps { margin: 24px 0 12px; font-size: 18px; }
 .dhere, .reader__source--saved { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent-text); }
-.dhere { display: inline-flex; align-items: center; gap: 6px; margin: 10px 0 0; padding: 4px 10px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.dhere { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; }
 
 /* The saved reader is part of the Downloads page, so the site's bars step aside for it here. */
 body:has(.reader) > :is(.rail, .topbar) { display: none; }
@@ -4014,6 +4043,7 @@ body:has(.reader) > :is(.rail, .topbar) { display: none; }
 /* No internet: what needs it is faded, and the switch and search make room for saying so. */
 [data-offline] .rail a:not([href="/downloads"]):not([href="/settings"]) { opacity: 0.3; pointer-events: none; }
 [data-offline] .topbar :is(.mode, .search) { display: none; }
+[data-offline] .topbar > :last-child { grid-column: -2 / -1; }
 [data-offline] .topbar__left::after { content: "No internet"; padding: 6px 14px; border-radius: 999px; background: var(--bg-3); font-size: 13px; font-weight: 600; }
 [data-offline] .reader__tools a { display: none; }
 
@@ -4026,5 +4056,7 @@ body:has(.reader) > :is(.rail, .topbar) { display: none; }
   /* A row of its own when a source has more than one server. */
   .watch__menus > .watch__server { grid-column: 1 / -1; order: 1; }
   .downloads--watch .player { margin-inline: calc(-1 * var(--gutter)); width: auto; }
+  .dgo { gap: 12px; }
+  .dgo__art.is-wide { width: 104px; }
   .downloads--watch :is(.player, .plyr) { border-radius: 0; }
 }

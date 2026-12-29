@@ -830,7 +830,7 @@ function DownloadsSection() {
     <Group>
       <Row
         title="Only on Wi-Fi"
-        desc={wifi ? "Wait for Wi-Fi instead of using your mobile data." : "This browser doesn't tell Mayoi if you're on Wi-Fi or mobile data, so it can't wait for it. Chrome on Android does."}
+        desc={wifi ? "Wait for Wi-Fi instead of using your mobile data." : "This browser doesn't tell Mayoi if you're on Wi‑Fi or mobile data, so it can't wait for it. Chrome on Android does."}
         where="device"
       >
         <Switch checked={prefs.dlWifi && wifi} disabled={!wifi} onChange={(v) => update({ dlWifi: v })} label="Only on Wi-Fi" />

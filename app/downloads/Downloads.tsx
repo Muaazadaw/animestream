@@ -7,7 +7,7 @@ import dynamicImport from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Icon } from "@/components/Menu";
-import { partOf, Ring, useCanSave } from "@/components/Save";
+import { partOf, useCanSave } from "@/components/Save";
 import { holdNow, online, pauseSaving, removeSaved, resumeSaving, speedNow } from "@/lib/downloads";
 import { chaptersOf, markFinished, useSaved, type Saved } from "@/lib/saved";
 import { sizeText } from "@/lib/saved-rules";
@@ -20,6 +20,7 @@ const Player = dynamicImport(() => import("@/components/Player"), { ssr: false, 
 
 const hrefOf = (r: Saved) => `/downloads?${r.kind === "chapter" ? "read" : "watch"}=${r.id}`;
 const nameOf = (r: Saved) => `${r.kind === "chapter" ? "Chapter" : "Episode"} ${r.number}`;
+const shortOf = (r: Saved) => `${r.kind === "chapter" ? "Ch." : "Ep"} ${r.number}`;
 const clock = (s: number) => {
   const h = Math.floor(s / 3600);
   const rest = `${Math.floor((s % 3600) / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
@@ -83,18 +84,23 @@ export default function Downloads() {
       <div className="downloads__head">
         <div>
           <h1>{offline ? "Saved on this device" : "Downloads"}</h1>
-          {offline ? <p className="muted">Everything here works without internet.</p> : null}
+          {offline ? <p className="muted">Works without internet</p> : null}
         </div>
         <button type="button" className="btn btn--sm" onClick={() => openSettings("downloads")}>
           <Icon name="gear" size={15} /> Settings
         </button>
       </div>
       {reading || watching ? <p className="downloads__note">That one isn&apos;t saved on this device any more.</p> : null}
-      {offline ? <CarryOn done={done} onOpen={open} /> : null}
-      {busy.length ? <Saving list={busy} /> : null}
-      {all.length ? <Space all={all} /> : null}
-      {done.length ? <Titles done={done} onOpen={open} /> : null}
-      {!all.length ? (
+      {all.length ? (
+        <div className="downloads__body">
+          {offline ? <CarryOn done={done} onOpen={open} /> : null}
+          <div className="downloads__side">
+            {busy.length ? <Saving list={busy} /> : null}
+            <Space all={all} />
+          </div>
+          {done.length ? <Titles done={done} onOpen={open} /> : null}
+        </div>
+      ) : (
         <div className="nothing">
           <Icon name="download" size={28} />
           <h2>{able ? "Nothing saved yet" : "This browser can't save downloads"}</h2>
@@ -104,7 +110,7 @@ export default function Downloads() {
               : "Open Mayoi in an up-to-date Chrome, Safari or Edge, outside of a private window."}
           </p>
         </div>
-      ) : null}
+      )}
       {offline ? <p className="muted downloads__foot">Home, Browse and My List come back when you&apos;re online.</p> : null}
     </div>
   );
@@ -145,19 +151,19 @@ function CarryOn({ done, onOpen }: { done: Saved[]; onOpen: (href: string) => vo
   const part = pos?.d ? pos.t / pos.d : 0;
   return (
     <Open rec={rec} onOpen={onOpen} className="dgo">
-      <span className="dgo__art">
+      <span className={`dgo__art ${rec.art ? "is-wide" : ""}`}>
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {rec.art ?? rec.cover ? <img src={rec.art ?? rec.cover} alt="" /> : null}
-        <span className="dgo__play">
-          <Icon name={rec.kind === "episode" ? "play" : "book"} size={22} />
-        </span>
         {part ? <span className="dgo__part" style={{ width: `${part * 100}%` }} /> : null}
       </span>
-      <span className="dgo__text">
-        <strong>
-          {rec.item.title}, {nameOf(rec).toLowerCase()}
-        </strong>
-        <span>{pos && part < 0.98 ? `Carry on from ${clock(pos.t)}` : "Next up"}</span>
+      <span className="dsave__text">
+        <strong>{rec.item.title}</strong>
+        <span>
+          {shortOf(rec)} · {pos && part < 0.98 ? `From ${clock(pos.t)}` : "Next up"}
+        </span>
+      </span>
+      <span className="dgo__play">
+        <Icon name={rec.kind === "episode" ? "play" : "book"} size={18} />
       </span>
     </Open>
   );
@@ -170,44 +176,72 @@ function Saving({ list }: { list: Saved[] }) {
   const why = {
     offline: "Waiting for internet. It carries on by itself.",
     wifi: "Waiting for Wi-Fi. You can change this in Settings.",
-    limit: `Your ${prefs?.dlLimit} GB are full. Delete something below, or raise the limit in Settings.`,
+    limit: `Your ${prefs?.dlLimit} GB are full. Delete something, or raise the limit in Settings.`,
   };
   // They go one at a time, in this order.
   const now = list.find((r) => r.state === "saving" || r.state === "waiting");
+  // A long queue folds away: what is being saved, and what needs you, stay in sight.
+  const queue = list.filter((r) => r !== now && r.state !== "paused" && r.state !== "failed");
+  const folded = queue.length > 2 ? queue : [];
+  const note = hold
+    ? why[hold]
+    : [
+        now ? "Keep Mayoi open while it saves. If you leave, it carries on from here next time." : "",
+        list.some((r) => r.state === "failed") ? "When one won't save, no server has it or this device is full." : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
   const line = (r: Saved) => {
-    if (r.state === "failed") return `${r.bytes ? `Stopped at ${sizeText(r.bytes)}` : "Didn't save"}. No server would give it, or this device is full.`;
+    if (r.state === "failed") return r.bytes ? `Stopped at ${sizeText(r.bytes)}` : "Didn't save";
     if (r.state === "paused") return `Paused${r.bytes ? ` at ${sizeText(r.bytes)}` : ""}`;
-    if (r.state === "waiting" || r !== now) return r.bytes ? `Waiting, ${sizeText(r.bytes)} saved` : "Waiting";
+    if (r.state === "waiting" || r !== now) return r.bytes ? `Waiting at ${sizeText(r.bytes)}` : "Waiting";
     if (!r.done) return "Starting";
     const all = (r.bytes / r.done) * r.total;
     const min = speedNow() ? Math.ceil((all - r.bytes) / speedNow() / 60) : 0;
-    return `${sizeText(r.bytes)} of about ${sizeText(all)}${min ? `, ${min} min left` : ""}`;
+    const [got, of] = [sizeText(r.bytes), sizeText(all)];
+    return `${got.slice(-2) === of.slice(-2) ? got.slice(0, -3) : got} of ${of}${min ? ` · ${min} min` : ""}`;
+  };
+  const row = (r: Saved) => {
+    const stopped = r.state === "paused" || r.state === "failed";
+    const name = `${r.item.title}, ${nameOf(r).toLowerCase()}`;
+    const cover = r.cover ?? r.item.cover;
+    return (
+      <div key={r.id} className={`dsave ${stopped ? `is-${r.state}` : ""}`}>
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        {cover ? <img className="dthumb" src={cover} alt="" /> : <span className="dthumb" />}
+        <span className="dsave__text">
+          <strong>{r.item.title}</strong>
+          <span>
+            {shortOf(r)} · {line(r)}
+          </span>
+          {r.done ? (
+            <span className="dsave__bar" aria-hidden>
+              <i style={{ width: `${partOf(r) * 100}%` }} />
+            </span>
+          ) : null}
+        </span>
+        <button type="button" className="dbtn" onClick={() => void (stopped ? resumeSaving : pauseSaving)(r.id)} aria-label={`${stopped ? "Carry on saving" : "Pause"} ${name}`}>
+          <Icon name={r.state === "failed" ? "rewatch" : stopped ? "play" : "pause"} size={16} />
+        </button>
+        <button type="button" className="dbtn" onClick={() => void removeSaved([r.id])} aria-label={`Cancel ${name}`}>
+          <Icon name="close" size={16} />
+        </button>
+      </div>
+    );
   };
   return (
     <section className="dcard" aria-label="Saving">
-      {list.map((r) => {
-        const stopped = r.state === "paused" || r.state === "failed";
-        const name = `${r.item.title}, ${nameOf(r).toLowerCase()}`;
-        return (
-          <div key={r.id} className="dsave">
-            <Ring part={partOf(r)} />
-            <span className="dsave__text">
-              <strong>{r.item.title}</strong>
-              <span>
-                {nameOf(r)}. {line(r)}
-              </span>
-            </span>
-            <button type="button" className="dbtn" onClick={() => void (stopped ? resumeSaving : pauseSaving)(r.id)} aria-label={`${stopped ? "Carry on saving" : "Pause"} ${name}`}>
-              <Icon name={r.state === "failed" ? "rewatch" : stopped ? "play" : "pause"} size={17} />
-            </button>
-            <button type="button" className="dbtn" onClick={() => void removeSaved([r.id])} aria-label={`Cancel ${name}`}>
-              <Icon name="close" size={17} />
-            </button>
-          </div>
-        );
-      })}
+      {list.filter((r) => !folded.includes(r)).map(row)}
+      {folded.length ? (
+        <details className="dmore">
+          <summary>
+            {folded.length} more waiting <Icon name="next" size={16} />
+          </summary>
+          {folded.map(row)}
+        </details>
+      ) : null}
       <p className="dcard__note" role="status">
-        {hold ? why[hold] : "Keep Mayoi open while it saves. If you leave, it carries on from here next time."}
+        {note}
       </p>
     </section>
   );
@@ -223,12 +257,13 @@ function Space({ all }: { all: Saved[] }) {
   return (
     <section className="dspace" aria-label="Storage">
       <strong>{limit ? `${sizeText(anime + manga)} of ${sizeText(limit)}` : `${sizeText(anime + manga)} used`}</strong>
+      <span className="dspace__key">
+        {anime ? <span>Anime {sizeText(anime)}</span> : null}
+        {manga ? <span className="is-manga">Manga {sizeText(manga)}</span> : null}
+      </span>
       <span className="dspace__bar" aria-hidden>
         <i style={{ width: `${(anime / of) * 100}%` }} />
         <i style={{ width: `${(manga / of) * 100}%` }} />
-      </span>
-      <span className="muted">
-        Anime {sizeText(anime)}, manga {sizeText(manga)}
       </span>
     </section>
   );
@@ -254,24 +289,20 @@ function Titles({ done, onOpen }: { done: Saved[]; onOpen: (href: string) => voi
           <details key={key} open={titles.length === 1}>
             <summary>
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              {cover ? <img src={cover} alt="" /> : <span className="dtitles__blank" />}
+              {cover ? <img className="dthumb" src={cover} alt="" /> : <span className="dthumb" />}
               <span className="dsave__text">
                 <strong>{item.title}</strong>
                 <span>
                   {list.length} {kind === "episode" ? "episode" : "chapter"}
-                  {list.length === 1 ? "" : "s"}, {sizeText(sizeOf(list))}
+                  {list.length === 1 ? "" : "s"} · {sizeText(sizeOf(list))}
                 </span>
               </span>
               <Icon name="next" size={18} />
             </summary>
             {list.map((r) => (
-              <div key={r.id} className="ditem">
+              <div key={r.id} className={`ditem ${/^(Read|Watched)$/.test(state(r)) ? "is-read" : ""}`}>
                 <Open rec={r} onOpen={onOpen}>
-                  <strong>
-                    {nameOf(r)}
-                    {r.title ? <em>{r.title}</em> : null}
-                  </strong>
-                  <span>{[state(r), sizeText(r.bytes)].filter(Boolean).join(", ")}</span>
+                  <Item number={r.number} name={r.title || nameOf(r)} meta={[state(r), sizeText(r.bytes)].filter(Boolean).join(" · ")} />
                 </Open>
                 <button type="button" className="dbtn" onClick={() => void removeSaved([r.id])} aria-label={`Delete ${item.title}, ${nameOf(r).toLowerCase()}`}>
                   <Icon name="trash" size={16} />
@@ -291,6 +322,19 @@ function Titles({ done, onOpen }: { done: Saved[]; onOpen: (href: string) => voi
         );
       })}
     </section>
+  );
+}
+
+/** One saved episode or chapter: its number under the cover, its name under the title. */
+function Item({ number, name, meta }: { number: string | number; name: string; meta: string }) {
+  return (
+    <>
+      <span className="ditem__no">{number}</span>
+      <span className="dsave__text">
+        <strong>{name}</strong>
+        <span>{meta}</span>
+      </span>
+    </>
   );
 }
 
@@ -356,16 +400,11 @@ function Watch({ rec, all, offline, onBack }: { rec: Saved; all: Saved[]; offlin
             <div key={n} className={`ditem ${r === rec ? "is-here" : ""} ${r ? "" : "is-missing"}`}>
               {r ? (
                 <Open rec={r} onOpen={() => go(r)}>
-                  <strong>
-                    Episode {n}
-                    {r.title ? <em>{r.title}</em> : null}
-                  </strong>
-                  <span>{r === rec ? "Playing now" : state(r) || "Not watched yet"}</span>
+                  <Item number={n} name={r.title || `Episode ${n}`} meta={r === rec ? "Playing now" : state(r) || "Not watched yet"} />
                 </Open>
               ) : (
                 <span>
-                  <strong>Episode {n}</strong>
-                  <span>Not saved</span>
+                  <Item number={n} name={`Episode ${n}`} meta="Not saved" />
                 </span>
               )}
             </div>

@@ -6,6 +6,7 @@ export const CHANGELOG: { date: string; items: string[] }[] = [
     date: "2026-12-29",
     items: [
       "My List on phones: your profile is two short lines, and the filters fold behind one button, so your covers start near the top. Page titles no longer slide under the buttons on iPhones, and blank corners and empty pages got tidied up.",
+      "The Downloads page got a clean-up: covers and progress for what is being saved, a long queue that folds away, and saved chapters and episodes in tidy rows.",
       "Save chapters and episodes and open them without internet. On a manga's page tap the arrow beside a chapter, or Download for the next 5, 10 or all of them. While watching, tap ⋮ under the video, then Download.",
       "The new Downloads tab has everything you saved, how much space it takes and what is still being saved. With no internet, Mayoi opens right there.",
       "An episode comes as a smaller file with the subtitles in the picture, or with subtitles you can turn off.",

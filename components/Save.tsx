@@ -41,7 +41,7 @@ export function SaveMark({ rec, name, onSave, off }: { rec?: Saved; name: string
   if (rec?.state === "done")
     return (
       <span className="dmark is-done" title="Saved on this device">
-        <Icon name="check" size={13} />
+        <Icon name="check" size={16} />
         <span className="sr-only">{name} is saved on this device</span>
       </span>
     );
@@ -122,7 +122,7 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
 
   return (
     <Sheet title="Download chapters" sub={progress ? `${manga.title}. You're on chapter ${progress}.` : manga.title} onClose={onClose}>
-      <Chips name="Which chapters" value={which} onChange={setWhich} options={[["5", "Next 5"], ["10", "Next 10"], ["all", "All unread"], ["pick", "Pick myself"]]} />
+      <Chips name="Which chapters" value={which} onChange={setWhich} options={[["5", "Next 5"], ["10", "Next 10"], ["all", "All unread"], ["pick", "Choose"]]} />
       {which === "pick" ? (
         <div className="dpick">
           {[...free].reverse().map((c) => (
@@ -138,13 +138,11 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
       ) : null}
       <p className="dsheet__sum">
         {chosen.length ? (
-          <>
-            <strong>{count(chosen.length, "chapter")}</strong>, about {sizeText(chosen.length * size)}
-          </>
+          `About ${sizeText(chosen.length * size)}`
         ) : which === "pick" && free.length ? (
-          "Tick the chapters you want."
+          "Tick the chapters you want"
         ) : (
-          "There's nothing left to save here."
+          "There's nothing left to save here"
         )}
       </p>
       <button
@@ -156,7 +154,7 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
           onClose();
         }}
       >
-        <Icon name="download" size={17} /> Download
+        <Icon name="download" size={16} /> Download {chosen.length ? count(chosen.length, "chapter") : null}
       </button>
     </Sheet>
   );
@@ -218,13 +216,11 @@ export function EpisodeSheet({
       <Chips name="How many episodes" value={many} onChange={setMany} options={[["1", "Just this one"], ["4", "+ next 3"], ["all", `All ${episodes.length}`]]} />
       <p className="dsheet__sum">
         {chosen.length ? (
-          <>
-            <strong>{count(chosen.length, "episode")}</strong>, about {sizeText(total)}
-          </>
+          `About ${sizeText(total)}`
         ) : have.has(savedId("episode", show.id, String(ep))) ? (
-          "This episode is already in your downloads."
+          "This episode is already in your downloads"
         ) : (
-          "No server that allows saving has this one."
+          "No server that allows saving has this one"
         )}
       </p>
       <button
@@ -236,7 +232,7 @@ export function EpisodeSheet({
           onClose();
         }}
       >
-        <Icon name="download" size={17} /> Download
+        <Icon name="download" size={16} /> Download {chosen.length ? count(chosen.length, "episode") : null}
       </button>
     </Sheet>
   );
