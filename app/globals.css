@@ -544,25 +544,20 @@ body { padding-left: var(--rail); }
 /* "Episode 11 in 6d 22h · Dec 5 at 18:30" under the list. */
 .episodes__next { display: flex; align-items: center; justify-content: center; gap: 6px; margin: 0; padding-top: 10px; border-top: 1px solid var(--line); font-size: 13px; color: var(--muted); flex-shrink: 0; }
 .episodes__next strong { color: var(--text); }
-.episodes__handle, .episodes__backdrop { display: none; }
+.episodes__backdrop { display: none; }
 /* Phones: the list lives in a sheet from the bottom, opened by the Episodes button. */
 @media (max-width: 760px) {
   .side .episodes { display: none; }
   .side .episodes.is-sheet {
-    display: flex; position: fixed; top: auto; left: 8px; right: 8px; bottom: 0; z-index: 80; max-height: min(72dvh, 640px);
-    padding: 6px 14px calc(12px + var(--safe-bottom)); border-radius: 18px 18px 0 0; border-bottom: 0;
-    box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.22s ease;
+    display: flex; position: fixed; top: auto; left: 0; right: 0; bottom: 0; z-index: 80; max-height: min(72dvh, 640px);
+    padding: 0 16px calc(12px + var(--safe-bottom)); border-width: 1px 0 0; border-radius: 22px 22px 0 0; box-shadow: 0 60px 0 var(--bg-2);
+    animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); will-change: transform;
   }
   .side .episodes.is-sheet .episodes__list { flex: 1; min-height: 0; }
-  .episodes__handle {
-    display: block; flex-shrink: 0; width: 100%; height: 22px; margin: 0; padding: 0; border: 0; background: none; cursor: pointer; position: relative;
-  }
-  .episodes__handle::after { content: ""; position: absolute; left: 50%; top: 8px; width: 44px; height: 5px; border-radius: 3px; transform: translateX(-50%); background: rgba(255, 255, 255, 0.28); }
   .episodes__backdrop { display: block; position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.5); animation: episodes-fade 0.2s ease; }
-  @keyframes episodes-up { from { transform: translateY(40px); opacity: 0; } }
   @keyframes episodes-fade { from { opacity: 0; } }
 }
-@media (prefers-reduced-motion: reduce) { .episodes.is-sheet, .episodes__backdrop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .side .episodes.is-sheet, .episodes__backdrop { animation: none; } }
 .episodes__head { display: flex; justify-content: space-between; align-items: baseline; }
 .episodes__head h2 { font-size: 17px; }
 .episodes__list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; }
@@ -1717,8 +1712,8 @@ video::cue {
 /* Settings: pop-up (and full page) with a sidebar and compact card rows */
 .smodal {
   position: fixed; inset: 0; z-index: 200; display: grid; place-items: center; padding: 3vh 3vw;
-  background: rgba(0, 0, 0, 0.62); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease;
 }
+.sheet-dim { position: absolute; inset: 0; background: rgba(0, 0, 0, 0.64); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease; }
 @keyframes smodal-in { from { opacity: 0; } }
 .sset {
   position: relative; display: grid; grid-template-columns: 228px minmax(0, 1fr); overflow: hidden;
@@ -2002,9 +1997,10 @@ html[data-cards="large"] .lgrid { grid-template-columns: repeat(auto-fill, minma
 }
 .pask[open] { animation: pask-in 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
 @keyframes pask-in { from { opacity: 0; transform: translateY(18px) scale(0.98); } }
-.pask::backdrop { background: rgba(0, 0, 0, 0.62); animation: smodal-in 0.2s ease; }
+@property --shown { syntax: "<number>"; inherits: true; initial-value: 1; }
+.pask::backdrop { background: rgba(0, 0, 0, 0.62); opacity: var(--shown, 1); animation: smodal-in 0.2s ease; }
 .pask:focus { outline: none; }
-html:has(.pask[open]) { overflow: hidden; }
+html:has(:is(.pask, .whatsnew)[open]) { overflow: hidden; }
 .pask__scene { position: relative; display: grid; align-items: center; min-height: 190px; padding: 24px 20px 28px; overflow: hidden; background: var(--bg-3); }
 .pask__scene::after { content: ""; position: absolute; inset: auto 0 0; height: 72px; background: linear-gradient(transparent, var(--bg-2)); pointer-events: none; }
 .pask__bg { position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px); max-width: none; object-fit: cover; filter: blur(26px) saturate(1.2) brightness(0.5); }
@@ -2033,8 +2029,8 @@ html:has(.pask[open]) { overflow: hidden; }
 .pask__no { border-color: transparent; background: none; color: var(--text-2); }
 .pask__no:hover { border-color: transparent; background: var(--bg-3); }
 @media (max-width: 760px) {
-  .pask { width: 100%; max-height: 94dvh; margin: auto 0 0; border-radius: 22px 22px 0 0; }
-  .pask[open] { animation: sheet-up 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
+  .pask { width: 100%; max-height: 94dvh; margin: auto 0 0; }
+  .pask__box > .sheet-handle { position: absolute; inset: 0 0 auto; z-index: 2; }
   .pask__btns { padding-bottom: calc(18px + var(--safe-bottom)); }
 }
 /* A phone on its side: the question and its buttons, without the example. */
@@ -2593,8 +2589,7 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 .rkey { display: flex; align-items: center; gap: 12px; font-size: 14px; }
 .rkey kbd { min-width: 96px; padding: 5px 8px; border-radius: 6px; background: var(--bg-3); border: 1px solid var(--line); font: 600 12px ui-monospace, monospace; text-align: center; }
 @media (max-width: 760px) {
-  .rpanel { left: 10px; right: 10px; width: auto; top: auto; bottom: calc(70px + var(--safe-bottom)); transform: none; max-height: 72vh; animation-name: rpanel-up; }
-  @keyframes rpanel-up { from { opacity: 0; transform: translateY(8px); } }
+  .rpanel { inset: auto 0 0; width: auto; transform: none; max-height: 72vh; padding: 0 16px calc(16px + var(--safe-bottom)); border-width: 1px 0 0; }
 }
 @media (prefers-reduced-motion: reduce) { .rpanel { animation: none; } }
 
@@ -2656,16 +2651,17 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 /* Phones: settings and the account menu are bottom sheets */
 .sheet-handle, .sset__x, .sset__back, .sset__chev, .asheet, .asheet__backdrop { display: none; }
 @media (max-width: 760px) {
-  .sheet-handle { display: flex; justify-content: center; padding: 10px 0 6px; touch-action: none; }
-  .sheet-handle span { width: 40px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 24%, var(--bg-3)); }
+  [data-grab] { flex-shrink: 0; touch-action: none; user-select: none; -webkit-user-select: none; }
+  [data-grab] img { pointer-events: none; }
+  .sheet-handle { display: flex; justify-content: center; padding: 10px 0 6px; }
+  .sheet-handle button { padding: 10px 24px 6px; margin: -10px 0 -6px; border: 0; background: none; }
+  .sheet-handle span { display: block; width: 40px; height: 4px; border-radius: 4px; background: color-mix(in srgb, var(--text) 24%, var(--bg-3)); }
 
   /* Settings */
   .smodal { place-items: end stretch; padding: 0; }
   .sset--modal {
-    width: 100%; height: 92vh; height: 92dvh; border-radius: 22px 22px 0 0; border: 0; border-top: 1px solid var(--line);
-    background: var(--bg-2); animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+    width: 100%; height: 92vh; height: 92dvh; border: 0; border-top: 1px solid var(--line); background: var(--bg-2);
   }
-  @keyframes sheet-up { from { transform: translateY(100%); } }
   .sset { grid-template-rows: auto minmax(0, 1fr); }
   .sset--modal { grid-template-rows: auto minmax(0, 1fr); }
   .sset.is-list .sset__main { display: none; }
@@ -2675,8 +2671,13 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
     padding: 0 16px calc(24px + var(--safe-bottom)); background: none; border: 0;
   }
   .sset__me { display: none; }
-  .sset__x { display: grid; place-items: center; position: absolute; top: -2px; right: 12px; width: 36px; height: 36px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
+  .sset__x { display: grid; place-items: center; position: absolute; top: -2px; right: 12px; z-index: 1; width: 36px; height: 36px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
   .sset__search { margin: 30px 0 10px; }
+  /* As a sheet: the strip beside the X is there to pull it by, in the list and in a section. */
+  .sset--modal > .sheet-handle { padding-bottom: 36px; }
+  .sset--modal .sset__search { margin-top: 0; }
+  .sset--modal .sset__x { top: 12px; }
+  .sset.is-section:not(.sset--modal) .sset__x { display: none; }
   .sset__search input { height: 46px; border-radius: 12px; font-size: 16px; }
   .sset__group { flex-direction: column; flex-wrap: nowrap; gap: 0; padding: 0; border: 0; }
   .sset__group > span { display: block; padding: 14px 4px 8px; font-size: 13px; color: var(--muted); }
@@ -2707,13 +2708,9 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
   .asheet__backdrop { display: block; position: fixed; inset: 0; z-index: 190; background: rgba(0, 0, 0, 0.6); animation: smodal-in 0.18s ease; }
   .asheet {
     display: flex; flex-direction: column; gap: 10px; position: fixed; left: 0; right: 0; bottom: 0; z-index: 191; max-height: 92vh; max-height: 92dvh;
-    overflow-y: auto; padding: 0 16px calc(20px + var(--safe-bottom)); border-radius: 22px 22px 0 0; background: var(--bg-2);
-    border-top: 1px solid var(--line); animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
-    overscroll-behavior: contain; will-change: transform;
-    box-shadow: 0 60px 0 var(--bg-2); /* fills the space under it when it's pulled up */
+    overflow-y: auto; padding: 0 16px calc(20px + var(--safe-bottom)); background: var(--bg-2); border-top: 1px solid var(--line);
   }
-  .asheet__grab { display: flex; flex-direction: column; gap: 10px; flex-shrink: 0; touch-action: none; user-select: none; -webkit-user-select: none; cursor: grab; }
-  .asheet__grab img { pointer-events: none; }
+  .asheet__grab { display: flex; flex-direction: column; gap: 10px; }
   /* The solid bar's blur would make the sheet position itself against the bar instead of the screen. */
   .topbar:has(.asheet) { -webkit-backdrop-filter: none; backdrop-filter: none; }
   .asheet__x { position: absolute; top: 14px; right: 12px; display: grid; place-items: center; width: 36px; height: 36px; border: 0; background: none; color: var(--text-2); cursor: pointer; }
@@ -2731,7 +2728,7 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
   .asheet__out { color: var(--bad) !important; }
 }
 @media (max-width: 760px) and (prefers-reduced-motion: reduce) {
-  .sset--modal, .asheet, .sset.is-section .sset__main { animation: none; }
+  .sset.is-section .sset__main { animation: none; }
 }
 .topbar:has(.asheet) { z-index: 210; }
 
@@ -2869,9 +2866,9 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
 .infolinks img { width: 20px; height: 20px; border-radius: 4px; }
 
 /* List editor pop-up */
-.ledit-bg { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 16px; background: rgba(0, 0, 0, 0.65); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); animation: smodal-in 0.18s ease; }
+.ledit-bg { position: fixed; inset: 0; z-index: 220; display: grid; place-items: center; padding: 16px; }
 .ledit {
-  display: grid; grid-template-columns: 220px minmax(0, 1fr); width: min(860px, 100%); max-height: calc(100dvh - 32px); overflow: hidden;
+  position: relative; display: grid; grid-template-columns: 220px minmax(0, 1fr); width: min(860px, 100%); max-height: calc(100dvh - 32px); overflow: hidden;
   border-radius: 14px; background: var(--bg); border: 1px solid var(--line); box-shadow: 0 30px 80px rgba(0, 0, 0, 0.7); animation: sset-in 0.22s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 .ledit__art { background: var(--bg-3) center / cover; min-height: 100%; }
@@ -2969,7 +2966,8 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
 .ledit__btn--danger { color: var(--bad); }
 @media (max-width: 760px) {
   .ledit-bg { place-items: end stretch; padding: 0; }
-  .ledit { grid-template-columns: 1fr; width: 100%; max-height: 92dvh; border-radius: 22px 22px 0 0; animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
+  .ledit { --sheet: var(--bg); grid-template-columns: 1fr; width: 100%; max-height: 92dvh; }
+  .ledit__art .sheet-handle span { background: rgba(255, 255, 255, 0.8); box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.2); }
   .ledit__art { min-height: 0; height: 110px; background-position: center 25%; }
   .ledit__grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ledit__body { padding: 16px 16px calc(20px + var(--safe-bottom)); }
@@ -3044,13 +3042,19 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .footer__links a:hover, .footer__links button:hover { color: var(--text); }
 .footer__clock { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; min-width: 7ch; }
 .whatsnew { padding: 0; border: 0; background: none; color: var(--text); max-width: min(640px, calc(100vw - 32px)); width: 100%; }
-.whatsnew::backdrop { background: rgba(0, 0, 0, 0.6); }
+.whatsnew::backdrop { background: rgba(0, 0, 0, 0.6); opacity: var(--shown, 1); }
 .whatsnew__box { display: flex; flex-direction: column; max-height: min(860px, calc(100svh - 48px)); padding: 22px 24px; border-radius: 14px; background: var(--bg-2); border: 1px solid var(--line); text-align: left; }
 .whatsnew h2 { display: flex; align-items: center; gap: 8px; font-size: 20px; margin-bottom: 4px; }
 .whatsnew__ver { padding: 2px 7px; border-radius: 6px; border: 1px solid var(--line); background: var(--bg-3); font: 600 12px ui-monospace, monospace; color: var(--muted); }
 .whatsnew__body { overflow-y: auto; padding-right: 8px; padding-top: 2px; }
 .whatsnew ul { margin: 0; padding-left: 20px; display: grid; gap: 12px; font-size: 14px; line-height: 1.5; color: var(--text-2); }
 .whatsnew__foot { display: flex; justify-content: flex-end; margin-top: 20px; }
+@media (max-width: 760px) {
+  .whatsnew { max-width: none; margin: auto 0 0; overflow: visible; }
+  .whatsnew__box { max-height: 92dvh; padding: 0 20px calc(20px + var(--safe-bottom)); border-width: 1px 0 0; }
+  .whatsnew h2 { padding-top: 8px; }
+  .whatsnew__foot .btn { flex: 1; height: 46px; }
+}
 
 /* Status page. */
 .status { max-width: 720px; }
@@ -3091,7 +3095,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
   .reader__pill button { height: 36px; min-width: 36px; }
   .reader__pill .reader__pillmid { padding: 0 10px; font-size: 13px; }
   .reader__zoom { display: none; }
-  .rpanel { bottom: calc(var(--dock) + 8px); max-height: calc(100dvh - var(--dock) - 80px - var(--safe-top)); }
+  .rpanel { max-height: calc(100dvh - 80px - var(--safe-top)); }
   .reader__note { top: calc(60px + var(--safe-top)); }
   /* Long strip: room for the bars at either end. */
   .reader__pages { padding: calc(60px + var(--safe-top)) 0 calc(var(--dock) + 70px); }
@@ -3160,10 +3164,8 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .community__backdrop { position: fixed; inset: 0; z-index: 79; background: rgba(0, 0, 0, 0.3); animation: episodes-fade 0.2s ease; }
 .community__sheet {
   position: fixed; left: 0; right: 0; bottom: 0; z-index: 80; display: flex; flex-direction: column; height: min(62dvh, 560px);
-  padding: 0 12px calc(8px + var(--safe-bottom)); border-radius: 22px 22px 0 0; border-top: 1px solid var(--line); background: var(--bg-2);
-  box-shadow: 0 -12px 40px rgba(0, 0, 0, 0.55); animation: episodes-up 0.24s ease; font-family: var(--font-controls), system-ui, sans-serif;
+  padding: 0 12px calc(8px + var(--safe-bottom)); border-top: 1px solid var(--line); background: var(--bg-2); font-family: var(--font-controls), system-ui, sans-serif;
 }
-.community__handle { flex-shrink: 0; }
 .community__sheethead { display: flex; align-items: center; gap: 8px; flex-shrink: 0; padding: 4px 0 10px; }
 .community__sheethead .community__tabs { flex: 1; }
 .community__sheethead .community__tabs button { flex: 1; justify-content: center; height: 40px; }
@@ -3171,7 +3173,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
 .community__scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .community__scroll .community__down { margin: 8px 0 12px; padding: 14px 16px; border-radius: 12px; border: 1px dashed var(--line); background: var(--bg); color: var(--muted); font-size: 14px; }
 .community__gate { margin-top: 8px; }
-@media (prefers-reduced-motion: reduce) { .community__sheet, .community__backdrop { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .community__backdrop { animation: none; } }
 .community__frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: dark; transition: height 0.25s ease, opacity 0.2s; }
 .community__gate { display: flex; align-items: center; gap: 12px; width: 100%; padding: 14px 16px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg-2); color: var(--text); font: inherit; text-align: left; cursor: pointer; transition: border-color 0.15s, background 0.15s; }
 .community__gate:hover { border-color: var(--accent-2); background: var(--bg-3); }
@@ -3436,7 +3438,7 @@ html[data-perf="mid"] .manga-detail .detail__banner[data-blur], html[data-perf="
     display: flex; position: static; max-height: 360px; padding: 12px; border-radius: var(--radius);
     border-bottom: 1px solid var(--line); box-shadow: none; animation: none;
   }
-  .episodes__handle, .episodes__backdrop { display: none; }
+  .episodes > .sheet-handle, .episodes__backdrop { display: none; }
 }
 
 /* Polish pass (home + watch). Card badges are quiet dark labels, so the accent is left for the current episode and the main actions. */
@@ -3776,9 +3778,6 @@ html[data-search-pending] .search-page__bar::after {
   .reader__dockset { position: relative; margin-left: 4px; color: var(--muted); }
   .reader__dockset::before { content: ""; position: absolute; left: -2px; top: 12px; bottom: 12px; width: 1px; background: var(--line); }
   .reader__dockset.is-active { color: var(--text); background: var(--bg-3); }
-  /* Panels rise a little from the bar, as sheets the width of the screen. */
-  .rpanel { left: 8px; right: 8px; bottom: calc(var(--dock) + 8px); border-radius: 20px; padding: 16px; animation: sheet-rise 0.3s var(--ease); }
-  @keyframes sheet-rise { from { opacity: 0; transform: translateY(8px); } }
   /* The chapter list is a short sheet that leaves the page in view; Settings keeps its full height. */
   .rpanel--chapters { max-height: 60dvh; }
   /* A page at a time, the end card sits between the title bar and the bottom bar. */
@@ -4069,4 +4068,21 @@ body:has(.reader) > :is(.rail, .topbar) { display: none; }
   .dgo { gap: 12px; }
   .dgo__art.is-wide { width: 104px; }
   .downloads--watch :is(.player, .plyr) { border-radius: 0; }
+}
+
+/* Phones: everything that comes up from the bottom, and can be pulled back down (components/useSheet.ts). Last, so it
+   wins over what each of these is on a wide screen. */
+@media (max-width: 760px) {
+  .sset--modal, .asheet, .ledit, .pask, .whatsnew__box, .community__sheet, .rpanel {
+    border-radius: 22px 22px 0 0; box-shadow: 0 60px 0 var(--sheet, var(--bg-2)); /* fills the space under it when it's pulled up */
+  }
+  .sset--modal, .asheet, .ledit, .pask[open], .whatsnew[open], .community__sheet, .rpanel {
+    animation: sheet-up 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); overscroll-behavior: contain; will-change: transform;
+  }
+  /* No blur here: it would be redrawn on every frame of a drag, which weaker phones feel. */
+  .sheet-dim { -webkit-backdrop-filter: none; backdrop-filter: none; }
+  @keyframes sheet-up { from { transform: translateY(100%); } }
+}
+@media (max-width: 760px) and (prefers-reduced-motion: reduce) {
+  .sset--modal, .asheet, .ledit, .pask[open], .whatsnew[open], .community__sheet, .rpanel { animation: none; }
 }

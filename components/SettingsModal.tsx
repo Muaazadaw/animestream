@@ -4,6 +4,7 @@ import { usePathname } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useCallback, useEffect, useState } from "react";
 import { OPEN_SETTINGS_EVENT, type SettingsSection } from "@/lib/settings-modal";
+import { useSheet } from "./useSheet";
 
 // The panel is the site's biggest script (every settings section). It's only needed once the
 // gear is pressed, so it loads then, not with the page.
@@ -17,6 +18,7 @@ export default function SettingsModal() {
   const [section, setSection] = useState<SettingsSection | null>(null);
   const pathname = usePathname();
   const close = useCallback(() => setSection(null), []);
+  const { sheet, backdrop, grab, dismiss } = useSheet(close);
 
   useEffect(() => {
     const onOpen = (e: Event) => setSection((e as CustomEvent<SettingsSection>).detail ?? "profile");
@@ -37,8 +39,9 @@ export default function SettingsModal() {
 
   if (!section) return null;
   return (
-    <div className="smodal" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <SettingsPanel initial={section} onClose={close} modal />
+    <div className="smodal">
+      <div ref={backdrop} className="sheet-dim" onClick={dismiss} />
+      <SettingsPanel initial={section} onClose={dismiss} modal={{ sheet, grab }} />
     </div>
   );
 }

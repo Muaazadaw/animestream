@@ -6,6 +6,7 @@ import { followsOf, messageFor } from "@/lib/push-rules";
 import { isManga } from "@/lib/state";
 import { getHistory, getLists } from "@/lib/storage";
 import { Icon } from "./Menu";
+import { useSheet } from "./useSheet";
 
 type Step = "ask" | "sure" | "on" | "blocked";
 type Card = { id: string; title: string; body: string; cover: string | null; wide: string | null; buttons: string[] };
@@ -42,7 +43,6 @@ const PLAIN: Card[] = [
  * where to find them later. In Safari on iPhone, where only Home Screen apps can have them, it shows how to add Mayoi.
  */
 export default function PushPrompt({ state, siteKey, onDone }: { state: "off" | "install"; siteKey: string; onDone: (no: boolean) => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
   const sureAt = useRef(0);
   const no = useRef(false);
   const answered = useRef(false);
@@ -54,7 +54,9 @@ export default function PushPrompt({ state, siteKey, onDone }: { state: "off" | 
   const ios = isIos();
   const install = state === "install";
 
-  useEffect(() => dialog.current?.showModal(), []);
+  // Pulled down, it answers like "Not now": the first time it comes back up to ask once more.
+  const { sheet: dialog, grab, dismiss } = useSheet<HTMLDialogElement>(close, stay);
+  useEffect(() => dialog.current?.showModal(), [dialog]);
 
   // Saved right here: the dialog's own "close" event waits for the next frame, which a page in the background never draws.
   function close() {
@@ -76,16 +78,16 @@ export default function PushPrompt({ state, siteKey, onDone }: { state: "off" | 
     no.current = step === "sure";
     close();
   }
-  function notNow() {
-    if (step === "ask") return askAgain();
-    if (step === "sure") {
-      if (Date.now() - sureAt.current < DOUBLE_TAP_MS) return;
-      no.current = true;
-    }
-    close();
+  /** "Not now": true while there is still something to ask. */
+  function stay() {
+    if (step === "ask") askAgain();
+    if (step === "ask" || (step === "sure" && Date.now() - sureAt.current < DOUBLE_TAP_MS)) return true;
+    no.current = step === "sure";
+    return false;
   }
+  const notNow = () => void (stay() || dismiss());
   async function turnOn() {
-    if (install) return step === "sure" ? setStep("ask") : close();
+    if (install) return step === "sure" ? setStep("ask") : dismiss();
     setBusy(true);
     setError(null);
     try {
@@ -137,7 +139,10 @@ export default function PushPrompt({ state, siteKey, onDone }: { state: "off" | 
       onClick={(e) => e.target === e.currentTarget && notNow()}
     >
       <div className="pask__box">
-        <div className="pask__scene" aria-hidden>
+        <div className="sheet-handle" {...grab}>
+          <span />
+        </div>
+        <div className="pask__scene" aria-hidden {...grab}>
           {shown[0].cover ? <img className="pask__bg" src={shown[0].cover} alt="" /> : null}
           <ul className="pask__stack">
             {shown.slice(0, wide || install ? 1 : 2).map((c, i) => (
@@ -192,7 +197,7 @@ export default function PushPrompt({ state, siteKey, onDone }: { state: "off" | 
               </button>
             </>
           ) : (
-            <button className="btn btn--primary" onClick={close}>{step === "on" ? "Done" : "Got it"}</button>
+            <button className="btn btn--primary" onClick={dismiss}>{step === "on" ? "Done" : "Got it"}</button>
           )}
         </div>
       </div>

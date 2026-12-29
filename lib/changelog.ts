@@ -3,6 +3,12 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-30",
+    items: [
+      "On phones, everything that comes up from the bottom now follows your finger: Settings, your list editor, downloads, episodes, comments, the notification question and the reader's panels. Pull one down by its top to close it.",
+    ],
+  },
+  {
     date: "2026-12-29",
     items: [
       "My List on phones: your profile is two short lines, and the filters fold behind one button, so your covers start near the top. Page titles no longer slide under the buttons on iPhones, and blank corners and empty pages got tidied up.",

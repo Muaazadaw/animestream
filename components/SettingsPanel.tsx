@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { Avatar, useProfile } from "@/components/AccountMenu";
 import { Icon } from "@/components/Menu";
+import type { useSheet } from "@/components/useSheet";
 import { HoldButton, useGlide } from "@/components/Motion";
 import {
   ANILIST_CLIENT_ID,
@@ -181,7 +182,8 @@ export default function SettingsPanel({
 }: {
   initial?: SettingsSection;
   onClose: () => void;
-  modal?: boolean;
+  /** As a pop-up over a page, which phones can pull down. */
+  modal?: Pick<ReturnType<typeof useSheet<HTMLDivElement>>, "sheet" | "grab">;
 }) {
   const { user, display } = useAccount();
   const profile = useProfile();
@@ -196,9 +198,6 @@ export default function SettingsPanel({
     setSection(initial);
     setInSection(initial !== "profile");
   }, [initial]);
-
-  // Swipe the sheet's handle down to close it.
-  const drag = useRef<number | null>(null);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -223,33 +222,27 @@ export default function SettingsPanel({
 
   return (
     <div
+      ref={modal?.sheet}
       className={`sset ${modal ? "sset--modal" : ""} ${inSection || searching ? "is-section" : "is-list"}`}
       role={modal ? "dialog" : undefined}
-      aria-modal={modal || undefined}
+      aria-modal={modal ? true : undefined}
       aria-label="Settings"
     >
       {modal ? (
-        <div
-          className="sheet-handle"
-          onTouchStart={(e) => (drag.current = e.touches[0].clientY)}
-          onTouchEnd={(e) => {
-            if (drag.current !== null && e.changedTouches[0].clientY - drag.current > 70) onClose();
-            drag.current = null;
-          }}
-        >
+        <div className="sheet-handle" {...modal.grab}>
           <span />
         </div>
       ) : null}
+      <button className="sset__x" onClick={onClose} aria-label="Close settings">
+        <Icon name="close" size={20} />
+      </button>
       <aside className="sset__nav">
-        <button className="sset__x" onClick={onClose} aria-label="Close settings">
-          <Icon name="close" size={20} />
-        </button>
         <div className="sset__me">
           <Avatar src={profile.avatar} name={name} size={30} />
           <strong>{name}</strong>
         </div>
         <label className="sset__search">
-          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" autoFocus={modal} />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search settings" autoFocus={!!modal} />
         </label>
         {NAV.map((g) => (
           <nav key={g.group} className="sset__group">

@@ -10,6 +10,7 @@ import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
 import ListStatusButton from "@/components/ListStatusButton";
 import { EpisodeDots, EpisodeSave, EpisodeSheet } from "@/components/Save";
 import { SideTabs, type SideMedia } from "@/components/SideMediaList";
+import { useSheet } from "@/components/useSheet";
 import type { EpisodeMeta } from "@/lib/extras";
 import { markFinished, savedId } from "@/lib/saved";
 import type { ProviderEpisodes } from "@/lib/sources";
@@ -265,9 +266,9 @@ export default function WatchClient({ anime, related, recommendations, providers
   }, [ep, mounted, view]);
 
   // Phones: the episode list opens as a sheet from the bottom (the Episodes button), and
-  // closes on picking an episode, tapping outside, Esc or swiping the handle down.
+  // closes on picking an episode, tapping outside, Esc or pulling it down.
   const [sheet, setSheet] = useState(false);
-  const sheetTouch = useRef(0);
+  const { sheet: list, backdrop, grab, dismiss } = useSheet(() => setSheet(false));
   useEffect(() => {
     if (!sheet) return;
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && setSheet(false);
@@ -295,12 +296,14 @@ export default function WatchClient({ anime, related, recommendations, providers
   }, []);
 
   const openEpisodes = () => {
-    if (window.matchMedia("(max-width: 760px)").matches) setSheet(true);
+    // Held sideways, a phone has the list on the page, under the player.
+    const inPage = window.matchMedia("(min-width: 761px), (max-height: 560px) and (orientation: landscape)").matches;
+    if (!inPage) setSheet(true);
     else document.querySelector(".side")?.scrollIntoView({ behavior: "smooth", block: "start" });
   };
   const pickEp = (n: number) => {
     setEp(n);
-    setSheet(false);
+    if (sheet) dismiss();
   };
   // "Episode 11 in 6d 22h · Dec 5 at 18:30" under the list, while a show is airing.
   const nextAir = mounted && anime.nextAiring ? anime.nextAiring : null;
@@ -957,16 +960,14 @@ export default function WatchClient({ anime, related, recommendations, providers
         </div>
 
         <aside className="side">
-          {sheet ? <div className="episodes__backdrop" onClick={() => setSheet(false)} /> : null}
-          <div className={`episodes ${sheet ? "is-sheet" : ""}`}>
-            <button
-              className="episodes__handle"
-              aria-label="Close episodes"
-              onClick={() => setSheet(false)}
-              onTouchStart={(e) => (sheetTouch.current = e.touches[0].clientY)}
-              onTouchEnd={(e) => e.changedTouches[0].clientY - sheetTouch.current > 60 && setSheet(false)}
-            />
-            <div className="episodes__head">
+          {sheet ? <div ref={backdrop} className="episodes__backdrop" onClick={dismiss} /> : null}
+          <div ref={list} className={`episodes ${sheet ? "is-sheet" : ""}`}>
+            <div className="sheet-handle" {...grab}>
+              <button aria-label="Close episodes" onClick={dismiss}>
+                <span />
+              </button>
+            </div>
+            <div className="episodes__head" {...(sheet ? grab : null)}>
               <h2 title={anime.title}>{anime.title}</h2>
               <span className="muted episodes__count">
                 {idx >= 0 ? idx + 1 : "–"}/{episodes.length}

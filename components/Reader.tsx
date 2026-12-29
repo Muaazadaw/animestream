@@ -23,6 +23,7 @@ import { markFinished, savedChapter, savedId } from "@/lib/saved";
 import { getLists, getPrefs, markChapterRead, readTo, type MediaId, type SavedAnime } from "@/lib/storage";
 import { backToManga } from "@/lib/nav";
 import { Icon } from "./Menu";
+import { useSheet } from "./useSheet";
 import { useGlide } from "./Motion";
 
 type Panel = "chapters" | "settings" | "help" | null;
@@ -787,7 +788,8 @@ export default function Reader({
         </button>
       ) : null}
 
-      <main className="reader__pages" onClick={() => setPanel(null)} onTouchStart={onPagesTouchStart} onTouchEnd={onPagesTouchEnd}>
+      {/* A tap beside an open panel closes it by its own X, so it slides out. */}
+      <main className="reader__pages" onClick={() => document.querySelector<HTMLButtonElement>(".rpanel__close")?.click()} onTouchStart={onPagesTouchStart} onTouchEnd={onPagesTouchEnd}>
         {failed ? (
           <div className="reader__msg">
             <p>Couldn&apos;t load this chapter.</p>
@@ -1044,14 +1046,24 @@ export default function Reader({
   );
 }
 
-function PanelHead({ children, onClose }: { children: React.ReactNode; onClose: () => void }) {
+/** One of the reader's panels: beside the toolbar, and on phones a sheet from the bottom. */
+function PanelBox({ name, head, onClose, children }: { name: Exclude<Panel, null>; head: React.ReactNode; onClose: () => void; children: React.ReactNode }) {
+  const { sheet, grab, dismiss } = useSheet<HTMLElement>(onClose);
   return (
-    <div className="rpanel__head">
+    <aside ref={sheet} className={`rpanel rpanel--${name}`}>
+      <div {...grab}>
+        <div className="sheet-handle">
+          <span />
+        </div>
+        <div className="rpanel__head">
+          {head}
+          <button className="rpanel__close" onClick={dismiss} aria-label="Close">
+            <Icon name="close" size={16} />
+          </button>
+        </div>
+      </div>
       {children}
-      <button className="rpanel__close" onClick={onClose} aria-label="Close">
-        <Icon name="close" size={16} />
-      </button>
-    </div>
+    </aside>
   );
 }
 
@@ -1102,10 +1114,7 @@ function ChapterPanel({
   const nums = Array.from({ length: pages }, (_, i) => i).filter((i) => Math.abs(i - cur) <= 2 || (cur < 2 && i < 5) || (cur > pages - 3 && i >= pages - 5));
 
   return (
-    <aside className="rpanel rpanel--chapters">
-      <PanelHead onClose={onClose}>
-        <strong>Chapters</strong>
-      </PanelHead>
+    <PanelBox name="chapters" onClose={onClose} head={<strong>Chapters</strong>}>
       <div className="rpanel__tools">
         <label className="rpanel__search">
           <Icon name="search" size={16} />
@@ -1173,7 +1182,7 @@ function ChapterPanel({
           </button>
         </div>
       ) : null}
-    </aside>
+    </PanelBox>
   );
 }
 
@@ -1244,8 +1253,10 @@ function SettingsPanel({
   const tabs = useGlide<HTMLDivElement>(tab);
   const d = DEFAULT_READER_PREFS;
   return (
-    <aside className="rpanel rpanel--settings">
-      <PanelHead onClose={onClose}>
+    <PanelBox
+      name="settings"
+      onClose={onClose}
+      head={
         <div className="rpanel__tabs glide" ref={tabs}>
           <button className={tab === "layout" ? "is-active" : ""} onClick={() => setTab("layout")}>
             Layout
@@ -1259,8 +1270,8 @@ function SettingsPanel({
             </button>
           ) : null}
         </div>
-      </PanelHead>
-
+      }
+    >
       {tab === "sources" ? (
         <div className="rpanel__body">
           <h4>Read chapter {number} from</h4>
@@ -1427,7 +1438,7 @@ function SettingsPanel({
           </div>
         </div>
       )}
-    </aside>
+    </PanelBox>
   );
 }
 
@@ -1444,10 +1455,7 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
     ["Esc", "Close this panel"],
   ];
   return (
-    <aside className="rpanel rpanel--help">
-      <PanelHead onClose={onClose}>
-        <strong>Shortcuts</strong>
-      </PanelHead>
+    <PanelBox name="help" onClose={onClose} head={<strong>Shortcuts</strong>}>
       <div className="rpanel__body">
         {keys.map(([k, what]) => (
           <div key={k} className="rkey">
@@ -1459,6 +1467,6 @@ function HelpPanel({ onClose }: { onClose: () => void }) {
           On phones, tap the left or right side of a page (or swipe) to turn it. Tap the middle (anywhere on the long strip) to show or hide the controls.
         </p>
       </div>
-    </aside>
+    </PanelBox>
   );
 }

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Icon } from "./Menu";
+import { useSheet } from "./useSheet";
 
 // Comments from The Anime Community (https://theanimecommunity.com): one comment section for the
 // show and one per episode, hosted by them, with their own sign-up and log-in (separate from
@@ -152,7 +153,7 @@ export default function CommunityComments({ anilistId, episode, type = "anime", 
   const [asked, setAsked] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [sheet, setSheet] = useState(false);
-  const touch = useRef(0);
+  const { sheet: panel, backdrop, grab, dismiss } = useSheet(() => setSheet(false));
   const unit = type === "manga" ? "Ch" : "Ep";
 
   // A new episode asks again, so one episode's thread doesn't open ahead of the next. The show's
@@ -216,18 +217,14 @@ export default function CommunityComments({ anilistId, episode, type = "anime", 
         </button>
         {sheet ? (
           <>
-            <div className="community__backdrop" onClick={() => setSheet(false)} />
-            <div className="community__sheet" role="dialog" aria-label="Comments">
-              <div
-                className="sheet-handle community__handle"
-                onTouchStart={(e) => (touch.current = e.touches[0].clientY)}
-                onTouchEnd={(e) => e.changedTouches[0].clientY - touch.current > 60 && setSheet(false)}
-              >
+            <div ref={backdrop} className="community__backdrop" onClick={dismiss} />
+            <div ref={panel} className="community__sheet" role="dialog" aria-label="Comments">
+              <div className="sheet-handle" {...grab}>
                 <span />
               </div>
-              <div className="community__sheethead">
+              <div className="community__sheethead" {...grab}>
                 {tabs}
-                <button type="button" className="community__x" onClick={() => setSheet(false)} aria-label="Close comments">
+                <button type="button" className="community__x" onClick={dismiss} aria-label="Close comments">
                   <Icon name="close" size={16} />
                 </button>
               </div>

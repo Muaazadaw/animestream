@@ -6,6 +6,7 @@ import { dayKey, getCustomLists, getLists, isFavorite, setListEntry, setListStat
 import { DateField, StatusField } from "./ListEditorFields";
 import { Icon } from "./Menu";
 import { LiquidHeart } from "./Motion";
+import { useSheet } from "./useSheet";
 
 type Item = SavedAnime & { banner?: string | null };
 
@@ -17,6 +18,7 @@ const today = () => dayKey();
  * on AniList too (every list change is pushed there).
  */
 export default function ListEditorPanel({ item, onClose }: { item: Item; onClose: () => void }) {
+  const { sheet, backdrop, grab, dismiss } = useSheet(onClose);
   const cur = getLists()[item.id];
   const [status, setStatus] = useState<ListStatus | "">(cur?.status ?? "");
   const [progress, setProgress] = useState(cur?.progress ? String(cur.progress) : "");
@@ -48,7 +50,7 @@ export default function ListEditorPanel({ item, onClose }: { item: Item; onClose
     if (!status) {
       // "Not set" takes it off the list.
       if (had) setListStatus(item, null);
-      return onClose();
+      return dismiss();
     }
     const current = getLists()[item.id];
     let n = Math.max(0, Math.floor(Number(progress) || 0));
@@ -69,15 +71,20 @@ export default function ListEditorPanel({ item, onClose }: { item: Item; onClose
       notes: notes.trim() || null,
       from: current?.from ?? "site",
     });
-    onClose();
+    dismiss();
   }
 
   return (
-    <div className="ledit-bg" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="ledit" role="dialog" aria-modal aria-label={`Edit ${item.title}`}>
-        <div className="ledit__art" style={{ backgroundImage: item.cover ? `url(${item.cover})` : undefined }} />
+    <div className="ledit-bg">
+      <div ref={backdrop} className="sheet-dim" onClick={dismiss} />
+      <div ref={sheet} className="ledit" role="dialog" aria-modal aria-label={`Edit ${item.title}`}>
+        <div className="ledit__art" style={{ backgroundImage: item.cover ? `url(${item.cover})` : undefined }} {...grab}>
+          <div className="sheet-handle">
+            <span />
+          </div>
+        </div>
         <div className="ledit__body">
-          <div className="ledit__head">
+          <div className="ledit__head" {...grab}>
             <h2>{item.title}</h2>
             <button
               className={`ledit__fav ${fav ? "is-on" : ""}`}
@@ -141,12 +148,12 @@ export default function ListEditorPanel({ item, onClose }: { item: Item; onClose
 
           <div className="ledit__foot">
             {had ? (
-              <button className="ledit__btn ledit__btn--danger" onClick={() => (setListStatus(item, null), onClose())}>
+              <button className="ledit__btn ledit__btn--danger" onClick={() => (setListStatus(item, null), dismiss())}>
                 <Icon name="trash" size={15} /> Delete
               </button>
             ) : null}
             <span className="ledit__spacer" />
-            <button className="ledit__btn ledit__btn--ghost" onClick={onClose}>
+            <button className="ledit__btn ledit__btn--ghost" onClick={dismiss}>
               Cancel
             </button>
             <button className="ledit__btn ledit__btn--primary" onClick={save}>

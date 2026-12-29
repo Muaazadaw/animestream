@@ -12,6 +12,7 @@ import { canSave, savedId, useSaved, type Saved } from "@/lib/saved";
 import { copiesOf, sizeText, videoOrder } from "@/lib/saved-rules";
 import { getPosition, type SavedAnime } from "@/lib/storage";
 import { Icon } from "./Menu";
+import { useSheet } from "./useSheet";
 
 const MB = 1024 ** 2;
 /** What a chapter usually takes when measured: black and white pages, and the long colour ones of manhwa and manhua. */
@@ -63,28 +64,37 @@ export function SaveMark({ rec, name, onSave, off }: { rec?: Saved; name: string
 }
 
 /** A dialog; on phones a sheet from the bottom (the same look as the notification question). */
-function Sheet({ title, sub, onClose, children }: { title: string; sub: string; onClose: () => void; children: React.ReactNode }) {
-  const ref = useRef<HTMLDialogElement>(null);
+type SheetProps = { title: string; sub: string; onClose: () => void; children: React.ReactNode };
+function Sheet({ title, sub, amount, onSave, onClose, children }: SheetProps & { amount: string | null; onSave: () => Promise<unknown> }) {
+  const { sheet, grab, dismiss } = useSheet<HTMLDialogElement>(onClose);
   const id = useId();
-  const drag = useRef(0);
   useEffect(() => {
-    if (!ref.current?.open) ref.current?.showModal();
-  }, []);
+    if (!sheet.current?.open) sheet.current?.showModal();
+  }, [sheet]);
   return (
-    <dialog ref={ref} className="pask dsheet" aria-labelledby={id} onClose={onClose} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div
-        className="sheet-handle"
-        onTouchStart={(e) => (drag.current = e.touches[0].clientY)}
-        onTouchEnd={(e) => e.changedTouches[0].clientY - drag.current > 60 && onClose()}
-      >
-        <span />
+    <dialog ref={sheet} className="pask dsheet" aria-labelledby={id} onClose={onClose} onClick={(e) => e.target === e.currentTarget && dismiss()}>
+      <div {...grab}>
+        <div className="sheet-handle">
+          <span />
+        </div>
+        <h2 id={id}>{title}</h2>
+        <p className="dsheet__sub">{sub}</p>
       </div>
-      <button type="button" className="dsheet__x" onClick={onClose} aria-label="Close">
+      <button type="button" className="dsheet__x" onClick={dismiss} aria-label="Close">
         <Icon name="close" size={18} />
       </button>
-      <h2 id={id}>{title}</h2>
-      <p className="dsheet__sub">{sub}</p>
       {children}
+      <button
+        type="button"
+        className="btn btn--primary dsheet__go"
+        disabled={!amount}
+        onClick={() => {
+          void onSave();
+          dismiss();
+        }}
+      >
+        <Icon name="download" size={16} /> Download {amount}
+      </button>
     </dialog>
   );
 }
@@ -121,7 +131,13 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
   const toggle = (id: string) => setPicked((s) => (s.has(id) ? new Set([...s].filter((x) => x !== id)) : new Set([...s, id])));
 
   return (
-    <Sheet title="Download chapters" sub={progress ? `${manga.title}. You're on chapter ${progress}.` : manga.title} onClose={onClose}>
+    <Sheet
+      title="Download chapters"
+      sub={progress ? `${manga.title}. You're on chapter ${progress}.` : manga.title}
+      onClose={onClose}
+      amount={chosen.length ? count(chosen.length, "chapter") : null}
+      onSave={() => saveChapters(manga, chosen)}
+    >
       <Chips name="Which chapters" value={which} onChange={setWhich} options={[["5", "Next 5"], ["10", "Next 10"], ["all", "All unread"], ["pick", "Choose"]]} />
       {which === "pick" ? (
         <div className="dpick">
@@ -145,17 +161,6 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
           "There's nothing left to save here"
         )}
       </p>
-      <button
-        type="button"
-        className="btn btn--primary dsheet__go"
-        disabled={!chosen.length}
-        onClick={() => {
-          void saveChapters(manga, chosen);
-          onClose();
-        }}
-      >
-        <Icon name="download" size={16} /> Download {chosen.length ? count(chosen.length, "chapter") : null}
-      </button>
     </Sheet>
   );
 }
@@ -205,7 +210,13 @@ export function EpisodeSheet({
   );
 
   return (
-    <Sheet title={`Download episode ${ep}`} sub={`${show.title}, ${audio === "dub" ? "English dub" : "sub"}`} onClose={onClose}>
+    <Sheet
+      title={`Download episode ${ep}`}
+      sub={`${show.title}, ${audio === "dub" ? "English dub" : "sub"}`}
+      onClose={onClose}
+      amount={chosen.length ? count(chosen.length, "episode") : null}
+      onSave={() => saveEpisodes(show, chosen.map((e) => ({ ...e, from: from(e.number) })), audio, soft, episodes[episodes.length - 1].number)}
+    >
       {audio === "sub" ? (
         <div className="dvers">
           {version("hard", "Smaller file", "English subtitles are part of the picture", hasHard)}
@@ -223,17 +234,6 @@ export function EpisodeSheet({
           "No server that allows saving has this one"
         )}
       </p>
-      <button
-        type="button"
-        className="btn btn--primary dsheet__go"
-        disabled={!chosen.length}
-        onClick={() => {
-          void saveEpisodes(show, chosen.map((e) => ({ ...e, from: from(e.number) })), audio, soft, episodes[episodes.length - 1].number);
-          onClose();
-        }}
-      >
-        <Icon name="download" size={16} /> Download {chosen.length ? count(chosen.length, "episode") : null}
-      </button>
     </Sheet>
   );
 }
