@@ -360,7 +360,7 @@ export default function AccountMenu() {
               </Link>
             </div>
             <button className="acct__logout" onClick={() => (setOpen(false), void logout())}>
-              <Icon name="power" size={16} /> Logout
+              <Icon name="power" size={16} /> Sign out
             </button>
           </div>
         ) : null}

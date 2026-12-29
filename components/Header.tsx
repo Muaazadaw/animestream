@@ -161,9 +161,9 @@ export default function Header() {
             <span className="rail__label">Settings</span>
           </Link>
           {user ? (
-            <button className="rail__item" title="Log out" onClick={() => void logout()}>
+            <button className="rail__item" title="Sign out" onClick={() => void logout()}>
               <Icon name="power" size={20} />
-              <span className="rail__label">Log out</span>
+              <span className="rail__label">Sign out</span>
             </button>
           ) : null}
         </div>

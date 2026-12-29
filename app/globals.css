@@ -1638,7 +1638,7 @@ video::cue {
   position: relative; display: flex; gap: 12px; padding: 8px; border-radius: 10px; overflow: hidden;
   background: var(--bg-3) center / cover;
 }
-.slist__item::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, rgba(20, 20, 28, 0.97) 35%, rgba(20, 20, 28, 0.85)); }
+.slist__item::before { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, color-mix(in srgb, var(--bg-2) 97%, transparent) 35%, color-mix(in srgb, var(--bg-2) 85%, transparent)); }
 .slist__item > * { position: relative; }
 .slist__item:hover { color: var(--text); }
 .slist__item:hover .slist__title { color: var(--accent-text); }
