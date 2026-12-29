@@ -172,17 +172,19 @@ function CarryOn({ done, onOpen }: { done: Saved[]; onOpen: (href: string) => vo
 /** What is being saved, and what is waiting to be. */
 function Saving({ list }: { list: Saved[] }) {
   const prefs = usePrefs();
-  const hold = holdNow();
+  const active = (r: Saved) => r.state === "saving" || r.state === "waiting";
+  // They go one at a time, in this order.
+  const now = list.find(active);
+  const hold = now ? holdNow() : null;
   const why = {
     offline: "Waiting for internet. It carries on by itself.",
     wifi: "Waiting for Wi-Fi. You can change this in Settings.",
     limit: `Your ${prefs?.dlLimit} GB are full. Delete something, or raise the limit in Settings.`,
   };
-  // They go one at a time, in this order.
-  const now = list.find((r) => r.state === "saving" || r.state === "waiting");
-  // A long queue folds away: what is being saved, and what needs you, stay in sight.
-  const queue = list.filter((r) => r !== now && r.state !== "paused" && r.state !== "failed");
-  const folded = queue.length > 2 ? queue : [];
+  // What Pause all pauses, or once nothing is left to pause, what Resume all brings back.
+  const group = list.filter((r) => (now ? active(r) : r.state === "paused"));
+  // A long queue folds away: the first of it, and what needs you, stay in sight.
+  const folded = group.length > 3 ? group.slice(1) : [];
   const note = hold
     ? why[hold]
     : [
@@ -231,11 +233,20 @@ function Saving({ list }: { list: Saved[] }) {
   };
   return (
     <section className="dcard" aria-label="Saving">
+      {group.length > 1 ? (
+        <div className="dcard__head">
+          <strong>{hold ? "Waiting" : now ? "Saving" : "Paused"}</strong>
+          {/* All in one go, without waiting in between, so the next one doesn't start while the rest are being paused. */}
+          <button type="button" className="dcard__all" onClick={() => group.forEach((r) => void (now ? pauseSaving : resumeSaving)(r.id))}>
+            <Icon name={now ? "pause" : "play"} size={14} /> {now ? "Pause all" : "Resume all"}
+          </button>
+        </div>
+      ) : null}
       {list.filter((r) => !folded.includes(r)).map(row)}
       {folded.length ? (
         <details className="dmore">
           <summary>
-            {folded.length} more waiting <Icon name="next" size={16} />
+            {folded.length} more {now ? "waiting" : "paused"} <Icon name="next" size={16} />
           </summary>
           {folded.map(row)}
         </details>
