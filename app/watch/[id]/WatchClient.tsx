@@ -3,7 +3,7 @@
 import Link from "next/link";
 import dynamic from "next/dynamic";
 import { useEffect, useMemo, useRef, useState } from "react";
-import Menu, { Icon, MenuItem } from "@/components/Menu";
+import Menu, { Icon, MenuItem, MenuSwitch } from "@/components/Menu";
 import CommunityComments, { TIMESTAMP_EVENT } from "@/components/CommunityComments";
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
@@ -858,41 +858,30 @@ export default function WatchClient({ anime, related, recommendations, providers
                 {(close) => (
                   <>
                     <EpisodeSave show={anime.id} ep={ep} onPick={() => (setDownloading(true), close())} />
-                    <div className="menu__heading">Playback</div>
-                    <label className="menu__toggle">
-                      Autoplay next
-                      <input type="checkbox" checked={prefs.autoplay} onChange={(e) => updatePrefs({ autoplay: e.target.checked })} />
-                    </label>
-                    <label className="menu__toggle">
-                      Auto-skip intro/outro
-                      <input type="checkbox" checked={prefs.autoSkip} onChange={(e) => updatePrefs({ autoSkip: e.target.checked })} />
-                    </label>
-                    <label className="menu__toggle">
-                      Hide spoilers
-                      <input
-                        type="checkbox"
-                        checked={prefs.hideSpoilers}
-                        onChange={(e) => updatePrefs({ hideSpoilers: e.target.checked })}
-                      />
-                    </label>
-                    <div className="menu__range">
-                      <label htmlFor="brightness">Brightness</label>
-                      {brightness === BRIGHTNESS.normal ? (
-                        <span>{brightness}%</span>
-                      ) : (
-                        <button type="button" className="link-btn" onClick={() => setBrightness(BRIGHTNESS.normal)} title="Back to 100%">
-                          {brightness}% · Reset
-                        </button>
-                      )}
-                      <input
-                        id="brightness"
-                        type="range"
-                        min={BRIGHTNESS.min}
-                        max={BRIGHTNESS.max}
-                        step={BRIGHTNESS.step}
-                        value={brightness}
-                        onChange={(e) => setBrightness(Number(e.target.value))}
-                      />
+                    <div className="menu__group">
+                      <MenuSwitch checked={prefs.autoSkip} onChange={(autoSkip) => updatePrefs({ autoSkip })}>
+                        Auto skip
+                      </MenuSwitch>
+                      <MenuSwitch checked={prefs.autoplay} onChange={(autoplay) => updatePrefs({ autoplay })}>
+                        Auto next
+                      </MenuSwitch>
+                      <MenuSwitch checked={prefs.hideSpoilers} onChange={(hideSpoilers) => updatePrefs({ hideSpoilers })}>
+                        Hide spoilers
+                      </MenuSwitch>
+                      <div className="menu__row" role="group" aria-label="Brightness">
+                        Brightness
+                        <span className="menu__step">
+                          <button type="button" onClick={() => setBrightness(brightness - 10)} disabled={brightness <= BRIGHTNESS.min} aria-label="Darker">
+                            <Icon name="minus" size={14} />
+                          </button>
+                          <button type="button" onClick={() => setBrightness(BRIGHTNESS.normal)} disabled={brightness === BRIGHTNESS.normal} title="Back to 100%" aria-live="polite">
+                            {brightness}%
+                          </button>
+                          <button type="button" onClick={() => setBrightness(brightness + 10)} disabled={brightness >= BRIGHTNESS.max} aria-label="Brighter">
+                            <Icon name="plus" size={14} />
+                          </button>
+                        </span>
+                      </div>
                     </div>
                   </>
                 )}

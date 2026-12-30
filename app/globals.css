@@ -768,11 +768,6 @@ video::cue {
 .menu__label { flex: 1; }
 .menu__extra { display: inline-flex; gap: 5px; flex-shrink: 0; }
 .menu__check { width: 16px; display: inline-flex; color: var(--muted); }
-.menu__toggle {
-  display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 9px 10px; font-size: 14px;
-  cursor: pointer; border-radius: 8px; white-space: nowrap;
-}
-.menu__toggle:hover { background: rgba(255, 255, 255, 0.06); }
 /* Watch page: compact audio / provider / server lists. */
 .watch__menus .menu__pop, .watch__menus .menu--wide .menu__pop { min-width: 200px; padding: 5px; }
 .watch__menus .menu__heading { padding: 5px 8px 3px; font-size: 11px; }
@@ -781,11 +776,30 @@ video::cue {
 .watch__menus .menu__extra { gap: 4px; }
 .watch__menus .menu__item .tag { font-size: 11px; padding: 0 5px; border-radius: 5px; }
 .watch__menus .menu__check { width: 14px; }
-/* Download, lined up with the switches under it. */
-.watch__menus .watch__more .menu__item { gap: 10px; min-height: 40px; padding: 8px 10px; font-size: 14px; }
+/* The ⋮ menu: Download, then equal rows with their control on the right (a switch, or − 100% +). */
+.watch__menus .watch__more .menu__pop { min-width: 248px; padding: 6px; }
+.watch__menus .watch__more .menu__item { gap: 10px; min-height: 40px; padding: 8px 10px; font-size: 14px; font-weight: 500; }
 .watch__menus .watch__more .menu__item .menu__icon svg { width: 16px; height: 16px; }
-.watch__menus .watch__more .menu__heading { padding: 8px 10px 4px; border-top: 1px solid var(--line); font-size: 11px; }
-.menu__toggle input { accent-color: var(--accent-2); width: 16px; height: 16px; }
+.menu__item + .menu__group { margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--line); }
+.menu__row {
+  display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 40px; padding: 0 10px; border-radius: 8px;
+  font-size: 14px; font-weight: 500; white-space: nowrap;
+}
+label.menu__row { cursor: pointer; }
+.menu__step { display: flex; border-radius: 8px; background: var(--bg-3); }
+.menu__step button {
+  display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 8px; background: none; color: var(--text); cursor: pointer;
+  touch-action: manipulation; /* quick taps must not zoom the page */
+}
+/* Only with a mouse: on a phone the highlight would stay on after a tap. */
+@media (hover: hover) { label.menu__row:hover, .menu__step button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.06); } }
+.menu__step button:disabled { opacity: 0.35; cursor: default; }
+.menu__step button:nth-child(2) { width: 44px; font-size: 13px; font-weight: 500; font-variant-numeric: tabular-nums; }
+.menu__step button:nth-child(2):disabled { opacity: 1; color: var(--muted); }
+@media (max-width: 760px) {
+  .menu__row, .watch__menus .watch__more .menu__item { min-height: 44px; }
+  .menu__step button { width: 40px; height: 36px; }
+}
 .tag { font-size: 11px; font-weight: 600; padding: 1px 7px; border-radius: 6px; border: 1px solid; line-height: 1.5; white-space: nowrap; flex-shrink: 0; }
 .tag, .tag--ssub { color: #8fb3ff; border-color: rgba(143, 179, 255, 0.45); background: rgba(143, 179, 255, 0.08); }
 .tag--hsub { color: #ff9c8f; border-color: rgba(255, 156, 143, 0.45); background: rgba(255, 156, 143, 0.08); }
@@ -2747,10 +2761,6 @@ body:has(.reader--single), body:has(.reader--double) { overflow: hidden; }
 
 /* Brightness (lib/brightness): the picture only, never the controls or subtitles. strm.cx's frame can only be changed whole. */
 html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canvas, html[data-bright] .player--embed iframe { filter: brightness(var(--bright, 1)); }
-.menu__range { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 8px 18px; padding: 9px 10px; font-size: 14px; white-space: nowrap; }
-.menu__range > span, .menu__range .link-btn { font-size: 13px; font-variant-numeric: tabular-nums; }
-.menu__range > span { color: var(--muted); }
-.menu__range input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--accent-2); cursor: pointer; }
 .plyr .bright-row { display: block; padding: 6px 16px 10px; font-size: 13px; border-top: 1px solid rgba(255, 255, 255, 0.12); cursor: pointer; }
 .plyr .bright-row > span { display: flex; justify-content: space-between; gap: 24px; padding: 4px 0 6px; }
 .plyr .bright-value { opacity: 0.8; font-variant-numeric: tabular-nums; }
@@ -2763,9 +2773,6 @@ html[data-bright] .player--plyr video, html[data-bright] .player--plyr .a4k-canv
   .plyr .bright-row > span { padding: 4px 0; }
   .plyr .bright-value { display: none; }
 }
-.menu__seg { display: inline-flex; gap: 2px; padding: 2px; border-radius: 8px; background: rgba(255, 255, 255, 0.06); }
-.menu__seg button { padding: 4px 10px; border-radius: 6px; border: 0; background: none; color: var(--muted); font-size: 12px; font-weight: 600; cursor: pointer; }
-.menu__seg button.is-active { background: var(--accent-2); color: #fff; }
 
 /* Anime info page: chips under the title, tinted with the cover colour */
 .dchips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: -2px; }

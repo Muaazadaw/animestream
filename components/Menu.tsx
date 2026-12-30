@@ -77,6 +77,19 @@ export function MenuItem({ icon, active, disabled, onClick, children, extra, tit
   );
 }
 
+/** A row with an on/off switch, the same one as in Settings. */
+export function MenuSwitch({ checked, onChange, children }: { checked: boolean; onChange: (v: boolean) => void; children: React.ReactNode }) {
+  return (
+    <label className="menu__row">
+      {children}
+      <span className="switch">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} />
+        <span />
+      </span>
+    </label>
+  );
+}
+
 const PATHS: Record<string, React.ReactNode> = {
   check: <path d="M5 12.5 10 17l9-10" />,
   chevron: <path d="m6 9 6 6 6-6" />,
