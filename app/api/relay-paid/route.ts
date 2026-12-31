@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { dbGet, dbSet, withLock } from "@/lib/db";
+import { countProxy } from "@/lib/status";
 
 // POST /api/relay-paid {day, lists, pictures} — the relay on Render adds the bytes it just sent through the paid proxy
 // to the day's count, and gets the whole count back. Kept here because a restart of that server forgets everything.
@@ -26,7 +27,11 @@ export async function POST(req: Request) {
   const all = await withLock("relay-paid", async () => {
     const old = await dbGet<Paid>("relay:paid");
     const now = { day, lists: lists + (old?.day === day ? old.lists : 0), pictures: pictures + (old?.day === day ? old.pictures : 0) };
-    if (lists || pictures) await dbSet("relay:paid", now);
+    if (lists || pictures) {
+      await dbSet("relay:paid", now);
+      // Not worth a retry: the relay would send the whole count again and the day's would be doubled.
+      await countProxy(lists + pictures).catch(() => {});
+    }
     return now;
   });
   return NextResponse.json(all, { headers: { "Cache-Control": "no-store" } });

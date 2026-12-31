@@ -668,6 +668,12 @@ export function formatLabel(m: { format?: string | null; countryOfOrigin?: strin
   return prettyEnum(m.format);
 }
 
+/** "Mar 4, 2018", or only as much of it as is known. */
+export function dateLabel({ year, month, day }: MediaDetail["startDate"]): string | null {
+  if (!year) return null;
+  return new Date(year, (month ?? 1) - 1, day ?? 1).toLocaleDateString("en-US", { year: "numeric", month: month ? "short" : undefined, day: month && day ? "numeric" : undefined });
+}
+
 export function prettyEnum(v: string | null | undefined): string {
   if (!v) return "";
   if (v === "TV" || v === "OVA" || v === "ONA") return v;

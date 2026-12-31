@@ -3,6 +3,13 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2026-12-31",
+    items: [
+      "Manga pages look like the anime ones now: the AniList and MyAnimeList links sit beside Start reading, and the facts, genres, tags and links share one card next to the chapters. On phones the chapters come first.",
+      "The status page says why something isn't working, and keeps the last few problems with their times.",
+    ],
+  },
+  {
     date: "2026-12-30",
     items: [
       "On phones, everything that comes up from the bottom now follows your finger: Settings, your list editor, downloads, episodes, comments, the notification question and the reader's panels. Pull one down by its top to close it.",

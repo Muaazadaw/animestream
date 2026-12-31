@@ -5,11 +5,12 @@ import { notFound, redirect } from "next/navigation";
 import AnimeCard from "@/components/AnimeCard";
 import Characters from "@/components/Characters";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
-import { ChapterList, MangaActions, ReadMore } from "@/components/MangaDetail";
+import MangaAbout, { MangaMeta, otherNames } from "@/components/MangaAbout";
+import { ChapterList, MangaActions, Synopsis } from "@/components/MangaDetail";
 import Row from "@/components/Row";
 import TagCloud, { TagCloudSkeleton } from "@/components/TagCloud";
 import { getCharacters, getMangaSiteIds } from "@/lib/extras";
-import { formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
+import { dateLabel, formatLabel, getManga, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { catalogInfo, englishTitle } from "@/lib/manga/catalogs";
 import { discoverChapters } from "@/lib/manga/discover";
 import { getExternal, isExternalKey } from "@/lib/manga/external";
@@ -143,23 +144,20 @@ export default async function MangaPage({ params }: Props) {
   const staff = m.staff?.edges ?? [];
   const author = staffFor(staff, /story/i);
   const art = staffFor(staff, /art/i);
-  const alt = [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms ?? [])].filter(
-    (t, i, a): t is string => !!t && t !== title && a.indexOf(t) === i && !/[Ѐ-ӿ؀-ۿ]/.test(t),
-  );
+  const alt = otherNames(title, [m.title.english, m.title.romaji, m.title.native, ...(m.synonyms ?? [])]);
   const relations = m.relations.edges;
   const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter(Boolean) as MediaCard[];
   const format = formatLabel(m);
 
-  const facts: [string, string | number | null][] = [
-    ["Type", format],
-    ["Status", prettyEnum(m.status)],
-    ["Published", m.startDate.year ? String(m.startDate.year) : null],
-    ["Chapters", m.chapters ?? (m.status === "RELEASING" ? "Ongoing" : null)],
+  const rows: [string, string | number | null][] = [
+    ["Chapters", m.chapters ?? null],
     ["Volumes", m.volumes ?? null],
+    ["Published", dateLabel(m.startDate)],
     ["Author", author],
     ["Art", art && art !== author ? art : null],
-    ["Score", m.averageScore ? `★ ${(m.averageScore / 10).toFixed(1)}` : null],
-    ["Popularity", m.popularity?.toLocaleString() ?? null],
+    ["AniList score", m.averageScore ? `${(m.averageScore / 10).toFixed(1)} / 10` : null],
+    ["Popularity", m.popularity ? `${m.popularity.toLocaleString("en-US")} users` : null],
+    ["Also called", alt.slice(2, 4).join(", ") || null],
   ];
 
   return (
@@ -176,48 +174,31 @@ export default async function MangaPage({ params }: Props) {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="detail__cover" src={m.coverImage.extraLarge ?? m.coverImage.large ?? undefined} alt={title} />
         <div className="detail__info">
-          <div className="hero__chips mchips">
-            <span>{format || "Manga"}</span>
-            {m.status ? <span>{prettyEnum(m.status)}</span> : null}
-            {m.startDate.year ? <span>{m.startDate.year}</span> : null}
-            {m.averageScore ? <span className="mchips__score">★ {(m.averageScore / 10).toFixed(1)}</span> : null}
-          </div>
           <h1>{title}</h1>
-          {alt.length ? <div className="detail__native">{alt.slice(0, 4).join(" · ")}</div> : null}
-          <MangaActions manga={saved} />
-          <div className="hero__genres">
-            {m.genres.map((g) => (
-              <Link key={g} className="chip" href={`/search?type=manga&genres=${encodeURIComponent(g)}`}>
-                {g}
-              </Link>
-            ))}
-          </div>
-          <ReadMore text={plainText(m.description)} />
-          <Suspense fallback={<TagCloudSkeleton />}>
-            <MangaTags m={m} />
-          </Suspense>
-          {/* The page shows straight away; the other sites' links (a few seconds' lookups) stream in. */}
-          <Suspense fallback={<InfoLinks kind="manga" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
-            <MangaLinks m={m} title={title} />
-          </Suspense>
+          {alt.length ? <div className="detail__native">{alt.slice(0, 2).join(" · ")}</div> : null}
+          <MangaMeta status={m.status} format={format || "Manga"} year={m.startDate.year} score={m.averageScore} />
+          <MangaActions manga={saved}>
+            {/* The page shows straight away; what the other sites know (a few seconds' lookups) streams in. */}
+            <Suspense fallback={<InfoLinks kind="manga" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />}>
+              <MangaLinks m={m} title={title} />
+            </Suspense>
+          </MangaActions>
+          <Synopsis text={plainText(m.description)} />
         </div>
-        <aside className="facts">
-          {facts
-            .filter(([, v]) => v !== null && v !== "")
-            .map(([k, v]) => (
-              <div key={k}>
-                <span>{k}</span>
-                <strong>{v}</strong>
-              </div>
-            ))}
-          <Suspense fallback={null}>
-            <MangaMoreLinks m={m} title={title} />
-          </Suspense>
-        </aside>
       </div>
 
       <div className="container">
-        <ChapterList manga={saved} novel={m.format === "NOVEL"} />
+        <div className="dabout">
+          <MangaAbout rows={rows} genres={m.genres} linked>
+            <Suspense fallback={<TagCloudSkeleton />}>
+              <MangaTags m={m} />
+            </Suspense>
+            <Suspense fallback={null}>
+              <MangaMoreLinks m={m} title={title} />
+            </Suspense>
+          </MangaAbout>
+          <ChapterList manga={saved} novel={m.format === "NOVEL"} />
+        </div>
 
         <Suspense fallback={null}>
           <MangaCharacters id={m.id} />

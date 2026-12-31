@@ -6,7 +6,7 @@ export default function AnimeLoading() {
   return (
     <div className="detail" aria-busy="true" aria-label="Loading anime">
       <div className="detail__banner" />
-      <div className="container detail__main detail__main--wide">
+      <div className="container detail__main">
         <div className="detail__cover skel" style={{ aspectRatio: "2 / 3" }} />
         <div className="detail__info">
           <div className="skel skel--title" style={{ width: "60%", height: 44 }} />

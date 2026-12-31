@@ -6,8 +6,10 @@ import { timeLookups } from "@/lib/sources/animeheaven";
 import { animeRef } from "@/lib/sources";
 import { relayConfigured } from "@/lib/relay";
 import { hasRedis, redisClient } from "@/lib/redis";
+import { statusNow } from "@/lib/status";
 
 // GET /api/health → { storage, redis, anilist, relay }
+// GET /api/health?services → { services, database, proxy }, for `npm run check`
 // A quick, secret-free check that the Worker can reach its storage and AniList.
 // Open (no session) so it also works while sign-in is broken; it never returns
 // the REST URL, the token, or any stored data.
@@ -40,6 +42,11 @@ export async function GET(req: Request) {
   const heavy = new URL(req.url).searchParams.has("aheaven") && isAdmin(req);
   if (!heavy) {
     if (await overLimit(req, "health", 30, 60)) return tooMany(60);
+    if (new URL(req.url).searchParams.has("services")) {
+      // Null for each service that works, else why not, in the order of GROUPS (lib/status-rules.ts): this page is open to everyone, so it names none.
+      const { groups, database, proxy } = await statusNow();
+      return NextResponse.json({ services: groups.flatMap((g) => g.results.map((r) => r.why)), database: database?.why ?? null, proxy });
+    }
     if (shared && Date.now() - shared.at < 15_000) return NextResponse.json(shared.body);
   }
   const configured = hasRedis();

@@ -13,6 +13,9 @@ export default function AdminPage() {
   const [authed, setAuthed] = useState(false);
   const [invites, setInvites] = useState<(InviteSummary & { password?: string })[]>([]);
   const [accounts, setAccounts] = useState<AccountSummary[]>([]);
+  const [alerts, setAlerts] = useState("");
+  const [proxyLeft, setProxyLeft] = useState("");
+  const [statusNote, setStatusNote] = useState<string | null>(null);
   const [reset, setReset] = useState<{ name: string; password: string } | null>(null);
   const [note, setNote] = useState("");
   const [maxUses, setMaxUses] = useState(1);
@@ -36,9 +39,11 @@ export default function AdminPage() {
 
   const load = useCallback(
     async (password = pass) => {
-      const d = (await call("GET", undefined, password)) as { invites: InviteSummary[]; accounts: AccountSummary[] };
+      const d = (await call("GET", undefined, password)) as { invites: InviteSummary[]; accounts: AccountSummary[]; alerts: string | null; proxyLeft: number | null };
       setInvites(d.invites);
       setAccounts(d.accounts ?? []);
+      setAlerts(d.alerts ?? "");
+      setProxyLeft(d.proxyLeft === null ? "" : String(Math.round(d.proxyLeft)));
       setAuthed(true);
       try {
         sessionStorage.setItem(KEY, password);
@@ -104,6 +109,28 @@ export default function AdminPage() {
     try {
       const d = (await call("POST", { action: "reset-password", name })) as { password: string };
       setReset({ name, password: d.password });
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function sendAlertsTo(name: string) {
+    setError(null);
+    try {
+      const { sent } = (await call("POST", { action: "alerts", name })) as { sent: number };
+      setAlerts(name);
+      setStatusNote(!name ? "Alerts are off." : sent ? `Alerts go to ${name}. A test went to ${sent} ${sent === 1 ? "device" : "devices"}.` : `${name} has no device with notifications on yet. Turn them on in Settings, signed in as ${name}.`);
+    } catch (err) {
+      setError((err as Error).message);
+    }
+  }
+
+  async function saveProxy(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    try {
+      await call("POST", { action: "proxy-left", mb: proxyLeft.trim() ? Number(proxyLeft) : null });
+      setStatusNote("Saved. The status page counts down from here.");
     } catch (err) {
       setError((err as Error).message);
     }
@@ -251,6 +278,29 @@ Password: ${i.password}`)}
           ))}
         </tbody>
       </table>
+
+      <h2 className="admin__h2">Status</h2>
+      <form className="admin__create" onSubmit={saveProxy}>
+        <label>
+          Alerts go to
+          <select value={alerts} onChange={(e) => sendAlertsTo(e.target.value)}>
+            <option value="">Nobody</option>
+            {/* What "Open site as admin" signs in as (ADMIN_ACCOUNT in lib/auth.ts). It isn't in the list of accounts. */}
+            <option value="admin">Admin</option>
+            {accounts.map((a) => (
+              <option key={a.name} value={a.name}>
+                {a.display ?? a.name}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          Proxy data left, in MB
+          <input inputMode="decimal" value={proxyLeft} onChange={(e) => setProxyLeft(e.target.value)} placeholder="1024" />
+        </label>
+        <button className="sbtn">Save</button>
+        {statusNote ? <p className="muted" role="status">{statusNote}</p> : null}
+      </form>
 
       <h2 className="admin__h2">Accounts</h2>
       {reset ? (

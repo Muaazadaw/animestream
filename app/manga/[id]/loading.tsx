@@ -7,15 +7,11 @@ export default function MangaLoading() {
       <div className="container detail__main">
         <div className="detail__cover skel" style={{ aspectRatio: "2 / 3" }} />
         <div className="detail__info">
+          <div className="skel skel--title" style={{ width: "60%", height: 44 }} />
+          <div className="skel skel--line" style={{ width: "30%" }} />
+          <div className="skel skel--line" style={{ width: "45%" }} />
           <div className="skel-row" style={{ justifyContent: "flex-start" }}>
-            {[64, 84, 48].map((w, i) => (
-              <div key={i} className="skel skel--btn" style={{ width: w, height: 26 }} />
-            ))}
-          </div>
-          <div className="skel skel--title" style={{ width: "70%" }} />
-          <div className="skel skel--line" style={{ width: "40%" }} />
-          <div className="skel-row" style={{ justifyContent: "flex-start" }}>
-            {[150, 120, 42].map((w, i) => (
+            {[170, 130].map((w, i) => (
               <div key={i} className="skel skel--btn" style={{ width: w }} />
             ))}
           </div>
@@ -24,10 +20,18 @@ export default function MangaLoading() {
         </div>
       </div>
       <div className="container">
-        <div className="skel skel--line" style={{ width: 120, marginTop: 24 }} />
-        {Array.from({ length: 6 }, (_, i) => (
-          <div key={i} className="skel" style={{ height: 40, marginTop: 8 }} />
-        ))}
+        <div className="dabout">
+          <section className="dabout__facts">
+            <h2>About this manga</h2>
+            <div className="skel" style={{ height: 420, borderRadius: 12 }} />
+          </section>
+          <section className="chapters">
+            <div className="chapters__head">
+              <h2 className="chapters__title">Chapters</h2>
+            </div>
+            <div className="skel" style={{ height: 420, borderRadius: 14 }} />
+          </section>
+        </div>
       </div>
     </div>
   );

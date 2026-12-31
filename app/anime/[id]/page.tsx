@@ -12,12 +12,12 @@ import Trailer from "@/components/Trailer";
 import { oneHarem } from "@/lib/search-genres";
 import ListStatusButton from "@/components/ListStatusButton";
 import InfoLinks, { MoreLinks } from "@/components/InfoLinks";
-import { ReadMore } from "@/components/MangaDetail";
+import { Synopsis } from "@/components/MangaDetail";
 import { Icon } from "@/components/Menu";
 import { Magnetic } from "@/components/Motion";
 import { RowSkeleton } from "@/components/Skeletons";
 import { getArtwork, getCharacters, getEpisodeMeta, getMalScore, getShowArt, getSiteIds, type EpisodeMeta, type SiteIds } from "@/lib/extras";
-import { airedEpisodes, COUNTRIES, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
+import { airedEpisodes, COUNTRIES, dateLabel, getAnime, plainText, prettyEnum, titleOf, type MediaCard, type MediaDetail } from "@/lib/anilist";
 import { background } from "@/lib/cache";
 import { raceTimeout, withTimeout } from "@/lib/timeout";
 import { episodesFor, toAnimeRef } from "@/lib/sources";
@@ -44,17 +44,10 @@ type AboutExtra = { dubs?: number; mal?: number | null; ids?: SiteIds };
 function AboutCard({ m, extra = {} }: { m: MediaDetail; extra?: AboutExtra }) {
   const aired = airedEpisodes(m);
   const subs = m.episodes ?? aired;
-  const start = m.startDate.year
-    ? new Date(m.startDate.year, (m.startDate.month ?? 1) - 1, m.startDate.day ?? 1).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: m.startDate.day ? "numeric" : undefined,
-      })
-    : null;
   const studios = [...new Set((m.allStudios ?? m.studios).nodes.map((s) => s.name))];
   const rows: [string, ReactNode][] = [
     ["Episodes", subs ? <>{subs} Sub{extra.dubs ? <span className="about__dim">&nbsp;&nbsp;{extra.dubs} Dub</span> : null}</> : null],
-    ["Aired", start],
+    ["Aired", dateLabel(m.startDate)],
     ["Source", m.source ? prettyEnum(m.source) : null],
     ["Country", m.countryOfOrigin ? (COUNTRY_NAMES.get(m.countryOfOrigin) ?? m.countryOfOrigin) : null],
     ["AniList score", m.averageScore ? `${(m.averageScore / 10).toFixed(1)} / 10` : null],
@@ -193,27 +186,6 @@ export default async function AnimePage({ params }: Props) {
   const backdrop = (await raceTimeout(getShowArt(m).then((a) => a.backdrop).catch(() => null), 1500, "show backdrop")) ?? m.bannerImage;
   const relations = m.relations.edges.filter((e) => e.node.type === "ANIME");
   const recs = m.recommendations.nodes.map((n) => n.mediaRecommendation).filter(Boolean) as MediaCard[];
-  const start = m.startDate.year
-    ? new Date(m.startDate.year, (m.startDate.month ?? 1) - 1, m.startDate.day ?? 1).toLocaleDateString("en-US", {
-        year: "numeric",
-        month: "short",
-        day: m.startDate.day ? "numeric" : undefined,
-      })
-    : null;
-
-  const facts: [string, string | number | null][] = [
-    ["Format", prettyEnum(m.format)],
-    ["Episodes", m.episodes ?? (aired ? `${aired}+` : "?")],
-    ["Duration", m.duration ? `${m.duration} min` : null],
-    ["Status", prettyEnum(m.status)],
-    ["Season", m.season ? `${prettyEnum(m.season)} ${m.seasonYear ?? ""}` : null],
-    ["Aired", start],
-    ["Studio", m.studios.nodes.map((s) => s.name).join(", ") || null],
-    ["Source", prettyEnum(m.source)],
-    ["Score", m.averageScore ? `★ ${(m.averageScore / 10).toFixed(1)}` : null],
-    ["Popularity", m.popularity?.toLocaleString() ?? null],
-  ];
-
   const status = m.status === "RELEASING" ? "Airing" : m.status === "NOT_YET_RELEASED" ? "Upcoming" : prettyEnum(m.status);
 
   return (
@@ -225,7 +197,7 @@ export default async function AnimePage({ params }: Props) {
           backgroundColor: m.coverImage.color ?? undefined,
         }}
       />
-      <div className="container detail__main detail__main--wide">
+      <div className="container detail__main">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img className="detail__cover" src={m.coverImage.extraLarge ?? m.coverImage.large ?? undefined} alt={title} />
         <div className="detail__info">
@@ -268,8 +240,7 @@ export default async function AnimePage({ params }: Props) {
             />
             <InfoLinks kind="anime" id={m.id} title={title} ids={{ mal: m.idMal ?? null }} />
           </div>
-          <h3 className="detail__h">Synopsis</h3>
-          <ReadMore text={plainText(m.description)} />
+          <Synopsis text={plainText(m.description)} />
         </div>
       </div>
 

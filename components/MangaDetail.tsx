@@ -47,8 +47,8 @@ function gapLabel(from: number, to: string) {
   return end > from ? `Ch. ${from}–${end}` : `Ch. ${from}`;
 }
 
-/** Continue / Start reading, list status and favourite. */
-export function MangaActions({ manga }: { manga: SavedAnime }) {
+/** Continue / Start reading, list status and favourite, then the links to other sites (`children`). */
+export function MangaActions({ manga, children }: { manga: SavedAnime; children?: React.ReactNode }) {
   const { chapters } = useChapters(manga.id);
   const { entry, fav, setFav } = useEntry(manga.id);
   const saved: SavedAnime = { ...manga, type: "MANGA" };
@@ -73,11 +73,11 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
     <>
     <div className="hero__actions">
       {chapters === null ? (
-        <span className="btn btn--primary btn--disabled btn--wait">Loading chapters…</span>
+        <span className="btn btn--disabled btn--wait">Loading chapters…</span>
       ) : target ? (
         <Magnetic>
-          <Link href={`/manga/${manga.id}/read/${target.chapter.id}`} className="btn btn--primary handoff">
-            <Icon name="play" size={15} /> {label} · Ch. {target.chapter.number}
+          <Link href={`/manga/${manga.id}/read/${target.chapter.id}`} className="hbtn hbtn--white handoff">
+            <Icon name="play" size={16} /> {label} · Ch. {target.chapter.number}
           </Link>
         </Magnetic>
       ) : (
@@ -92,6 +92,7 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
       >
         <LiquidHeart on={fav} size={16} />
       </button>
+      {children}
     </div>
     {target?.skips ? (
       <p className="mgap">
@@ -106,20 +107,23 @@ export function MangaActions({ manga }: { manga: SavedAnime }) {
   );
 }
 
-/** Description cut to a few lines with Read more. */
-export function ReadMore({ text }: { text: string }) {
+/** The description under its heading, cut to a few lines with Read more. */
+export function Synopsis({ text }: { text: string }) {
   const [open, setOpen] = useState(false);
   if (!text) return null;
   const long = text.length > 360;
   return (
-    <div className="readmore">
-      <p className={`detail__desc ${long && !open ? "is-clamped" : ""}`}>{text}</p>
-      {long ? (
-        <button className="readmore__btn" onClick={() => setOpen(!open)}>
-          {open ? "Show less" : "Read more"}
-        </button>
-      ) : null}
-    </div>
+    <>
+      <h3 className="detail__h">Synopsis</h3>
+      <div className="readmore">
+        <p className={`detail__desc ${long && !open ? "is-clamped" : ""}`}>{text}</p>
+        {long ? (
+          <button className="readmore__btn" onClick={() => setOpen(!open)}>
+            {open ? "Show less" : "Read more"}
+          </button>
+        ) : null}
+      </div>
+    </>
   );
 }
 
@@ -237,9 +241,6 @@ export function ChapterList({ manga, novel = false }: { manga: SavedAnime; novel
             <Icon name="search" size={14} />
             <input placeholder="Chapter number or name" value={q} onChange={(e) => setQ(e.target.value)} />
           </label>
-          <span className="clist__pill">
-            <em>Lang</em> English
-          </span>
           {available.length > 1 ? (
             <label className="clist__pill clist__source">
               <em>Source</em>
@@ -303,9 +304,11 @@ export function ChapterList({ manga, novel = false }: { manga: SavedAnime; novel
                     <span className="crow__when" title={c.group ? `Scanlated by ${c.group}` : undefined}>
                       {ago(c.publishedAt)}
                     </span>
-                    <span className="crow__mark" title={here ? "You're here" : read ? "Read" : "Not read yet"}>
-                      <Icon name="bookmark" size={14} />
-                    </span>
+                    {progress > 0 ? (
+                      <span className="crow__mark" title={here ? "You're here" : read ? "Read" : undefined}>
+                        {read ? <Icon name="bookmark" size={14} /> : null}
+                      </span>
+                    ) : null}
                   </Link>
                   {able ? (
                     <SaveMark

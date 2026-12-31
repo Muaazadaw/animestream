@@ -87,19 +87,18 @@ export default function InfoLinks(props: Props) {
   );
 }
 
-/** The sites as text chips under "External links" (all of them with `all`, else the ones the icons don't show); nothing when none are known. */
-export function MoreLinks(props: Props & { all?: boolean; icons?: boolean }) {
-  const list = allSites(props).filter((s) => props.all || !MAIN.has(s.domain));
+/** The sites the icons don't show, as text chips under "External links"; nothing when none are known. */
+export function MoreLinks(props: Props) {
+  const list = allSites(props).filter((s) => !MAIN.has(s.domain));
   if (!list.length) return null;
   return (
     <>
       <h3 className="detail__h">External links</h3>
-      {props.icons ? <InfoLinks {...props} /> : null}
-      <div className="hero__genres">
+      <div className="sites">
         {list.map((s) => (
           <a key={s.name} className="chip chip--site" href={s.href} target="_blank" rel="noreferrer" aria-label={`${props.title} on ${s.name}`}>
             <SiteIcon domain={s.domain} size={14} />
-            {s.name}
+            <span>{s.name}</span>
           </a>
         ))}
       </div>
