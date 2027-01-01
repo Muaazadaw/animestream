@@ -94,6 +94,7 @@ built with OpenNext.
    for Atsumaru, which refuses Render and Vercel both:
    - Vercel: `vercel deploy --prod` in `vercel-relay/`, then give the project `ANILIST_PROXY_KEY` (the same value as on Render) and deploy again.
      Its address shows whether AniList, Atsumaru and AnimeHeaven answer it (200 is good; Atsumaru answers 403).
+   - `VERCEL_RELAY_URL` in `wrangler.jsonc` = that address too: the site asks it for AniList itself when Render can't be reached.
    - Render: `VERCEL_RELAY_URL` = that address. Without it Vercel is simply skipped, and AniList has one free
      address (30 requests a minute) for the whole site.
    - Render: `PAID_MB_PER_DAY` (30 when not set, and never over 30) is the most the paid proxy may use in a day, so a month

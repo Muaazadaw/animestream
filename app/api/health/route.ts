@@ -1,7 +1,7 @@
 import { timingSafeEqual } from "crypto";
 import { NextResponse } from "next/server";
 import { overLimit, tooMany } from "@/lib/rate-limit";
-import { anilistEndpoint } from "@/lib/anilist-endpoint";
+import { askAniList } from "@/lib/anilist-endpoint";
 import { timeLookups } from "@/lib/sources/animeheaven";
 import { animeRef } from "@/lib/sources";
 import { relayConfigured } from "@/lib/relay";
@@ -72,15 +72,9 @@ export async function GET(req: Request) {
     };
   }
 
-  const { url, headers } = anilistEndpoint();
   const anilist = await timed(async () => {
-    const res = await fetch(url, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Accept: "application/json", ...headers },
-      body: JSON.stringify({ query: "query { Media(id: 21) { id } }" }),
-      cache: "no-store",
-    });
-    return { status: res.status, body: (await res.text()).slice(0, 120) };
+    const { res, via } = await askAniList(JSON.stringify({ query: "query { Media(id: 21) { id } }" }), { cache: "no-store", timeoutMs: 10_000 });
+    return { via, status: res.status, body: (await res.text()).slice(0, 120) };
   });
 
   // The relay's health page too: it's the same Render service, and touching it also wakes it.
@@ -110,7 +104,7 @@ export async function GET(req: Request) {
     ...(heaven ? { animeheaven: "value" in heaven ? heaven.value : { error: heaven.error } } : {}),
     storage: configured ? "redis" : "file",
     redis,
-    anilist: { viaProxy: url !== "https://graphql.anilist.co", ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
+    anilist: { ms: anilist.ms, ...("value" in anilist ? anilist.value : { error: anilist.error }) },
     relay: relay && relayBase
       ? { configured: true, ms: relay.ms, ...("value" in relay ? relay.value : { error: relay.error }) }
       : { configured: relayConfigured() },

@@ -1,6 +1,6 @@
 // Asking everything the site depends on whether it works, and telling the owner when something doesn't. Server only.
 
-import { anilistEndpoint } from "./anilist-endpoint";
+import { askAniList } from "./anilist-endpoint";
 import { cached } from "./cache";
 import { dbGet, dbSet, withLock } from "./db";
 import { allDevices, forgetDevices, sendPush, siteKeys } from "./push";
@@ -31,10 +31,15 @@ async function ask(s: Service, timeout: number): Promise<number | null> {
       },
       () => null,
     );
-  if (s.name === "Titles and lists") {
-    const { url, headers } = anilistEndpoint();
-    return get(url, { method: "POST", headers: { "Content-Type": "application/json", Accept: "application/json", ...headers }, body: '{"query":"query { Media(id: 21) { id } }"}' });
-  }
+  // The way the pages ask, so the backup counts. Two tries have to fit in one: Render's, then Vercel's.
+  if (s.name === "Titles and lists")
+    return askAniList('{"query":"query { Media(id: 21) { id } }"}', { cache: "no-store", timeoutMs: timeout / 2 }).then(
+      ({ res }) => {
+        res.body?.cancel().catch(() => {});
+        return res.status;
+      },
+      () => null,
+    );
   if (s.name === "Relay") return get(relayUrl());
   if (s.name === "AnimoTVSlash") {
     // Its front page stays up while it refuses every video, so this asks for one, through the relay like the player does.

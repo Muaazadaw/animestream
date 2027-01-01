@@ -6,7 +6,7 @@ import { randomBytes, scrypt as scryptCb, timingSafeEqual } from "crypto";
 import { cookies } from "next/headers";
 import { promisify } from "util";
 import { dbDel, dbGet, dbSet, withLock } from "./db";
-import { anilistEndpoint } from "./anilist-endpoint";
+import { askAniList } from "./anilist-endpoint";
 import { forgetUser } from "./push";
 import { inviteUsable, invitePasswordOk, listInvites, useInvite } from "./invites";
 import { GATE_COOKIE, SESSION_COOKIE, SESSION_MAX_AGE, sessionCookieOptions, signValue, verifyValue } from "./signed";
@@ -131,24 +131,16 @@ export class AniListBusy extends Error {
 
 /** Who an AniList access token belongs to (asked of AniList itself, so it can't be faked). */
 export async function viewerFromToken(token: string): Promise<AniListViewer | null> {
-  const { url, headers } = anilistEndpoint();
   const t0 = Date.now();
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      "User-Agent": "Mayoi/1.0 (+https://mayoi.co)",
-      ...headers,
-      Authorization: `Bearer ${token}`,
-    },
-    body: JSON.stringify({ query: "query { Viewer { id name avatar { large } } }" }),
+  const asked = await askAniList(JSON.stringify({ query: "query { Viewer { id name avatar { large } } }" }), {
+    token,
     cache: "no-store",
-    signal: AbortSignal.timeout(15_000),
+    timeoutMs: 10_000,
   }).catch((e) => {
     console.error("[anilist] fetch failed:", String(e));
     return null;
   });
+  const res = asked?.res;
   if (!res) throw new AniListBusy("AniList couldn't be reached. Try again in a minute.", 0);
 
   const text = await res.text();

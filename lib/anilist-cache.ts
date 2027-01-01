@@ -9,7 +9,7 @@
 // repeats are answered from there instead of AniList, and if AniList does answer
 // 429 the last good copy is served rather than breaking the page.
 
-import { anilistEndpoint } from "./anilist-endpoint";
+import { askAniList } from "./anilist-endpoint";
 import { cached } from "./cache";
 import { proxiedImages } from "./images";
 
@@ -69,20 +69,12 @@ export async function anilistQuery<T>(
 
 /** One request to AniList (through the proxy when set). */
 async function run<T>(payload: Payload, ttl: number, token?: string): Promise<T> {
-  const { url, headers } = anilistEndpoint();
-  const res = await fetch(url, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Accept: "application/json",
-      ...headers,
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
-    body: JSON.stringify({ query: payload.query, variables: payload.variables ?? {} }),
+  const { res } = await askAniList(JSON.stringify({ query: payload.query, variables: payload.variables ?? {} }), {
+    token,
     // Lets a page using this be statically rendered (and is Next's own cache off Workers).
     next: { revalidate: ttl },
     // Never let a slow upstream hold a page open indefinitely.
-    signal: AbortSignal.timeout(12_000),
+    timeoutMs: 10_000,
   }).catch((e) => {
     throw new AniListRateLimited(`AniList couldn't be reached (${String(e).slice(0, 80)}).`);
   });

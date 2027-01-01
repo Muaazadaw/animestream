@@ -23,6 +23,8 @@
 	"vars": {
 		// Empty: no self-hosted episodes (it pointed at animepahe.pw, which has none and answers 403).
 		"SELF_HOSTED_BASE_URL": "",
+		// vercel-relay/: asks AniList when the server on Render can't be reached. Only answers with ANILIST_PROXY_KEY.
+		"VERCEL_RELAY_URL": "https://mayoi-relay.vercel.app",
 		"ENABLE_DEMO_SOURCE": "false"
 	},
 	"assets": {
