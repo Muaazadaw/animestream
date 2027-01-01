@@ -8,9 +8,19 @@ const CACHE = "mayoi-offline-v1";
 const OFFLINE_URL = "/offline.html";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(caches.open(CACHE).then((cache) => cache.addAll([OFFLINE_URL, "/icons/icon-192.png"])));
+  event.waitUntil(keepOffline());
   self.skipWaiting();
 });
+
+async function keepOffline() {
+  const cache = await caches.open(CACHE);
+  const page = await fetch(OFFLINE_URL, { cache: "no-cache" });
+  if (!page.ok) throw new Error("no offline page");
+  // Cloudflare sends /offline.html on to /offline, and a browser shows "This site can't be reached" instead of a kept
+  // page that was sent on. So only its text is kept.
+  await cache.put(OFFLINE_URL, new Response(await page.text(), { headers: { "Content-Type": "text/html; charset=utf-8" } }));
+  await cache.add("/icons/icon-192.png");
+}
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -33,7 +43,13 @@ self.addEventListener("fetch", (event) => {
   else if (pathname.startsWith("/saved/")) event.respondWith(savedFile(pathname));
   else if (/^\/(_next\/static\/|icons\/|plyr\.svg$|apple-icon\.png$)/.test(pathname) && request.method === "GET") {
     // On any other page these go straight to the network, as if this wasn't here.
-    if (offline || !self.navigator.onLine || /^https?:\/\/[^/]+\/downloads(\?|$)/.test(request.referrer)) event.respondWith(appFile(pathname).then((hit) => hit || fetch(request)));
+    if (offline || !self.navigator.onLine || /^https?:\/\/[^/]+\/downloads(\?|$)/.test(request.referrer)) {
+      event.respondWith(
+        appFile(pathname)
+          .then((hit) => hit || caches.match(pathname, { cacheName: CACHE }))
+          .then((hit) => hit || fetch(request)),
+      );
+    }
   }
 });
 
