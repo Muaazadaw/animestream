@@ -1,29 +1,31 @@
 "use client";
 
-// Everything to save a chapter or an episode with: the mark at the end of a chapter's row, and the sheets behind the
-// Download buttons on the manga and watch pages. lib/downloads.ts does the work.
+// Everything to download with: the mark at the end of a chapter's row, the sheets behind the Download buttons on the
+// manga and watch pages, and how far along a download is. lib/downloads.ts does the work.
 
 import Link from "next/link";
 import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { pauseSaving, resumeSaving, saveChapters, saveEpisodes } from "@/lib/downloads";
+import { episodeUrl, fileInfo, giveFile, holdNow, pauseSaving, removeSaved, resumeSaving, saveChapters, saveEpisodes, shareFile, speedNow, wholeFile, type Hold } from "@/lib/downloads";
 import type { Chapter } from "@/lib/manga/client";
 import type { SourceChapters } from "@/lib/manga/sources";
-import { canSave, savedId, useSaved, type Saved } from "@/lib/saved";
-import { copiesOf, sizeText, videoOrder } from "@/lib/saved-rules";
-import { getPosition, type SavedAnime } from "@/lib/storage";
+import { isIos } from "@/lib/push-client";
+import { canSave, episodeId, savedId, useSaved, type Saved } from "@/lib/saved";
+import { copiesOf, sizeText, speedText, timeText } from "@/lib/saved-rules";
+import type { Audio } from "@/lib/sources/types";
+import type { SavedAnime } from "@/lib/storage";
+import { usePrefs } from "@/lib/use-prefs";
+import type { FileEpisodes } from "@/lib/watch-data";
 import { Icon } from "./Menu";
 import { useSheet } from "./useSheet";
 
 const MB = 1024 ** 2;
 /** What a chapter usually takes when measured: black and white pages, and the long colour ones of manhwa and manhua. */
 const chapterBytes = (country?: string | null) => (["KR", "CN", "TW"].includes(country ?? "") ? 17 : 6.5) * MB;
-/** A minute of video: with the subtitles in the picture, and with subtitles of its own. */
-const MINUTE_BYTES = { hard: 13.75 * MB, soft: 27 * MB };
 
 const never = () => () => {};
-/** Whether this browser can save at all; `video`: whether it can also play a saved episode (iPhones from iOS 17.1). */
-export function useCanSave(video = false) {
-  return useSyncExternalStore(never, () => canSave() && (!video || "MediaSource" in window || "ManagedMediaSource" in window), () => false);
+/** Whether this browser can save at all. */
+export function useCanSave() {
+  return useSyncExternalStore(never, canSave, () => false);
 }
 
 /** How far along a download is, 0 to 1. */
@@ -34,6 +36,76 @@ export function Ring({ part, children }: { part: number; children?: React.ReactN
     <span className="dring" style={{ "--part": part } as React.CSSProperties}>
       {children}
     </span>
+  );
+}
+
+/** Its whole size: known for an episode's file, worked out from the pages that are in for a chapter. */
+export const fullSize = (r: Saved) => r.size ?? (r.done ? (r.bytes / r.done) * r.total : 0);
+
+const Numbers = ({ list }: { list: [string, string][] }) => (
+  <dl className="dnums">
+    {list.map(([name, value]) => (
+      <div key={name}>
+        <dt>{name}</dt>
+        <dd>{value}</dd>
+      </div>
+    ))}
+  </dl>
+);
+
+/** The one being saved now: how much is in, how fast it goes, and what is left. */
+export function Progress({ rec }: { rec: Saved }) {
+  const size = fullSize(rec);
+  const left = Math.max(0, size - rec.bytes);
+  const going = rec.state === "saving" && speedNow() > 0;
+  const ms = going ? (left / speedNow()) * 1000 : 0;
+  const percent = Math.floor(partOf(rec) * 100);
+  return (
+    <div className="dprog">
+      <p className="dprog__top">
+        <span>{size ? `${sizeText(rec.bytes)} of ${sizeText(size)}` : "Starting"}</span>
+        <strong>{percent}%</strong>
+      </p>
+      <span className="dsave__bar" role="progressbar" aria-label="Downloaded" aria-valuenow={percent}>
+        <i style={{ width: `${partOf(rec) * 100}%` }} />
+      </span>
+      <Numbers
+        list={[
+          ["Speed", going ? speedText(speedNow()) : "–"],
+          ["Left", size ? sizeText(left) : "–"],
+          // Past two minutes the seconds only jump about.
+          ["Time left", ms ? timeText(ms > 120_000 ? Math.ceil(ms / 60_000) * 60_000 : ms) : "–"],
+        ]}
+      />
+    </div>
+  );
+}
+
+/** Why nothing is moving although something is waiting. */
+export const whyHeld = (hold: Exclude<Hold, null>, limitGb = 0) =>
+  ({
+    offline: "Waiting for internet. It carries on by itself.",
+    wifi: "Waiting for Wi-Fi. You can change this in Settings.",
+    limit: `Your ${limitGb} GB are full. Delete something, or raise the limit in Settings.`,
+  })[hold];
+
+/** Hands a finished episode to the device. An iPhone only takes it right after a tap, so there the file is put together first. */
+export function SaveFileButton({ rec, className }: { rec: Saved; className: string }) {
+  const [file, setFile] = useState<File | null>(null);
+  const ios = isIos();
+  useEffect(() => {
+    if (!ios) return;
+    let live = true;
+    wholeFile(rec).then((f) => live && setFile(f), () => live && void giveFile(rec, true));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- its pieces don't change any more
+  }, [rec.id, ios]);
+  return (
+    <button type="button" className={className} disabled={ios && !file} onClick={() => void (ios ? shareFile(rec, file!) : giveFile(rec, true))}>
+      <Icon name="download" size={16} /> {ios ? (file ? "Save to Files" : "Getting it ready") : rec.given ? "Save again" : "Save to this device"}
+    </button>
   );
 }
 
@@ -64,8 +136,8 @@ export function SaveMark({ rec, name, onSave, off }: { rec?: Saved; name: string
 }
 
 /** A dialog; on phones a sheet from the bottom (the same look as the notification question). */
-type SheetProps = { title: string; sub: string; onClose: () => void; children: React.ReactNode };
-function Sheet({ title, sub, amount, onSave, onClose, children }: SheetProps & { amount: string | null; onSave: () => Promise<unknown> }) {
+type SheetProps = { title: string; sub: string; onClose: () => void; children: React.ReactNode; /** The buttons. `dismiss` closes the sheet. */ foot: (dismiss: () => void) => React.ReactNode };
+function Sheet({ title, sub, foot, onClose, children }: SheetProps) {
   const { sheet, grab, dismiss } = useSheet<HTMLDialogElement>(onClose);
   const id = useId();
   useEffect(() => {
@@ -84,20 +156,16 @@ function Sheet({ title, sub, amount, onSave, onClose, children }: SheetProps & {
         <Icon name="close" size={18} />
       </button>
       {children}
-      <button
-        type="button"
-        className="btn btn--primary dsheet__go"
-        disabled={!amount}
-        onClick={() => {
-          void onSave();
-          dismiss();
-        }}
-      >
-        <Icon name="download" size={16} /> Download {amount}
-      </button>
+      {foot(dismiss)}
     </dialog>
   );
 }
+
+const Go = ({ amount, onClick }: { amount: string | null; onClick: () => void }) => (
+  <button type="button" className="btn btn--primary dsheet__go" disabled={amount === null} onClick={onClick}>
+    <Icon name="download" size={16} /> Download {amount}
+  </button>
+);
 
 function Chips<T extends string>({ name, value, options, onChange }: { name: string; value: T; options: [T, string][]; onChange: (v: T) => void }) {
   return (
@@ -135,8 +203,15 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
       title="Download chapters"
       sub={progress ? `${manga.title}. You're on chapter ${progress}.` : manga.title}
       onClose={onClose}
-      amount={chosen.length ? count(chosen.length, "chapter") : null}
-      onSave={() => saveChapters(manga, chosen)}
+      foot={(dismiss) => (
+        <Go
+          amount={chosen.length ? count(chosen.length, "chapter") : null}
+          onClick={() => {
+            void saveChapters(manga, chosen);
+            dismiss();
+          }}
+        />
+      )}
     >
       <Chips name="Which chapters" value={which} onChange={setWhich} options={[["5", "Next 5"], ["10", "Next 10"], ["all", "All unread"], ["pick", "Choose"]]} />
       {which === "pick" ? (
@@ -165,117 +240,145 @@ export function ChapterSheet({ manga, chapters, sources, progress, onClose }: { 
   );
 }
 
-type Episode = { number: number; title: string | null };
+const isBusy = (r?: Saved) => !!r && r.state !== "done" && r.state !== "failed";
 
-/** "Download" on the watch page: which version, and how many. */
-export function EpisodeSheet({
-  show,
-  servers,
-  episodes,
-  ep,
-  audio,
-  onClose,
-}: {
-  show: SavedAnime;
-  servers: Parameters<typeof videoOrder>[0];
-  /** Every episode that's out, in order. */
-  episodes: Episode[];
-  ep: number;
-  audio: "sub" | "dub";
-  onClose: () => void;
-}) {
+/** This episode's download: the one on its way, or else the newest. */
+function useEpisode(show: SavedAnime["id"], ep: number) {
+  const mine = (useSaved() ?? []).filter((r) => r.id === episodeId(show, ep, "sub") || r.id === episodeId(show, ep, "dub"));
+  return mine.find(isBusy) ?? mine.at(-1);
+}
+
+/**
+ * "Download" on the watch page: sub or dub and how many, when there is a choice. After that the same sheet follows it,
+ * down to how long it took.
+ */
+export function EpisodeSheet({ show, files, titles, ep, audio, onClose }: { show: SavedAnime; files: FileEpisodes; titles: Record<number, { title?: string | null }>; ep: number; audio: Audio; onClose: () => void }) {
   const saved = useSaved();
-  // The two kinds are different servers; one may not have this episode.
-  const hasHard = audio === "sub" && !!videoOrder(servers, ep, audio, false)[0]?.endsWith("-hsub");
-  const hasSoft = audio === "sub" && !videoOrder(servers, ep, audio, true)[0]?.endsWith("-hsub") && videoOrder(servers, ep, audio, true).length > 0;
-  const [soft, setSoft] = useState(!hasHard);
-  const [many, setMany] = useState<"1" | "4" | "all">("1");
-  const have = new Set((saved ?? []).filter((r) => r.state !== "failed").map((r) => r.id));
-  const from = (n: number) => videoOrder(servers, n, audio, soft);
-  const free = episodes.filter((e) => from(e.number).length && !have.has(savedId("episode", show.id, String(e.number))));
-  const chosen = many === "all" ? free : free.filter((e) => e.number >= ep && e.number < ep + Number(many));
-  // The length is only known once it has been played here; most are 24 minutes.
-  const minutes = (getPosition(show.id, ep)?.d || ({ MOVIE: 6000, TV_SHORT: 420 }[show.format ?? ""] ?? 1440)) / 60;
-  const size = (kind: keyof typeof MINUTE_BYTES) => minutes * MINUTE_BYTES[kind];
-  const total = chosen.length * size(soft || audio === "dub" ? "soft" : "hard");
-  const version = (kind: "hard" | "soft", name: string, desc: string, ok: boolean) => (
-    <label className="dver">
-      <input type="radio" name="version" checked={soft === (kind === "soft")} disabled={!ok} onChange={() => setSoft(kind === "soft")} />
-      <span>
-        <strong>{name}</strong>
-        <span>{ok ? desc : "No server has this one for this episode"}</span>
-      </span>
-      <em>about {sizeText(size(kind))}</em>
-    </label>
-  );
+  const prefs = usePrefs();
+  const current = useEpisode(show.id, ep);
+  const both = files.sub.includes(ep) && files.dub.includes(ep);
+  const [picked, setPicked] = useState<Audio>(current?.audio ?? audio);
+  const which: Audio = both ? picked : files.dub.includes(ep) ? "dub" : "sub";
+  const [many, setMany] = useState<"one" | "next" | "all">("one");
+  const [size, setSize] = useState<number | null>();
 
+  const rec = saved?.find((r) => r.id === episodeId(show.id, ep, which));
+  // Downloaded before, and not kept here any more: it can come again.
+  const here = rec && (rec.state !== "done" || rec.bytes > 0) ? rec : undefined;
+  const have = new Set((saved ?? []).filter((r) => r.state !== "failed" && (r.state !== "done" || r.bytes > 0)).map((r) => r.id));
+  const list = [...files[which]].sort((a, b) => a - b);
+  // Only episodes that are out and have a file: a show that's still running has fewer, or none.
+  const next = list.filter((n) => n > ep).slice(0, 3);
+  const chosen = (many === "all" ? list : many === "next" ? [ep, ...next] : [ep]).filter((n) => !have.has(episodeId(show.id, n, which)));
+  const counts: ["one" | "next" | "all", string][] = [["one", "This one"]];
+  // By number, so it's clear that this one is included.
+  if (next.length) counts.push(["next", `Ep ${ep}–${next.at(-1)}`]);
+  if (list.length > next.length + 1) counts.push(["all", `All ${list.length}`]);
+
+  useEffect(() => {
+    const abort = new AbortController();
+    setSize(undefined);
+    fileInfo(episodeUrl(show.id, ep, which), abort.signal).then((i) => setSize(i.size), () => abort.signal.aborted || setSize(null));
+    return () => abort.abort();
+  }, [show.id, ep, which]);
+
+  // One sheet throughout: it stays where it is when Download turns it into the progress.
+  const about = { sub: `${show.title}${which === "dub" ? ", English dub" : ""}`, onClose };
+  if (here) {
+    const { state } = here;
+    const done = state === "done";
+    const stopped = state === "paused" || state === "failed";
+    const hold = state === "waiting" ? holdNow() : null;
+    const more = (saved ?? []).filter((r) => r.kind === "file" && r.id !== here.id && isBusy(r)).length;
+    return (
+      <Sheet
+        {...about}
+        title={`Episode ${ep} ${{ done: "is downloaded", failed: "stopped", paused: "is paused", waiting: "is waiting", saving: "is downloading" }[state]}`}
+        foot={() =>
+          done ? (
+            <SaveFileButton rec={here} className={`btn ${here.given ? "" : "btn--primary"} dsheet__go`} />
+          ) : (
+            <div className="dsheet__two">
+              <button type="button" className="btn" onClick={() => void removeSaved([here.id])}>
+                Cancel
+              </button>
+              <button type="button" className="btn btn--primary" onClick={() => void (stopped ? resumeSaving : pauseSaving)(here.id)}>
+                <Icon name={state === "failed" ? "rewatch" : stopped ? "play" : "pause"} size={16} /> {state === "failed" ? "Try again" : stopped ? "Carry on" : "Pause"}
+              </button>
+            </div>
+          )
+        }
+      >
+        {done ? <Took rec={here} /> : <Progress rec={here} />}
+        <p className="dsheet__note" role="status">
+          {done
+            ? here.given
+              ? here.tapped
+                ? "It's in your device's downloads and plays in any video app."
+                : "Sent to your device's downloads, and plays in any video app. Not there? Tap Save again."
+              : "Save it to your device to watch it in any video app."
+            : hold
+              ? whyHeld(hold, prefs?.dlLimit)
+              : state === "failed"
+                ? "The file couldn't be reached, or this device is full."
+                : state === "paused"
+                  ? "It carries on from here, also after you close Mayoi."
+                  : "Keep Mayoi open while it downloads. If you leave, it carries on from here next time."}{" "}
+          <Link href="/downloads">{more ? `${count(more, "more episode")} after this` : "All downloads"}</Link>
+        </p>
+      </Sheet>
+    );
+  }
+  const unit = chosen.length > 1;
   return (
     <Sheet
+      {...about}
       title={`Download episode ${ep}`}
-      sub={`${show.title}, ${audio === "dub" ? "English dub" : "sub"}`}
-      onClose={onClose}
-      amount={chosen.length ? count(chosen.length, "episode") : null}
-      onSave={() => saveEpisodes(show, chosen.map((e) => ({ ...e, from: from(e.number) })), audio, soft, episodes[episodes.length - 1].number)}
+      foot={() => (
+        <Go
+          amount={size ? (unit ? count(chosen.length, "episode") : "") : null}
+          onClick={() => void saveEpisodes(show, chosen.map((n) => ({ number: n, title: titles[n]?.title ?? null })), which)}
+        />
+      )}
     >
-      {audio === "sub" ? (
-        <div className="dvers">
-          {version("hard", "Smaller file", "English subtitles are part of the picture", hasHard)}
-          {version("soft", "Subtitles you can turn off", "Every subtitle language is saved with it", hasSoft)}
+      {both || counts.length > 1 ? (
+        <div className="dsheet__picks">
+          {both ? <Chips name="Version" value={which} onChange={setPicked} options={[["sub", "Sub"], ["dub", "Dub"]]} /> : null}
+          {counts.length > 1 ? <Chips name="How many episodes" value={many} onChange={setMany} options={counts} /> : null}
         </div>
       ) : null}
-      <h3>How many</h3>
-      <Chips name="How many episodes" value={many} onChange={setMany} options={[["1", "Just this one"], ["4", "+ next 3"], ["all", `All ${episodes.length}`]]} />
       <p className="dsheet__sum">
-        {chosen.length ? (
-          `About ${sizeText(total)}`
-        ) : have.has(savedId("episode", show.id, String(ep))) ? (
-          "This episode is already in your downloads"
-        ) : (
-          "No server that allows saving has this one"
-        )}
+        {size
+          ? `${unit ? "About " : ""}${sizeText(size * chosen.length)}, saved as ${unit ? "video files" : "a video file"} on this device`
+          : size === null
+            ? "This episode's file can't be reached right now"
+            : "Looking up the size"}
       </p>
     </Sheet>
   );
 }
 
-const isBusy = (r?: Saved) => !!r && r.state !== "done" && r.state !== "failed";
-const useEpisode = (show: SavedAnime["id"], ep: number) => useSaved()?.find((r) => r.id === savedId("episode", show, String(ep)));
+/** How a finished episode's download went. */
+export const tookOf = (r: Saved) => ({ time: timeText(r.ms ?? 0), speed: speedText((r.size ?? 0) / Math.max(1, (r.ms ?? 0) / 1000)) });
+const Took = ({ rec }: { rec: Saved }) => <Numbers list={[["Size", sizeText(rec.size ?? 0)], ["Took", tookOf(rec).time], ["Average speed", tookOf(rec).speed]]} />;
 
-/** The watch page's ⋮, with a ring around it while this episode is being saved. */
+/** The watch page's ⋮, with a ring around it while this episode is being downloaded. */
 export function EpisodeDots({ show, ep }: { show: SavedAnime["id"]; ep: number }) {
   const rec = useEpisode(show, ep);
   const dots = <Icon name="dots" />;
   return rec && isBusy(rec) ? <Ring part={partOf(rec)}>{dots}</Ring> : dots;
 }
 
-/** Download in the ⋮ menu: opens the sheet to start with, your downloads while it saves, or the saved copy. */
+/** Download in the ⋮ menu. */
 export function EpisodeSave({ show, ep, onPick }: { show: SavedAnime["id"]; ep: number; onPick: () => void }) {
-  const able = useCanSave(true);
   const rec = useEpisode(show, ep);
-  if (!able) return null;
-  const row = (icon: string, text: string) => (
-    <>
-      <span className="menu__icon">
-        <Icon name={icon} />
-      </span>
-      <span className="menu__label">{text}</span>
-    </>
-  );
-  if (rec?.state === "done")
-    return (
-      <Link className="menu__item" role="menuitem" href={`/downloads?watch=${rec.id}`}>
-        {row("check", "Saved. Play that copy")}
-      </Link>
-    );
-  if (rec && isBusy(rec))
-    return (
-      <Link className="menu__item" role="menuitem" href="/downloads">
-        {row("download", rec.state === "paused" ? "Download paused" : rec.total ? `Saving, ${Math.floor(partOf(rec) * 100)}%` : rec.state === "saving" ? "Download starting" : "Waiting to download")}
-      </Link>
-    );
+  const label = !rec || rec.state === "failed" ? `Download episode ${ep}` : rec.state === "done" ? "Downloaded" : rec.state === "paused" ? "Download paused" : rec.total ? `Downloading, ${Math.floor(partOf(rec) * 100)}%` : "Waiting to download";
   return (
     <button type="button" className="menu__item" role="menuitem" onClick={onPick}>
-      {row("download", `Download episode ${ep}`)}
+      <span className="menu__icon">
+        <Icon name={rec?.state === "done" ? "check" : "download"} />
+      </span>
+      <span className="menu__label">{label}</span>
     </button>
   );
 }

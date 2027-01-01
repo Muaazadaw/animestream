@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { copiesOf, hasRoom, isStale, localMaster, localPlaylist, pickStreams, pictureToSave, placesToTry, sizeText, videoOrder } from "../lib/saved-rules.ts";
+import { canDrop, copiesOf, episodeFile, hasRoom, isStale, pictureToSave, piecesOf, placesToTry, sizeText, speedText, timeText } from "../lib/saved-rules.ts";
 
 const ch = (id: string, number: string) => ({ id, number, title: null, publishedAt: null }) as never;
 
@@ -18,59 +18,38 @@ test("a cover never comes through the paid proxy either", () => {
   assert.match(pictureToSave("https://cdn.readdetectiveconan.com/a.png")!, /^\/api\/manga\/image\?u=/);
 });
 
-test("an episode comes from a server with the subtitles asked for, and the page's sound", () => {
-  const s = (id: string, audio: string[], dubs?: number[]) => ({ id, audio, numbers: [1, 2], dubs });
-  const servers = [s("strmcx-hsub", ["sub"]), s("reanime", ["sub", "dub"], [1]), s("reanime-hsub", ["sub"]), s("anipm", ["sub"])];
-  assert.deepEqual(videoOrder(servers, 1, "sub", false), ["reanime-hsub", "reanime"]);
-  assert.deepEqual(videoOrder(servers, 1, "sub", true), ["reanime", "reanime-hsub"]);
-  assert.deepEqual(videoOrder(servers, 1, "dub", false), ["reanime"]);
-  assert.deepEqual(videoOrder(servers, 2, "dub", false), []);
-  assert.deepEqual(videoOrder(servers, 3, "sub", false), []);
+test("a chapter carries on from the copy it was coming from", () => {
+  assert.deepEqual(placesToTry({ from: ["mp-1", "wc-1"], src: "wc-1" }), ["wc-1", "mp-1"]);
 });
 
-test("a server whose list was late is still tried", () => {
-  const rec = { kind: "episode", from: ["animotvslash-hsub"], audio: "sub" as const, soft: false };
-  assert.deepEqual(placesToTry(rec), ["reanime-hsub", "animotvslash-hsub", "reanime", "animotvslash"]);
-  assert.deepEqual(placesToTry({ ...rec, soft: true, src: "animotvslash" }), ["animotvslash", "reanime", "reanime-hsub", "animotvslash-hsub"]);
-  assert.deepEqual(placesToTry({ ...rec, audio: "dub", from: ["reanime"] }), ["reanime"]);
-  assert.deepEqual(placesToTry({ kind: "chapter", from: ["mp-1", "wc-1"], src: "wc-1" }), ["wc-1", "mp-1"]);
+test("an episode's file has a name every system takes", () => {
+  assert.equal(episodeFile('Re:ZERO / "Start"?', "1"), "Re ZERO Start - E01.mp4");
+  assert.equal(episodeFile("One", "1100", "dub"), "One - E1100 (Dub).mp4");
 });
 
-const MASTER = `#EXTM3U
-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g",NAME="English",LANGUAGE="en",DEFAULT=YES,URI="en.m3u8"
-#EXT-X-MEDIA:TYPE=AUDIO,GROUP-ID="g",NAME="Japanese",LANGUAGE="jpn",URI="ja.m3u8"
-#EXT-X-STREAM-INF:BANDWIDTH=9000000,RESOLUTION=3840x2160,AUDIO="g"
-4k.m3u8
-#EXT-X-STREAM-INF:BANDWIDTH=5000000,RESOLUTION=1920x1080,CODECS="avc1.640028,mp4a.40.2",AUDIO="g"
-/v/1080.m3u8
-#EXT-X-STREAM-INF:BANDWIDTH=900000,RESOLUTION=640x360,AUDIO="g"
-360.m3u8`;
-
-test("the best picture up to 1080p is picked, with the right sound", () => {
-  const got = pickStreams(MASTER, "https://a.test/x/master.m3u8", "ja")!;
-  assert.equal(got.video, "https://a.test/v/1080.m3u8");
-  assert.equal(got.audio, "https://a.test/x/ja.m3u8");
-  assert.match(localMaster(got.info, true), /RESOLUTION=1920x1080,CODECS="avc1\.640028,mp4a\.40\.2",AUDIO="a"\nvideo\.m3u8/);
-  assert.equal(pickStreams(MASTER, "https://a.test/x/master.m3u8")!.audio, "https://a.test/x/en.m3u8");
-  assert.equal(pickStreams("#EXTM3U\n#EXTINF:4,\n1.ts\n#EXT-X-ENDLIST", "https://a.test/"), null);
+test("an episode's pieces are the whole file, each byte once", () => {
+  for (const size of [1, 2 * 1024 ** 2, 2 * 1024 ** 2 + 1, 345_678_901]) {
+    const ranges = piecesOf("/x", size).map((p) => p.range!);
+    assert.equal(ranges[0].from, 0);
+    assert.equal(ranges.at(-1)!.to, size - 1);
+    ranges.slice(1).forEach((r, i) => assert.equal(r.from, ranges[i].to + 1));
+  }
 });
 
-test("a saved playlist only points at saved files", () => {
-  const list = `#EXTM3U
-#EXT-X-KEY:METHOD=AES-128,URI="k.bin",IV=0x1
-#EXT-X-MAP:URI="init.mp4"
-#EXTINF:4.5,
-s1.ts?t=1
-#EXTINF:3.5,
-https://b.test/s2.ts
-#EXT-X-ENDLIST`;
-  const got = localPlaylist(list, "https://a.test/v/i.m3u8", "v");
-  assert.deepEqual(got.files.map((f) => f.url), ["https://a.test/v/k.bin", "https://a.test/v/init.mp4", "https://a.test/v/s1.ts?t=1", "https://b.test/s2.ts"]);
-  assert.equal(got.seconds, 8);
-  assert.doesNotMatch(got.text, /https|k\.bin|init|s1|s2/);
-  assert.match(got.text, /URI="v0",IV=0x1[\s\S]*URI="v1"[\s\S]*\nv2\n[\s\S]*\nv3\n/);
-  assert.throws(() => localPlaylist(list.replace("#EXT-X-ENDLIST", ""), "https://a.test/", "v"), /whole/);
-  assert.throws(() => localPlaylist(list.replace("AES-128", "SAMPLE-AES"), "https://a.test/", "v"), /locked/);
+test("times and speeds read like a person would say them", () => {
+  assert.deepEqual([200, 41_400, 60_000, 72_000, 3600_000, 3800_000].map(timeText), ["1 s", "41 s", "1 min", "1 min 12 s", "1 h", "1 h 3 min"]);
+  assert.deepEqual([655_360, 12_373_196].map(speedText), ["640 KB/s", "11.8 MB/s"]);
+});
+
+test("an episode stays here while the browser may still be asking about it", () => {
+  const [min, hour] = [60_000, 3600_000];
+  const now = 100 * 24 * hour;
+  assert.equal(canDrop({}, now, true), false);
+  assert.equal(canDrop({ given: now - 23 * hour }, now), false);
+  assert.equal(canDrop({ given: now - 24 * hour }, now), true);
+  assert.equal(canDrop({ given: now - 2 * min }, now, true), false);
+  assert.equal(canDrop({ given: now - 2 * min, tapped: true }, now, true), true);
+  assert.equal(canDrop({ given: now - 2 * min, tapped: true }, now), false);
 });
 
 test("only what was finished a day ago, after saving it, is deleted", () => {

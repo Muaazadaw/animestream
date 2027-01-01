@@ -3,6 +3,14 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2027-01-01",
+    items: [
+      "While a chapter downloads you see how much is in, how much is left, the speed and the time left.",
+      "Episodes are no longer saved inside Mayoi. Ones you saved before are still listed in Downloads, so you can delete them. Manga chapters work as they did.",
+      "When the connection to Mayoi drops you get a page that tries again by itself, instead of the browser's error screen.",
+    ],
+  },
+  {
     date: "2026-12-31",
     items: [
       "Manga pages look like the anime ones now: the AniList and MyAnimeList links sit beside Start reading, and the facts, genres, tags and links share one card next to the chapters. On phones the chapters come first.",

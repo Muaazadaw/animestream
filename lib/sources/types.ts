@@ -24,6 +24,8 @@ export type EpisodeInfo = {
   filler?: boolean;
   /** true if a dubbed version of this episode exists on this source. */
   dub?: boolean;
+  /** The versions that can be downloaded as a video file (episodes you host yourself only, see /api/download). */
+  files?: Audio[];
 };
 
 export type Audio = "sub" | "dub";

@@ -2,11 +2,11 @@
 
 // What is saved on this device. Each download has a record in a small database (INDEX) and its files in a cache of
 // its own, so deleting it drops everything at once. public/sw.js answers /saved/<id>/<file> from there, which is why
-// the ordinary reader and player can use the files like any other address. lib/downloads.ts does the saving.
+// the ordinary reader can use the files like any other address. lib/downloads.ts does the saving.
 
 import { useSyncExternalStore } from "react";
 import type { Chapter } from "./manga/mangadex";
-import type { Stream } from "./sources/types";
+import type { Audio } from "./sources/types";
 import type { MediaId, SavedAnime } from "./state";
 
 export const INDEX = "mayoi-saved";
@@ -15,7 +15,11 @@ export const fileUrl = (id: string, name: string) => `/saved/${id}/${name}`;
 
 export type Saved = {
   id: string;
-  kind: "chapter" | "episode";
+  /**
+   * "file": an episode as a video file, which is here only until the device has it. "episode": one saved to watch in
+   * Mayoi, which it doesn't do any more; those can only be deleted.
+   */
+  kind: "chapter" | "episode" | "file";
   /** The manga or show, as the lists and history keep it. */
   item: SavedAnime;
   number: string;
@@ -27,11 +31,11 @@ export type Saved = {
   /** Files saved so far, out of. */
   done: number;
   total: number;
-  /** When it was read or watched to the end, after being saved ("Delete when finished"). */
+  /** How long it has been downloading, waits and pauses left out. */
+  ms?: number;
+  /** When it was read to the end, after being saved ("Delete when finished"). */
   finishedAt?: number;
-  /** Asked for again after it failed. */
-  retried?: boolean;
-  /** Where it may come from, in order: chapter ids, or video servers. */
+  /** Where it may come from, in order: chapter ids. */
   from: string[];
   /** Which one it came from, and what that looked like: carrying on later only works with the same files. */
   src?: string;
@@ -42,17 +46,17 @@ export type Saved = {
   pages?: string[];
   strips?: Record<string, { src: string; ratio: number }>;
   group?: string | null;
-  /** An episode. */
-  audio?: "sub" | "dub";
-  soft?: boolean;
-  stream?: Stream;
-  art?: string;
-  /** The newest episode that was out when it was asked for. */
-  last?: number;
+  /** An episode's file: its sound, its full size, and when it was handed to the device, `tapped` or by itself (`bytes` goes to 0 later). */
+  audio?: Audio;
+  size?: number;
+  given?: number;
+  tapped?: boolean;
 };
 
 export const savedId = (kind: Saved["kind"], media: MediaId, number: string, fallback = "") =>
   `${kind[0]}-${media}-${Number.isFinite(parseFloat(number)) ? parseFloat(number) : fallback}`.replace(/[^\w.-]/g, "_");
+
+export const episodeId = (show: MediaId, ep: number | string, audio: Audio) => `${savedId("file", show, String(ep))}-${audio}`;
 
 /** Whether this browser can save anything (the service worker has to be there to hand it back). */
 export const canSave = () => typeof window !== "undefined" && "serviceWorker" in navigator && "caches" in window && "locks" in navigator;
@@ -150,7 +154,7 @@ export function useSaved(): Saved[] | null {
   );
 }
 
-/** Note that a saved chapter or episode was finished just now, or (`false`) is open again and must stay. */
+/** Note that a saved chapter was finished just now, or (`false`) is open again and must stay. */
 export function markFinished(id: string, finished = true) {
   const rec = findSaved(id);
   if (rec?.state === "done" && !!rec.finishedAt !== finished) void putSaved({ ...rec, finishedAt: finished ? Date.now() : undefined });

@@ -8,11 +8,10 @@ import CommunityComments, { TIMESTAMP_EVENT } from "@/components/CommunityCommen
 import { getPlayerKind, PLAYER_EVENT, PLAYERS, setPlayerKind, type PlayerKind } from "@/lib/player-choice";
 import { getUpscaleMode, UPSCALE_EVENT, type UpscaleMode } from "@/lib/anime4k";
 import ListStatusButton from "@/components/ListStatusButton";
-import { EpisodeDots, EpisodeSave, EpisodeSheet } from "@/components/Save";
+import { EpisodeDots, EpisodeSave, EpisodeSheet, useCanSave } from "@/components/Save";
 import { SideTabs, type SideMedia } from "@/components/SideMediaList";
 import { useSheet } from "@/components/useSheet";
 import type { EpisodeMeta } from "@/lib/extras";
-import { markFinished, savedId } from "@/lib/saved";
 import type { ProviderEpisodes } from "@/lib/sources";
 import type { EpisodeInfo, Stream } from "@/lib/sources/types";
 import LogoFill from "@/components/LogoFill";
@@ -547,7 +546,6 @@ export default function WatchClient({ anime, related, recommendations, providers
       // Continue Watching moves on to the next episode once it's out.
       nextAt,
     });
-    if (isWatched(time, duration)) markFinished(savedId("episode", anime.id, String(ep)));
   }
 
   function pickServer(label: string) {
@@ -555,12 +553,12 @@ export default function WatchClient({ anime, related, recommendations, providers
     setServer(label);
   }
 
-  const [downloading, setDownloading] = useState(false);
-  // For the download sheet: every episode any server has.
-  const everyEpisode = useMemo(
-    () => [...new Set(wire.flatMap((p) => p.numbers))].sort((a, b) => a - b).map((number) => ({ number, title: meta[number]?.title ?? null })),
-    [wire, meta],
-  );
+  // The episode its sheet is open for; the player may move on to the next one meanwhile.
+  const [downloading, setDownloading] = useState<number | null>(null);
+  const ableToSave = useCanSave();
+  // Only episodes you host yourself come as a file, whichever server is playing.
+  const files = wire.find((p) => p.files)?.files;
+  const canDownload = ableToSave && !!files && (files.sub.includes(ep) || files.dub.includes(ep));
 
   // The Provider list: only servers that offer the chosen audio (a Sub list never shows dub-only
   // servers, and the reverse). Ones that work come first in the usual order, then ones missing this
@@ -854,10 +852,10 @@ export default function WatchClient({ anime, related, recommendations, providers
                 </Menu>
               ) : null}
 
-              <Menu up align="right" name="Download and playback settings" label={<EpisodeDots show={anime.id} ep={ep} />} className="menu--icon watch__more">
+              <Menu up align="right" name={canDownload ? "Download and playback settings" : "Playback settings"} label={canDownload ? <EpisodeDots show={anime.id} ep={ep} /> : <Icon name="dots" />} className="menu--icon watch__more">
                 {(close) => (
                   <>
-                    <EpisodeSave show={anime.id} ep={ep} onPick={() => (setDownloading(true), close())} />
+                    {canDownload ? <EpisodeSave show={anime.id} ep={ep} onPick={() => (setDownloading(ep), close())} /> : null}
                     <div className="menu__group">
                       <MenuSwitch checked={prefs.autoSkip} onChange={(autoSkip) => updatePrefs({ autoSkip })}>
                         Auto skip
@@ -887,14 +885,14 @@ export default function WatchClient({ anime, related, recommendations, providers
                 )}
               </Menu>
               </div>
-              {downloading ? (
+              {downloading !== null && files ? (
                 <EpisodeSheet
                   show={{ id: anime.id, title: anime.title, cover: anime.cover, banner: anime.banner ?? art.backdrop, format: anime.format, episodes: anime.episodes, type: "ANIME" }}
-                  servers={wire}
-                  episodes={everyEpisode}
-                  ep={ep}
+                  files={files}
+                  titles={meta}
+                  ep={downloading}
                   audio={audio}
-                  onClose={() => setDownloading(false)}
+                  onClose={() => setDownloading(null)}
                 />
               ) : null}
             </div>

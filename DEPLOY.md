@@ -30,9 +30,16 @@ ep1/master.m3u8        ← adaptive stream (1080p / 720p / 480p)
 ep1/1080p/…  ep1/720p/…  ep1/480p/…
 ep1/thumb.jpg
 ep1/en.vtt             ← if a subtitle was found
+ep1/episode.mp4        ← the file the Download button saves (best quality, subtitles in the picture)
+ep1/episode.dub.mp4    ← the same with the English dub, if the video has a sound track marked English beside the original
 ```
 
-Run it again any time you add episodes; existing ones are skipped. You can edit
+Run it again any time you add episodes; existing ones are skipped (they only get their `episode.mp4`
+if they don't have one yet; `--force` makes it again). Each is another copy of the best quality, so count on
+roughly half as much storage again, twice that with a dub. Without `"download"` or `"downloadDub"` in `episodes.json`
+an episode has no Download button. The storage has to answer Range requests (R2 does).
+
+You can edit
 `episodes.json` by hand (titles, `"filler": true`, intro/outro per episode) — reruns keep your edits.
 
 ## 2. Upload to storage

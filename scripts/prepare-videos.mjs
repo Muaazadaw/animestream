@@ -1,6 +1,7 @@
 #!/usr/bin/env node
-// Converts a folder of episode files into HLS (multi-quality) and writes the
-// episodes.json manifest the self-hosted source reads.
+// Converts a folder of episode files into HLS (multi-quality), makes the MP4s the
+// Download button saves (subtitles in the picture, and the English dub when the
+// file has one), and writes the episodes.json manifest the self-hosted source reads.
 //
 // Usage:
 //   node scripts/prepare-videos.mjs <input-folder> --anilist <id> [options]
@@ -15,6 +16,7 @@
 // Input files are matched to episode numbers by name: "Ep 01.mp4", "S01E03.mkv",
 // "Show - 12 [1080p].mkv" and "7.mp4" all work. A subtitle next to a video with
 // the same base name (.srt, .vtt or .ass) is converted to WebVTT and attached.
+// With several sound tracks, the one marked English is the dub and the first other one is the original.
 //
 // Requires ffmpeg and ffprobe on PATH.
 
@@ -72,11 +74,21 @@ function probe(file) {
   const out = run("ffprobe", ["-v", "error", "-print_format", "json", "-show_streams", "-show_format", file]);
   const info = JSON.parse(out);
   const video = info.streams.find((s) => s.codec_type === "video");
-  const hasAudio = info.streams.some((s) => s.codec_type === "audio");
-  return { height: video?.height ?? 720, hasAudio, duration: Number(info.format.duration) || 0 };
+  const sounds = info.streams.filter((s) => s.codec_type === "audio");
+  const english = sounds.findIndex((s) => /^en/i.test(s.tags?.language ?? ""));
+  const original = sounds.findIndex((_, i) => i !== english);
+  return {
+    height: video?.height ?? 720,
+    duration: Number(info.format.duration) || 0,
+    // Which sound track to play, and which is the dub: -1 for none. A file with only English sound has no dub.
+    audio: original >= 0 ? original : english,
+    dub: original >= 0 ? english : -1,
+    subsInside: info.streams.some((s) => s.codec_type === "subtitle"),
+  };
 }
 
-function encodeHls(input, outDir, qualities, hasAudio) {
+function encodeHls(input, outDir, qualities, audio) {
+  const hasAudio = audio >= 0;
   fs.mkdirSync(outDir, { recursive: true });
   const n = qualities.length;
   const split = `[0:v]split=${n}${qualities.map((_, i) => `[v${i}]`).join("")}`;
@@ -91,7 +103,7 @@ function encodeHls(input, outDir, qualities, hasAudio) {
       `-b:v:${i}`, `${kbps}k`, `-maxrate:v:${i}`, `${Math.round(kbps * 1.2)}k`, `-bufsize:v:${i}`, `${kbps * 2}k`,
       "-g", "48", "-keyint_min", "48", "-sc_threshold", "0",
     );
-    if (hasAudio) args.push("-map", "0:a:0", `-c:a:${i}`, "aac", `-b:a:${i}`, "128k", "-ac", "2");
+    if (hasAudio) args.push("-map", `0:a:${audio}`, `-c:a:${i}`, "aac", `-b:a:${i}`, "128k", "-ac", "2");
   });
 
   const streamMap = qualities.map((q, i) => (hasAudio ? `v:${i},a:${i},name:${q}p` : `v:${i},name:${q}p`)).join(" ");
@@ -105,6 +117,36 @@ function encodeHls(input, outDir, qualities, hasAudio) {
     `${dir}/%v/index.m3u8`,
   );
   run("ffmpeg", args, { stdio: ["ignore", "inherit", "pipe"] });
+}
+
+/**
+ * One file to download: the best quality, with sound track `audio` and, when given, the subtitles drawn into the picture.
+ * Without subtitles the picture is copied from the tallest rendition, so nothing is encoded again.
+ */
+function makeDownload(input, epDir, audio, sub, out) {
+  const tallest = fs.readdirSync(epDir).filter((d) => /^\d+p$/.test(d)).sort((a, b) => parseInt(b) - parseInt(a))[0];
+  const q = parseInt(tallest);
+  const kbps = BITRATES[q] ?? Math.round(q * 4.5);
+  // Under other names until it's whole, so a run that was stopped halfway doesn't leave a broken file behind. The
+  // subtitle filter can't take a Windows path, so it gets a plain name in the folder ffmpeg runs in.
+  const part = path.join(epDir, "episode.part.mp4");
+  const burn = sub && `burn${path.extname(sub).toLowerCase()}`;
+  if (sub) fs.copyFileSync(sub, path.join(epDir, burn));
+  run(
+    "ffmpeg",
+    [
+      "-y", "-loglevel", "error", "-i", path.resolve(input),
+      ...(sub ? [] : ["-i", path.join(epDir, tallest, "index.m3u8")]),
+      "-map", sub ? "0:v:0" : "1:v:0", ...(audio >= 0 ? ["-map", `0:a:${audio}`, "-c:a", "aac", "-b:a", "128k", "-ac", "2"] : []),
+      ...(sub
+        ? ["-vf", `scale=-2:${q},subtitles=${burn}`, "-c:v", "libx264", "-preset", "veryfast", "-profile:v", "high", "-pix_fmt", "yuv420p", "-b:v", `${kbps}k`, "-maxrate", `${Math.round(kbps * 1.2)}k`, "-bufsize", `${kbps * 2}k`]
+        : ["-c:v", "copy"]),
+      "-sn", "-movflags", "+faststart", part,
+    ],
+    { cwd: epDir },
+  );
+  if (sub) fs.rmSync(path.join(epDir, burn));
+  fs.renameSync(part, out);
 }
 
 function main() {
@@ -156,13 +198,13 @@ function main() {
     const done = fs.existsSync(path.join(epDir, "master.m3u8"));
     console.log(`\n▶ Episode ${number}: ${path.basename(file)}`);
 
-    const { height, hasAudio, duration } = probe(file);
+    const { height, duration, audio, dub, subsInside } = probe(file);
     if (!done || args.force) {
       // Never upscale: drop renditions taller than the source.
       let qualities = wanted.filter((q) => q <= height);
       if (qualities.length === 0) qualities = [Math.min(height, wanted.at(-1))];
       fs.rmSync(epDir, { recursive: true, force: true });
-      encodeHls(file, epDir, qualities, hasAudio);
+      encodeHls(file, epDir, qualities, audio);
       run("ffmpeg", [
         "-y", "-loglevel", "error", "-ss", String(Math.min(60, duration / 3)), "-i", file,
         "-frames:v", "1", "-vf", "scale=480:-2", "-q:v", "4", path.join(epDir, "thumb.jpg"),
@@ -173,12 +215,18 @@ function main() {
 
     const base = file.slice(0, -path.extname(file).length);
     const sub = SUB_EXT.map((e) => base + e).find((p) => fs.existsSync(p));
+    if (!sub && subsInside) console.warn(`! Its subtitles are inside the video and are left out. Put them beside it as "${path.basename(base)}.ass" (ffmpeg -i <video> -map 0:s:0 <name>.ass), then run this again with --force`);
+    const vtt = path.join(epDir, "en.vtt");
     let subtitles;
     if (sub) {
-      const vtt = path.join(epDir, "en.vtt");
       run("ffmpeg", ["-y", "-loglevel", "error", "-i", sub, vtt]);
       subtitles = [{ url: rel(vtt), lang: "en", label: "English", default: true }];
     }
+
+    const mp4 = path.join(epDir, "episode.mp4");
+    if (!fs.existsSync(mp4)) makeDownload(file, epDir, audio, sub, mp4);
+    const dubMp4 = path.join(epDir, "episode.dub.mp4");
+    if (dub >= 0 && !fs.existsSync(dubMp4)) makeDownload(file, epDir, dub, null, dubMp4);
 
     const prev = byNumber.get(number) ?? {};
     byNumber.set(number, {
@@ -187,6 +235,8 @@ function main() {
       thumbnail: rel(path.join(epDir, "thumb.jpg")),
       ...(prev.filler ? { filler: true } : {}),
       sources: [{ url: rel(path.join(epDir, "master.m3u8")), type: "hls" }],
+      download: rel(mp4),
+      ...(fs.existsSync(dubMp4) ? { downloadDub: rel(dubMp4) } : {}),
       ...(subtitles ?? prev.subtitles ? { subtitles: subtitles ?? prev.subtitles } : {}),
       ...((intro ?? prev.intro) ? { intro: intro ?? prev.intro } : {}),
       ...((outro ?? prev.outro) ? { outro: outro ?? prev.outro } : {}),

@@ -3927,13 +3927,27 @@ html[data-search-pending] .search-page__bar::after {
 /* The Download sheets */
 .dsheet { padding: 24px; }
 .dsheet h2 { padding-right: 40px; font-size: 20px; font-weight: 600; }
-.dsheet h3 { margin: 20px 0 12px; font-size: 14px; font-weight: 600; }
 .dsheet__sub { margin: 4px 0 20px; color: var(--muted); font-size: 14px; }
 .dsheet__x { position: absolute; top: 16px; right: 16px; display: grid; place-items: center; width: 40px; height: 40px; border: 0; border-radius: 50%; background: none; color: var(--muted); cursor: pointer; }
 .dsheet__x:hover { background: var(--bg-3); color: var(--text); }
+.dsheet__picks { display: grid; gap: 12px; }
 .dsheet__sum { margin: 20px 0 12px; color: var(--muted); font-size: 14px; text-align: center; font-variant-numeric: tabular-nums; }
 .dsheet__go { width: 100%; height: 48px; gap: 8px; }
 .dsheet__go:disabled { opacity: 0.45; cursor: default; }
+.dsheet__two { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.dsheet__two .btn { height: 48px; gap: 8px; }
+.dsheet__note { margin: 16px 0 20px; color: var(--muted); font-size: 13px; line-height: 20px; }
+.dsheet__note a { white-space: nowrap; color: var(--text); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+/* How far along a download is, in the sheet and on the Downloads page. */
+.dprog { display: grid; gap: 8px; width: 100%; font-variant-numeric: tabular-nums; }
+.dprog__top { display: flex; align-items: baseline; justify-content: space-between; margin: 0; font-size: 14px; }
+.dprog__top strong { font-weight: 600; }
+.dprog .dsave__bar { display: block; height: 8px; margin: 0; border-radius: 4px; }
+.dprog .dsave__bar i { border-radius: 4px; }
+.dnums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin: 0; font-variant-numeric: tabular-nums; }
+.dprog .dnums { margin-top: 8px; }
+.dnums dt { font-size: 13px; line-height: 18px; color: var(--muted); }
+.dnums dd { margin: 0; font-size: 16px; line-height: 24px; font-weight: 600; white-space: nowrap; }
 /* Every choice on one line, each as wide as the next. */
 .dlchips { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); gap: 8px; }
 .dlchips button { height: 40px; padding: 0 4px; border: 1px solid var(--line); border-radius: 10px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
@@ -3942,36 +3956,29 @@ html[data-search-pending] .search-page__bar::after {
 .dpick { max-height: 38vh; margin-top: 12px; overflow-y: auto; overscroll-behavior: contain; border: 1px solid var(--line); border-radius: 12px; }
 .dpick label { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 4px 16px; border-bottom: 1px solid var(--line); cursor: pointer; content-visibility: auto; contain-intrinsic-height: 44px; }
 .dpick label:last-child { border-bottom: 0; }
-.dpick input, .dver input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
+.dpick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 .dpick span { min-width: 0; font-weight: 600; font-size: 14px; font-variant-numeric: tabular-nums; }
 .dpick em { margin-left: 12px; font-style: normal; font-weight: 500; color: var(--muted); }
-.dvers { display: grid; gap: 8px; }
-.dver { display: flex; align-items: flex-start; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; }
-.dver:has(:checked) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); }
-.dver:has(:disabled) { opacity: 0.5; cursor: default; }
-.dver > span { display: grid; gap: 4px; flex: 1; min-width: 0; font-size: 13px; color: var(--muted); }
-.dver strong { font-size: 14px; font-weight: 600; color: var(--text); }
-.dver em { font-style: normal; font-size: 13px; color: var(--muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 
 /* The Downloads page */
 .downloads { max-width: 1160px; }
-.downloads--watch { max-width: 860px; }
 .downloads h1 { font-size: clamp(24px, 3vw, 32px); }
 .downloads__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
 .downloads__head p { margin: 4px 0 0; }
 .downloads__note { margin: 0 0 16px; color: var(--warn); }
 .downloads__foot { margin-top: 20px; text-align: center; font-size: 13px; }
-.downloads__body, .downloads__side { display: grid; gap: 24px; align-content: start; min-width: 0; }
-.downloads__body:not(:has(> .dtitles)) { max-width: 640px; }
+.downloads__body, .downloads__side, .downloads__main { display: grid; gap: 24px; align-content: start; min-width: 0; }
+.downloads__body:not(:has(> .downloads__main)) { max-width: 640px; }
 /* Computers: your titles, with what is being saved and the space it takes beside them. */
 @media (min-width: 1100px) {
-  .downloads__body:has(> .dtitles) { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; align-items: start; }
-  .downloads__body > .dgo, .downloads__body > .dtitles { grid-column: 1; }
-  .downloads__body:has(> .dtitles) > .downloads__side { grid-column: 2; grid-row: 1 / span 2; }
+  .downloads__body:has(> .downloads__main) { grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto 1fr; align-items: start; }
+  .downloads__body > .dgo, .downloads__main { grid-column: 1; }
+  .downloads__body:has(> .downloads__main) > .downloads__side { grid-column: 2; grid-row: 1 / span 2; }
 }
 .dcard { overflow: hidden; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
 .dcard__head { display: flex; align-items: center; justify-content: space-between; padding: 0 8px 0 16px; border-bottom: 1px solid var(--line); }
-.dcard__head strong { font-size: 14px; font-weight: 600; }
+.dcard__head :is(strong, h2) { font-size: 14px; font-weight: 600; }
+.dfiles .dcard__head { min-height: 44px; }
 .dcard__all { display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 12px; border: 0; border-radius: 10px; background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .dcard__all:hover { color: var(--text); }
 .dcard__note { margin: 0; padding: 12px 16px; font-size: 13px; line-height: 20px; color: var(--muted); }
@@ -3990,6 +3997,9 @@ html[data-search-pending] .search-page__bar::after {
 .dbtn { display: grid; place-items: center; flex: none; width: 40px; height: 44px; border: 0; border-radius: 10px; background: none; color: var(--muted); cursor: pointer; }
 .dbtn:hover { background: var(--bg-3); color: var(--text); }
 .dsave .dbtn + .dbtn { margin-left: -12px; }
+.dsave:has(.dprog) { flex-wrap: wrap; row-gap: 16px; }
+.dsave > .dprog { padding: 0 8px 4px 0; }
+.dsave .dnums dd { font-size: 14px; line-height: 20px; }
 .dcard summary { cursor: pointer; list-style: none; }
 .dcard summary::-webkit-details-marker { display: none; }
 .dcard summary:hover { background: rgba(255, 255, 255, 0.03); }
@@ -4015,25 +4025,14 @@ html[data-search-pending] .search-page__bar::after {
 .ditem > a, .ditem > span { display: flex; align-items: center; gap: 16px; flex: 1; min-width: 0; padding: 8px 8px 8px 16px; }
 .ditem__no { flex: none; width: 44px; font-size: 13px; color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
 .ditem.is-read strong { color: var(--muted); font-weight: 500; }
-.ditem.is-here { background: color-mix(in srgb, var(--accent-2) 10%, transparent); }
-.ditem.is-here .ditem__no { color: var(--accent-text); }
-.ditem.is-missing { opacity: 0.4; }
-.downloads--watch .ditem:first-child { border-top: 0; }
 .dtitles__all { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 0 16px 0 76px; border: 0; border-top: 1px solid var(--line); background: none; color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer; }
 .dtitles__all:hover { color: var(--bad); }
 .dgo { display: flex; align-items: center; gap: 16px; padding: 12px 16px 12px 12px; border: 1px solid var(--line); border-radius: 16px; background: var(--bg-2); }
 .dgo:hover { background: var(--bg-3); }
 .dgo__art { position: relative; flex: none; width: 60px; aspect-ratio: 2 / 3; overflow: hidden; border-radius: 6px; background: var(--bg-3); }
-.dgo__art.is-wide { width: 128px; aspect-ratio: 16 / 9; }
 .dgo__art img { width: 100%; height: 100%; object-fit: cover; }
-.dgo__part { position: absolute; left: 0; bottom: 0; height: 4px; background: var(--accent); }
 .dgo__play { display: grid; place-items: center; flex: none; width: 44px; height: 44px; border-radius: 50%; background: var(--accent); color: #fff; }
-.downloads__back { display: inline-flex; align-items: center; gap: 6px; height: 40px; margin-bottom: 8px; padding: 0 10px 0 4px; border: 0; background: none; color: var(--muted); font-weight: 600; cursor: pointer; }
-.downloads__back:hover { color: var(--text); }
-.downloads__ep { margin: 16px 0 2px; font-size: 14px; }
-.downloads__eps { margin: 24px 0 12px; font-size: 18px; }
-.dhere, .reader__source--saved { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent-text); }
-.dhere { display: inline-flex; align-items: center; gap: 8px; margin: 12px 0 0; padding: 4px 12px; border-radius: 8px; font-size: 13px; font-weight: 600; }
+.reader__source--saved { background: color-mix(in srgb, var(--accent) 26%, transparent); color: var(--accent-text); }
 
 /* The saved reader is part of the Downloads page, so the site's bars step aside for it here. */
 body:has(.reader) > :is(.rail, .topbar) { display: none; }
@@ -4054,12 +4053,11 @@ body:has(.reader) > :is(.rail, .topbar) { display: none; }
   .dmark { margin-right: 2px; }
   .dsheet { padding: 0 20px calc(20px + var(--safe-bottom)); }
   .dsheet .sheet-handle { margin-bottom: 8px; }
+  .dfiles .dsave { flex-wrap: wrap; }
+  .dfiles .dsave > .btn { order: 1; width: calc(100% - 8px); height: 40px; }
   /* A row of its own when a source has more than one server. */
   .watch__menus > .watch__server { grid-column: 1 / -1; order: 1; }
-  .downloads--watch .player { margin-inline: calc(-1 * var(--gutter)); width: auto; }
   .dgo { gap: 12px; }
-  .dgo__art.is-wide { width: 104px; }
-  .downloads--watch :is(.player, .plyr) { border-radius: 0; }
 }
 
 /* Phones: everything that comes up from the bottom, and can be pulled back down (components/useSheet.ts). Last, so it

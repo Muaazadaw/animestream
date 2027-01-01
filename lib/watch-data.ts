@@ -15,9 +15,12 @@ import { raceTimeout, withTimeout } from "./timeout";
 
 export type Season = { id: number; title: string; cover: string | null; label: string; year: number | null; current?: boolean };
 
+/** The episodes that can be downloaded as a video file, by version. */
+export type FileEpisodes = Record<Audio, number[]>;
+
 /** A provider's episode list as the client receives it: numbers, plus the dubbed ones. Titles,
  * stills and synopses travel in `meta`, so a 1,000-episode show stays a fraction of the size. */
-export type WireProvider = { id: string; name: string; audio: Audio[]; tags: string[]; numbers: number[]; dubs?: number[] };
+export type WireProvider = { id: string; name: string; audio: Audio[]; tags: string[]; numbers: number[]; dubs?: number[]; files?: FileEpisodes };
 
 export type WatchData = {
   anime: {
@@ -92,6 +95,7 @@ function seasonList(m: MediaDetail, chain: Awaited<ReturnType<typeof getSeasonCh
 function toWire(providers: Awaited<ReturnType<typeof episodesWithin>>["providers"]): WireProvider[] {
   return providers.map((p) => {
     const dubs = p.episodes.filter((e) => e.dub).map((e) => e.number);
+    const withFile = (audio: Audio) => p.episodes.filter((e) => e.files?.includes(audio)).map((e) => e.number);
     return {
       id: p.id,
       name: p.name,
@@ -99,6 +103,7 @@ function toWire(providers: Awaited<ReturnType<typeof episodesWithin>>["providers
       tags: p.tags,
       numbers: p.episodes.map((e) => e.number),
       ...(dubs.length ? { dubs } : {}),
+      ...(p.episodes.some((e) => e.files) ? { files: { sub: withFile("sub"), dub: withFile("dub") } } : {}),
     };
   });
 }

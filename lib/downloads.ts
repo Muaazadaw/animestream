@@ -1,14 +1,16 @@
 "use client";
 
-// Saves chapters and episodes to this device, one at a time, while Mayoi is open. What was saved so far is kept, so a
-// download carries on where it stopped after the app was closed. lib/saved.ts holds the list, lib/saved-rules.ts the rules.
+// Saves chapters to read here, and episodes as video files for the device itself, one at a time, while Mayoi is open.
+// What was saved so far is kept, so a download carries on where it stopped after the app was closed. lib/saved.ts holds
+// the list, lib/saved-rules.ts the rules.
 
 import { imageUrl } from "./images";
 import { fetchPages } from "./manga/client";
 import { sourceOf } from "./manga/sources";
-import { boxOf, canSave, deleteSaved, dropLeftovers, fileUrl, findSaved, INDEX, loadSaved, putSaved, savedId, savedNow, type Saved } from "./saved";
-import { hasRoom, isStale, localMaster, localPlaylist, pickStreams, pictureToSave, placesToTry, SAVE_MANGA_FROM, type SaveFile } from "./saved-rules";
-import type { Stream } from "./sources/types";
+import { boxOf, canSave, deleteSaved, dropLeftovers, episodeId, fileUrl, findSaved, INDEX, loadSaved, putSaved, savedId, savedNow, type Saved } from "./saved";
+import { isIos } from "./push-client";
+import { canDrop, episodeFile, hasRoom, isStale, pictureToSave, piecesOf, placesToTry, SAVE_MANGA_FROM, type SaveFile } from "./saved-rules";
+import type { Audio } from "./sources/types";
 import type { SavedAnime } from "./state";
 import { getPrefs, onPrefsChange } from "./storage";
 
@@ -21,7 +23,9 @@ const NOTE_EVERY_MS = 2000;
 /** Why nothing is being saved although something is waiting. */
 export type Hold = "offline" | "wifi" | "limit" | null;
 let hold: Hold = null;
-/** Bytes per second lately, for "2 min left". */
+/** The speed shown is over this long, so it follows the connection without jumping about. */
+const SPEED_OVER_MS = 15_000;
+/** Bytes per second lately. */
 let speed = 0;
 export const holdNow = () => hold;
 export const speedNow = () => speed;
@@ -55,6 +59,7 @@ function whyNot(): Hold {
 // --- One file, and a list of files ------------------------------------------------
 
 async function saveFile(box: Cache, id: string, file: SaveFile, signal: AbortSignal): Promise<number> {
+  const { range } = file;
   for (let attempt = 1; ; attempt++) {
     // This file's own limit, and the whole download's stop.
     const own = new AbortController();
@@ -62,13 +67,14 @@ async function saveFile(box: Cache, id: string, file: SaveFile, signal: AbortSig
     const timer = setTimeout(stop, FILE_TIMEOUT_MS);
     signal.addEventListener("abort", stop);
     try {
-      // A page you've read may come from the browser's cache. The rest may not: video would push everything else out of
-      // it, and a cover that the page has shown is in there in a form that can't be read.
-      const res = await fetch(file.url, { signal: own.signal, cache: file.url.startsWith("/api/manga/") ? "default" : "no-store" });
+      // A page you've read may come from the browser's cache. A cover may not: one that the page has shown is in there
+      // in a form that can't be read.
+      const res = await fetch(file.url, { signal: own.signal, cache: file.url.startsWith("/api/manga/") ? "default" : "no-store", headers: range ? { Range: `bytes=${range.from}-${range.to}` } : {} });
       const type = res.headers.get("content-type") ?? "";
       if (!res.ok || /text\/html|\/json/.test(type)) throw new Error(`answered ${res.status}`);
+      if (range && res.headers.get("content-range") !== `bytes ${range.from}-${range.to}/${range.of}`) throw new Error("another piece");
       const data = await res.arrayBuffer();
-      if (!data.byteLength || (file.name.endsWith(".vtt") && !new TextDecoder().decode(data).includes("-->"))) throw new Error("empty");
+      if (!data.byteLength || (range && data.byteLength !== range.to - range.from + 1)) throw new Error("cut short");
       await box.put(fileUrl(id, file.name), new Response(data, { headers: { "Content-Type": type || "application/octet-stream", "X-Size": String(data.byteLength) } }));
       return data.byteLength;
     } catch (e) {
@@ -93,21 +99,27 @@ async function saveFiles(rec: Saved, files: SaveFile[], signal: AbortSignal) {
   rec.done = files.length - left.length;
   await putSaved({ ...rec });
   const began = Date.now();
-  const before = rec.bytes;
+  const spent = rec.ms ?? 0;
+  const lately = [{ at: began, bytes: rec.bytes }];
+  const measure = (now: number) => {
+    while (lately.length > 1 && now - lately[0].at > SPEED_OVER_MS) lately.shift();
+    speed = (rec.bytes - lately[0].bytes) / Math.max(1, (now - lately[0].at) / 1000);
+  };
   let noted = began;
   let failed: unknown;
   const worker = async () => {
     for (let f = left.shift(); f && !failed; f = left.shift()) {
       try {
-        const size = await saveFile(box, rec.id, f, signal).catch((e) => {
-          if (f!.optional && !(e instanceof Full) && !signal.aborted) return 0;
-          throw e;
-        });
+        // Not `+= await`: six run side by side, and each would add to a number read before the others finished.
+        const size = await saveFile(box, rec.id, f, signal);
         rec.bytes += size;
         rec.done++;
-        speed = (rec.bytes - before) / Math.max(1, (Date.now() - began) / 1000);
-        const note = Date.now() - noted > NOTE_EVERY_MS;
-        if (note) noted = Date.now();
+        const now = Date.now();
+        rec.ms = spent + now - began;
+        lately.push({ at: now, bytes: rec.bytes });
+        measure(now);
+        const note = now - noted > NOTE_EVERY_MS;
+        if (note) noted = now;
         // Paused or deleted meanwhile: that is the newer word.
         if (!signal.aborted) void putSaved({ ...rec }, note);
         if (note && whyNot()) throw new Stop();
@@ -116,29 +128,35 @@ async function saveFiles(rec: Saved, files: SaveFile[], signal: AbortSignal) {
       }
     }
   };
-  await Promise.all(Array.from({ length: PARALLEL }, worker));
+  // When nothing comes in any more, the speed on the screen has to go down too.
+  const tick = setInterval(() => {
+    measure(Date.now());
+    if (!signal.aborted) void putSaved({ ...rec }, false);
+  }, 2000);
+  await Promise.all(Array.from({ length: PARALLEL }, worker)).finally(() => clearInterval(tick));
+  speed = 0;
   signal.throwIfAborted();
   if (failed) throw failed;
 }
 
 /** Start with an empty box unless what's in it is the first part of these very files. */
 async function sameOrFresh(rec: Saved, src: string, shape: string) {
-  if (rec.src !== src || rec.shape !== shape) await caches.delete(boxOf(rec.id));
+  if (rec.src !== src || rec.shape !== shape) {
+    await caches.delete(boxOf(rec.id));
+    rec.ms = 0;
+  }
   Object.assign(rec, { src, shape });
 }
 
-/** The cover, and a show's wide picture: nice to have, never a reason to fail. */
-async function savePictures(rec: Saved, signal: AbortSignal) {
-  const box = await caches.open(boxOf(rec.id));
-  for (const [name, from] of [["cover", rec.item.cover], ["art", rec.kind === "episode" ? rec.item.banner : null]] as const) {
-    const url = from && pictureToSave(imageUrl(from)!);
-    if (!url) continue;
-    const size = await saveFile(box, rec.id, { name, url }, signal).catch(() => 0);
-    signal.throwIfAborted();
-    if (!size) continue;
-    rec.bytes += size;
-    rec[name] = fileUrl(rec.id, name);
-  }
+/** The cover: nice to have, never a reason to fail. */
+async function saveCover(rec: Saved, signal: AbortSignal) {
+  const url = rec.item.cover && pictureToSave(imageUrl(rec.item.cover)!);
+  if (!url) return;
+  const size = await saveFile(await caches.open(boxOf(rec.id)), rec.id, { name: "cover", url }, signal).catch(() => 0);
+  signal.throwIfAborted();
+  if (!size) return;
+  rec.bytes += size;
+  rec.cover = fileUrl(rec.id, "cover");
 }
 
 // --- A chapter ----------------------------------------------------------------------
@@ -164,72 +182,80 @@ async function saveChapter(rec: Saved, chapterId: string, signal: AbortSignal) {
   Object.assign(rec, saved, { group });
 }
 
-// --- An episode ----------------------------------------------------------------------
+// --- An episode, as a video file ------------------------------------------------------
 
-async function text(url: string, signal: AbortSignal): Promise<{ body: string; base: string }> {
-  const res = await fetch(url, { signal, cache: "no-store" });
-  if (!res.ok) throw new Error(`answered ${res.status}`);
-  return { body: await res.text(), base: res.url };
+export const episodeUrl = (show: SavedAnime["id"], ep: number, audio: Audio) => `/api/download?id=${show}&ep=${ep}&audio=${audio}`;
+
+/** How big an episode's file is, and which copy of it this is. */
+export async function fileInfo(url: string, signal?: AbortSignal): Promise<{ size: number; tag: string }> {
+  const res = await fetch(url, { headers: { Range: "bytes=0-0" }, cache: "no-store", signal });
+  void res.body?.cancel().catch(() => {});
+  const size = Number(res.headers.get("content-range")?.split("/")[1]);
+  if (!res.ok || !size) throw new Error(`answered ${res.status}`);
+  return { size, tag: res.headers.get("etag") ?? "" };
 }
 
-async function saveEpisode(rec: Saved, server: string, signal: AbortSignal) {
-  const ask = `/api/stream?id=${rec.item.id}&ep=${rec.number}&source=${server}&audio=${rec.audio}`;
-  const res = await fetch(ask, { signal });
-  if (!res.ok) throw new Error(`answered ${res.status}`);
-  const stream = (await res.json()) as Stream;
-  let last: unknown = new Error("nothing to save");
-  for (const source of stream.sources.filter((s) => s.type === "hls")) {
-    try {
-      const master = await text(new URL(source.url, location.href).href, signal);
-      const pick = pickStreams(master.body, master.base, stream.audioLang);
-      const playlist = async (url: string, prefix: string) => {
-        const got = await text(url, signal);
-        return localPlaylist(got.body, got.base, prefix);
-      };
-      const video = pick ? await playlist(pick.video, "v") : localPlaylist(master.body, master.base, "v");
-      const sound = pick?.audio ? await playlist(pick.audio, "a") : null;
-      // Subtitles in their own file are saved with it, and it doesn't count as saved without the main one.
-      const captions = source.hardSub ? [] : (stream.subtitles ?? []);
-      if (!source.hardSub && rec.audio === "sub" && !captions.length) throw new Error("no subtitles");
-      const main = Math.max(0, captions.findIndex((t) => t.default));
-      const files = [
-        ...video.files,
-        ...(sound?.files ?? []),
-        ...captions.map((t, i) => ({ name: `c${i}.vtt`, url: t.url, optional: i !== main || rec.audio === "dub" })),
-      ];
-      await sameOrFresh(rec, server, `${files.length} ${Math.round(video.seconds)}`);
-      await saveFiles(rec, files, signal);
-      const box = await caches.open(boxOf(rec.id));
-      const write = (name: string, body: string) =>
-        box.put(fileUrl(rec.id, name), new Response(body, { headers: { "Content-Type": "application/vnd.apple.mpegurl" } }));
-      await write("video.m3u8", video.text);
-      if (sound) await write("audio.m3u8", sound.text);
-      await write("master.m3u8", localMaster(pick?.info ?? "BANDWIDTH=2000000", !!sound));
-      const has = await Promise.all(captions.map((_, i) => box.match(fileUrl(rec.id, `c${i}.vtt`))));
-      rec.stream = {
-        sources: [{ url: fileUrl(rec.id, "master.m3u8"), type: "hls", hardSub: source.hardSub }],
-        subtitles: captions.flatMap((t, i) => (has[i] ? [{ ...t, url: fileUrl(rec.id, `c${i}.vtt`) }] : [])),
-        captionsOff: rec.audio === "dub",
-        intro: stream.intro,
-        outro: stream.outro,
-      };
-      rec.soft = !source.hardSub;
-      return;
-    } catch (e) {
-      signal.throwIfAborted();
-      if (e instanceof Stop || e instanceof Full) throw e;
-      last = e;
-    }
+async function saveEpisode(rec: Saved, url: string, signal: AbortSignal) {
+  const { size, tag } = await fileInfo(url, signal);
+  rec.size = size;
+  await sameOrFresh(rec, url, `${size} ${tag}`);
+  await saveFiles(rec, piecesOf(url, size), signal);
+}
+
+/** A finished episode's pieces as the one file they are. */
+export async function wholeFile(rec: Saved): Promise<File> {
+  const box = await caches.open(boxOf(rec.id));
+  const pieces = await Promise.all(Array.from({ length: rec.total }, async (_, i) => (await box.match(fileUrl(rec.id, `f${i}`)))?.blob()));
+  const file = new File(pieces.filter((p) => !!p), episodeFile(rec.item.title, rec.number, rec.audio), { type: "video/mp4" });
+  if (file.size !== rec.size) throw new Error("pieces are gone");
+  return file;
+}
+
+async function markGiven(id: string, tapped: boolean) {
+  const rec = findSaved(id);
+  if (rec) await putSaved({ ...rec, given: Date.now(), tapped: tapped || rec.tapped });
+}
+
+/** Puts a finished episode in the device's own downloads: after a tap, or (`tapped` false) as soon as it's here. */
+export async function giveFile(rec: Saved, tapped: boolean, ready?: File) {
+  const file = ready ?? (await wholeFile(rec).catch(() => null));
+  // The browser cleared them to make room: it has to come again.
+  if (!file) return void (await putSaved({ ...rec, state: "failed", bytes: 0, done: 0 }));
+  const href = URL.createObjectURL(file);
+  const link = Object.assign(document.createElement("a"), { href, download: file.name });
+  document.body.append(link);
+  link.click();
+  link.remove();
+  // The address stays good while Mayoi is open: the browser may first ask about several files, and wait for the answer.
+  await markGiven(rec.id, tapped);
+}
+
+/** iPhones and iPads: their own share sheet, with "Save to Files". It only opens right after a tap, so `file` has to be ready. */
+export async function shareFile(rec: Saved, file: File) {
+  if (!navigator.canShare?.({ files: [file] })) return giveFile(rec, true, file);
+  try {
+    await navigator.share({ files: [file] });
+  } catch (e) {
+    if ((e as Error).name === "AbortError") return; // closed it again
+    return giveFile(rec, true, file);
   }
-  throw last;
+  await markGiven(rec.id, true);
+}
+
+/** The pieces of episodes the device has had for a while. Their line in the list stays. */
+async function dropGiven(full = false) {
+  for (const rec of savedNow().filter((r) => r.kind === "file" && r.state === "done" && r.bytes && canDrop(r, Date.now(), full))) {
+    await putSaved({ ...rec, bytes: 0 });
+    await caches.delete(boxOf(rec.id));
+  }
 }
 
 // --- The queue ----------------------------------------------------------------------
 
 let job: { id: string; abort: AbortController } | null = null;
 
-/** How long to leave a server alone before each go at the rest of an episode. */
-const WAITS_S = [0, 5, 15, 40];
+/** How long an episode's server is left alone before each go at the rest of it: most trouble is over in a minute. */
+const WAITS_S = [0, 5, 15, 30];
 const pause = (ms: number, signal: AbortSignal) =>
   new Promise<void>((ok, no) => {
     const timer = setTimeout(ok, ms);
@@ -248,16 +274,15 @@ async function saveOne(rec: Saved) {
     for (const src of from) {
       // The last word on the paid proxy: whatever asked, these servers are the only ones used.
       if (rec.kind === "chapter" && !SAVE_MANGA_FROM.includes(sourceOf(src))) continue;
-      // Part of an episode is here: a server that stops answering is worth waiting for, and not worth starting over on
-      // another one for, unless you asked again after that failed too.
-      const stay = () => rec.kind === "episode" && rec.src === src && rec.done > 0 && !rec.retried;
       // Links run out after a while, so a second go asks for new ones and keeps what is already here.
-      for (let go = 0; go < (stay() ? WAITS_S.length : 2); go++) {
-        if (stay()) await pause(WAITS_S[go] * 1000, abort.signal);
+      for (let go = 0; go < (rec.kind === "file" ? WAITS_S.length : 2); go++) {
         try {
-          await (rec.kind === "chapter" ? saveChapter : saveEpisode)(rec, src, abort.signal);
-          await savePictures(rec, abort.signal);
+          if (go) void putSaved({ ...rec }, false); // no speed on the screen while it waits
+          if (rec.kind === "file") await pause(WAITS_S[go] * 1000, abort.signal);
+          await (rec.kind === "file" ? saveEpisode : saveChapter)(rec, src, abort.signal);
+          if (rec.kind === "chapter") await saveCover(rec, abort.signal);
           await putSaved({ ...rec, state: "done" });
+          if (rec.kind === "file" && !isIos()) await giveFile({ ...rec, state: "done" }, false).catch(() => {});
           return;
         } catch (e) {
           abort.signal.throwIfAborted();
@@ -268,7 +293,6 @@ async function saveOne(rec: Saved) {
           }
         }
       }
-      if (stay()) break;
     }
     await putSaved({ ...rec, state: "failed" });
   } catch (e) {
@@ -281,6 +305,7 @@ async function saveOne(rec: Saved) {
 }
 
 let running = false;
+let later: ReturnType<typeof setTimeout> | undefined;
 /** Save whatever is waiting. One tab does the work; another one takes over when that is closed. */
 async function run() {
   if (running || !savedNow().some(isWaiting)) return;
@@ -297,6 +322,8 @@ async function run() {
       document.addEventListener("visibilitychange", stayAwake);
       for (;;) {
         const next = savedNow().find(isWaiting);
+        // Full of episodes the device already has: those make room first.
+        if (next && whyNot() === "limit") await dropGiven(true);
         hold = next ? whyNot() : null;
         if (!next || hold) break;
         await saveOne({ ...next });
@@ -311,8 +338,16 @@ async function run() {
   const waiting = savedNow().find(isWaiting);
   if (waiting) await putSaved({ ...waiting }, false);
   if (waiting && !hold) void run(); // asked for in the moment between
+  // A connection can come back without the browser saying so, and episodes the device has make room after a while.
+  clearTimeout(later);
+  if (hold === "offline" || (hold === "limit" && savedNow().some((r) => r.given && r.bytes))) {
+    later = setTimeout(() => {
+      unreachable = false;
+      void run();
+    }, 15_000);
+  }
 }
-const isWaiting = (r: Saved) => r.state === "waiting" || r.state === "saving";
+const isWaiting = (r: Saved) => r.kind !== "episode" && (r.state === "waiting" || r.state === "saving");
 
 // --- Mayoi itself, for opening without internet ----------------------------------------
 
@@ -343,8 +378,10 @@ async function add(records: Saved[]) {
   void navigator.storage?.persist?.().catch(() => {});
   for (const rec of records) {
     const had = findSaved(rec.id);
-    if (had && had.state !== "failed" && had.state !== "paused") continue;
-    await putSaved(had ? { ...had, from: rec.from, state: "waiting" } : rec);
+    // An episode the device got earlier can come again.
+    const gone = had?.state === "done" && !had.bytes;
+    if (had && !gone && had.state !== "failed" && had.state !== "paused") continue;
+    await putSaved(had && !gone ? { ...had, from: rec.from, state: "waiting" } : rec);
   }
   void run();
 }
@@ -358,11 +395,11 @@ export const saveChapters = (manga: SavedAnime, chapters: { id: string; number: 
       .map((c, i) => record({ id: savedId("chapter", manga.id, c.number, c.id), kind: "chapter", item: { ...manga, type: "MANGA" }, number: c.number, title: c.title, from: c.from, chapterId: c.id }, i)),
   );
 
-export const saveEpisodes = (show: SavedAnime, episodes: { number: number; title: string | null; from: string[] }[], audio: "sub" | "dub", soft: boolean, last: number) =>
+export const saveEpisodes = (show: SavedAnime, episodes: { number: number; title: string | null }[], audio: Audio) =>
   add(
-    episodes
-      .filter((e) => e.from.length)
-      .map((e, i) => record({ id: savedId("episode", show.id, String(e.number)), kind: "episode", item: show, number: String(e.number), title: e.title, from: e.from, audio, soft, last }, i)),
+    episodes.map((e, i) =>
+      record({ id: episodeId(show.id, e.number, audio), kind: "file", item: show, number: String(e.number), title: e.title, from: [episodeUrl(show.id, e.number, audio)], audio }, i),
+    ),
   );
 
 export async function pauseSaving(id: string) {
@@ -373,7 +410,7 @@ export async function pauseSaving(id: string) {
 
 export async function resumeSaving(id: string) {
   const rec = findSaved(id);
-  if (rec && (rec.state === "paused" || rec.state === "failed")) await putSaved({ ...rec, state: "waiting", retried: rec.state === "failed" });
+  if (rec && (rec.state === "paused" || rec.state === "failed")) await putSaved({ ...rec, state: "waiting" });
   unreachable = false;
   void run();
 }
@@ -390,9 +427,12 @@ export async function startDownloads() {
   if (started || !canSave() || !(await caches.has(INDEX))) return;
   started = true;
   await loadSaved();
+  // Episodes used to be saved here to watch in Mayoi. Nothing finishes a half-saved one any more; finished ones stay until you delete them.
+  await deleteSaved(savedNow().filter((r) => r.kind === "episode" && r.state !== "done").map((r) => r.id));
   const tidy = () => {
     const old = getPrefs().dlDelete ? savedNow().filter((r) => isStale(r, Date.now())) : [];
     if (old.length) void deleteSaved(old.map((r) => r.id));
+    void dropGiven();
   };
   tidy();
   void dropLeftovers().catch(() => {});

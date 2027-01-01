@@ -828,7 +828,7 @@ function DownloadsSection() {
       >
         <Switch checked={prefs.dlWifi && wifi} disabled={!wifi} onChange={(v) => update({ dlWifi: v })} label="Only on Wi-Fi" />
       </Row>
-      <Row title="Delete when finished" desc="A download goes a day after you read or watch it to the end." where="device">
+      <Row title="Delete when finished" desc="A chapter goes a day after you read it to the end." where="device">
         <Switch checked={prefs.dlDelete} onChange={(v) => update({ dlDelete: v })} label="Delete when finished" />
       </Row>
       <Row title="Never use more than" desc="Downloads stop when they take up this much space." where="device">
