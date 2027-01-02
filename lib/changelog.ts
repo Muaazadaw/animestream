@@ -3,6 +3,10 @@
 
 export const CHANGELOG: { date: string; items: string[] }[] = [
   {
+    date: "2027-01-02",
+    items: ["In the long strip a chapter stops at its end again. The next one opens when you tap Next chapter, not by scrolling."],
+  },
+  {
     date: "2027-01-01",
     items: [
       "While a chapter downloads you see how much is in, how much is left, the speed and the time left.",

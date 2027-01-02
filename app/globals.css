@@ -4036,9 +4036,6 @@ html[data-search-pending] .search-page__bar::after {
 
 /* The saved reader is part of the Downloads page, so the site's bars step aside for it here. */
 body:has(.reader) > :is(.rail, .topbar) { display: none; }
-.reader__chapter { display: flex; flex-direction: column; align-items: center; width: 100%; }
-.reader__keep { margin: 0; font-size: 13px; color: var(--muted); }
-.reader__chapter + .reader__chapter { margin-top: 32px; }
 
 /* No internet: what needs it is faded, and the switch and search make room for saying so. */
 [data-offline] .rail a:not([href="/downloads"]):not([href="/settings"]) { opacity: 0.3; pointer-events: none; }
